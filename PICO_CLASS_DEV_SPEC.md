@@ -1,0 +1,314 @@
+# 피코 클래스 (Physical Coding Class) 개발 명세서
+
+> 이 문서는 **피코 클래스(Physical Coding Class)** 웹 플랫폼을 다른 개발자나 AI 에이전트가 이 문서 하나만 보고도 동일한 아키텍처·기능·UX로 처음부터 끝까지 재구현할 수 있도록 작성된 기술 설계서입니다.
+
+---
+
+## 1. 프로젝트 개요
+
+### 1.1 제품 비전
+- **서비스명**: `피코 클래스 (Physical Coding Class)`
+- **목적**: 아두이노 피지컬 코딩 수업에서 패들렛, 구글폼, 회로 시뮬레이터(Tinkercad/Fritzing), 슬라이드 뷰어를 오가야 하는 번거로움을 없애고, **하나의 웹 화면에서 이론 → Fritzing 실물 회로 시뮬레이션 → 아두이노 코드 실행 → 루브릭 퀴즈 → 학생 소감 & 생기부(세특) 기록 추출**까지 완결하는 올인원 교육 플랫폼.
+- **타깃 키트(기본 커리큘럼)**: 펀키트랩 아두이노 스마트팜 키트(식물 물주기)
+  - Arduino Uno R3 (`×1`), 브레드보드 400홀 (`×1`), 토양 수분 센서 FC-28/YL-69 (`×1`), L9110S 모터 드라이버 (`×1`), 워터펌프 점퍼선형 (`×1`), 능동형 피에조 부저 (`×1`), 5mm LED 5색 (`×5`), 막대저항 220Ω (`×5`), 9V 건전지 (`×1`)
+
+### 1.2 역할별 페이지 분리 (라우팅)
+- **학생용 랜딩 페이지 (`/`, `/?room=XXXX`)**:
+  - 회원가입/로그인 없이 **수업 방 코드(4자리) + 학번 + 이름** 3초 입력 후 즉시 수업 입장.
+  - 학생이 입장한 실습 화면에서는 `선생님 모드` 전환 버튼을 숨김.
+- **강사용 랜딩 페이지 (`/teacher`, `#teacher`, `?role=teacher`)**:
+  - 학교·날짜별 편성된 수업 카드 목록(`바로 시작`), 강사 스튜디오 열기, Fritzing 시뮬레이터 바로 열기.
+- **공유 링크 바로 진입 (`/#share=<base64url>`)**:
+  - 선생님이 미리 연결한 회로와 예제 코드가 담긴 URL 해시로 접속 시 랜딩을 건너뛰고 즉시 워크스페이스 로드.
+
+---
+
+## 2. 기술 스택 & 디렉토리 구조
+
+### 2.1 기술 스택
+- **Frontend**: React 18, TypeScript 5, Vite 6, Tailwind CSS 3
+- **Icons**: `lucide-react`
+- **ZIP/XML 파싱**: `jszip` (실제 Fritzing `.fzpz` 부품 파싱 및 로컬 `.pptx` 슬라이드 텍스트 추출에 사용)
+- **Realtime & DB**: **Zero-dependency Supabase 연동** (별도 SDK 없이 브라우저 표준 `WebSocket` Phoenix v1.0.0 프로토콜 + `fetch` REST API 사용; 미설정 시 `localStorage` 자동 폴백)
+- **배포**: Vercel (정적 SPA + `vercel.json` rewrite) + Supabase (PostgreSQL + Realtime Broadcast)
+
+### 2.2 디렉토리 구조
+```text
+Circuit_Simulator/
+├── index.html                        # 타이틀: 피코 클래스 (Physical Coding Class)
+├── package.json                      # react, jszip, lucide-react, tailwindcss, vite
+├── vercel.json                       # SPA 라우팅 rewrite (/(.*) -> /index.html)
+├── .env.example                      # VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
+├── supabase/
+│   └── schema.sql                    # student_submissions 테이블 및 RLS 정책 SQL
+├── public/
+│   └── fritzing/                     # 실제 Fritzing 공식/커뮤니티 브레드보드 SVG 에셋
+│       ├── arduino-uno.svg           # fritzing/fritzing-parts: arduino_Uno_Rev3_breadboard.svg
+│       ├── breadboard-400.svg        # fritzing/fritzing-parts: halfBreadboard.svg
+│       ├── fc28-module.svg           # Teutatis/Fritzing-Parts: FC-28 LM393 4핀 모듈
+│       ├── fc28-probe.svg            # Teutatis/Fritzing-Parts: YL-69 포크형 프로브
+│       ├── l9110s-driver.svg         # johnyHV/fritzing-parts: Driver L9110.fzpz 추출
+│       ├── water-pump.svg            # fritzing/fritzing-parts: dc_motor_leg.svg
+│       ├── buzzer.svg                # johnyHV/fritzing-parts: Buzzer.fzpz 추출
+│       ├── battery-9v.svg            # fritzing/fritzing-parts: Battery_block_9V85_leg.svg
+│       ├── resistor-220.svg          # fritzing/fritzing-parts: resistor_220.svg
+│       └── led-5mm.svg               # fritzing/fritzing-parts: LED-5mm-red-leg.svg
+└── src/
+    ├── main.tsx / index.css / vite-env.d.ts
+    ├── App.tsx                       # 최상위 상태, 라우팅(/, /teacher), Undo/Redo, 시뮬레이션 루프, 실시간 방송
+    ├── types/
+    │   └── circuit.ts                # 전체 핵심 TypeScript 데이터 모델
+    ├── parts/
+    │   ├── catalog.ts                # 0.1인치(BB_PITCH) 통일 스케일 부품 정의 및 핀 좌표 매핑
+    │   ├── FritzingPartSvg.tsx       # 공식 SVG 렌더링 + 실시간 LED/펌프/부저/USB 케이블 오버레이
+    │   └── fzpzImporter.ts           # 사용자 .fzpz 파일 실시간 ZIP/XML/SVG 파서
+    ├── engine/
+    │   ├── geometry.ts               # 회전/반전/스케일 핀 좌표 변환, 브레드보드 자석 스냅 & 꽂힘 탐지
+    │   ├── netlist.ts                # Union-Find 전기적 넷리스트, 합선 탐지, 220Ω 직렬 도통, 하드웨어 평가
+    │   ├── arduinoRuntime.ts         # Arduino C++ -> async JS 트랜스파일러 (실제 await delay 지원)
+    │   ├── exportPng.ts              # Offscreen HTML5 Canvas 2D 2배 고화질 PNG 내보내기
+    │   ├── excelTemplate.ts          # 엑셀 CSV 양식 생성/파싱, 구글 시트 CSV 연동, 슬라이드/유튜브/PPTX 처리
+    │   └── supabaseClassroom.ts      # Native WebSocket Realtime Broadcast + REST 제출 + 세특 CSV 내보내기
+    ├── data/
+    │   └── lessons.ts                # 4단계 누적 스마트팜 커리큘럼 (이론·루브릭·퀴즈·기본배선·예제코드)
+    └── components/
+        ├── StudentLandingPage.tsx    # 학생 전용 입장 랜딩 (/)
+        ├── LandingPage.tsx           # 강사 전용 포털 랜딩 (/teacher)
+        ├── PartsSidebar.tsx          # 좌측 Fritzing 부품함 (LED 5색 드롭다운 통합, .fzpz 업로드)
+        ├── CircuitCanvas.tsx         # 중앙 인터랙티브 캔버스 (확대/축소, 회전/반전, 전선 드래그, PNG 저장)
+        ├── RightPanel.tsx            # 우측 5탭 (이론/판별/코드/퀴즈/시리얼) + 토양 수분 슬라이더
+        ├── ClassroomModal.tsx        # 실시간 수업 방송/입장/과제 제출/강사 생기부 대시보드 모달
+        └── LessonStudioModal.tsx     # 강사 스튜디오 (학교·날짜별 편성 vs 학습 컨텐츠 라이브러리)
+```
+
+---
+
+## 3. 핵심 데이터 모델 (`src/types/circuit.ts`)
+
+```ts
+export interface PartPin {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  role: 'power' | 'gnd' | 'digital' | 'analog' | 'signal' | 'relay_com' | 'relay_no' | 'relay_nc' | 'motor' | 'i2c_sda' | 'i2c_scl' | 'breadboard' | 'generic';
+  busId?: string; // 같은 부품 내 내부 전기적 연결 (브레드보드 레일/열, Uno GND 3개)
+}
+
+export interface PlacedPart {
+  id: string;
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  rotation?: number; // 0 | 90 | 180 | 270
+  flipX?: boolean;   // 좌우 반전 (핀 좌우 스왑)
+  scale?: number;    // 0.6 ~ 2.0
+}
+
+export interface Wire {
+  id: string;
+  fromPartId: string;
+  fromPinId: string;
+  toPartId: string;
+  toPinId: string;
+  color: string;
+  midX?: number;     // 사용자가 드래그한 전선 중간점 X
+  midY?: number;     // 사용자가 드래그한 전선 중간점 Y
+}
+
+export interface TheoryMedia {
+  id: string;
+  title: string;
+  kind: 'google-slides' | 'pdf' | 'pptx' | 'youtube' | 'video';
+  url: string;
+}
+
+export interface RubricCriterion {
+  id: string;
+  domain: string;
+  high: string;
+  mid: string;
+  low: string;
+}
+
+export interface QuizQuestion {
+  id: string;
+  rubricDomain: string;
+  question: string;
+  options: string[];
+  answerIndex: number;
+  explanation: string;
+}
+
+export interface Lesson {
+  id: string;
+  courseName?: string;
+  enabledInFlow?: boolean;
+  title: string;
+  subtitle: string;
+  description: string;
+  theory?: TheorySection[];
+  theoryMedia?: TheoryMedia[];
+  rubricCriteria?: RubricCriterion[];
+  quiz?: QuizQuestion[];
+  availablePartTypes: string[];
+  initialParts: PlacedPart[];
+  initialWires?: Wire[]; // 선생님 기본 제공 배선
+  answerWires: Wire[];
+  rules: ConnectionRule[];
+  exampleCode: string;
+}
+
+export interface ClassSchedule {
+  id: string;
+  schoolName: string;
+  classGroup: string;
+  date: string;       // YYYY-MM-DD
+  roomCode: string;   // 학교·날짜 전용 방 코드
+  memo?: string;
+  lessonIds: string[]; // 컨텐츠 라이브러리에서 조립한 차시 ID 순서
+}
+```
+
+---
+
+## 4. Fritzing 부품 시스템 & 물리 스케일 설계 (`src/parts/catalog.ts`)
+
+### 4.1 0.1인치 물리 피치(`BB_PITCH`) 통일 원칙
+브레드보드에 부품을 올렸을 때 **모든 다리가 동시에 브레드보드 구멍 정중앙에 꽂히도록** 모든 브레드보드 장착 부품의 크기를 단일 상수 `BB_PITCH`의 정확한 정수배로 계산합니다.
+
+- 기준 브레드보드: `breadboard-400.svg` (`viewBox="0 0 245.037 151.2"`, 렌더링 크기 `342 × 211 px`)
+- `BB_PITCH = (342 / 245.037) * 7.2 = 10.0488 px` (0.1인치 = 7.2 SVG units)
+
+| 부품 | SVG 원본 | 핀 간격 규칙 |
+| :--- | :--- | :--- |
+| **브레드보드 400홀** | `halfBreadboard.svg` | 30열 × 10행(300홀) + 상하 전원 레일 25×4(100홀) = 400홀, 간격 `1 × BB_PITCH` |
+| **아두이노 Uno R3** | `arduino_Uno_Rev3_breadboard.svg` | `BB_PITCH / 7.2` 배율 (브레드보드와 1:1 물리 스케일), `GND1/2/3`은 `busId: 'uno_gnd'`로 내부 통합 |
+| **5mm LED (5색)** | `LED-5mm-red-leg.svg` | 두 다리 간격 = **정확히 `2 × BB_PITCH`** (`hue-rotate` CSS 필터로 빨·노·초·파·하양 구현) |
+| **막대저항 220Ω** | `resistor_220.svg` | 양쪽 다리 간격 = **정확히 `6 × BB_PITCH`** (가로/90° 세로 모두 양쪽 동시 스냅) |
+| **피에조 부저 (능동형)** | `Buzzer.fzpz` 추출 SVG | 양쪽 핀 간격 = **정확히 `4 × BB_PITCH`** |
+| **토양 수분 센서 (FC-28)** | `fc28-module.svg` + `fc28-probe.svg` | 하단 4핀(`A0, D0, GND, VCC`) 간격 = **정확히 `1 × BB_PITCH`**; 옆에 2선 케이블 + YL-69 포크 프로브 함께 렌더링 |
+| **L9110S 모터 드라이버** | `Driver L9110.fzpz` 추출 SVG | 하단 6핀(`B-1A, B-1B, GND, VCC, A-1A, A-1B`) 간격 = **정확히 `1 × BB_PITCH`**, 상단 `MOTOR B/A` 4핀 |
+
+### 4.2 사용자 `.fzpz` 임포터 (`src/parts/fzpzImporter.ts`)
+1. `JSZip.loadAsync(file)`로 `.fzpz` 압축 해제
+2. `.fzp` XML에서 `<title>`, `<description>`, `<connectors><connector>` 및 `breadboardView` SVG 경로 파싱
+3. 브레드보드 SVG의 `viewBox`와 각 `svgId`(`connectorXpin`) 요소의 중심 좌표 추출 → `PartDefinition` 생성 후 즉시 캔버스에 추가
+
+---
+
+## 5. 인터랙티브 캔버스 & 브레드보드 물리 엔진
+
+### 5.1 6단계 Z-Index 레이어 아키텍처 (`src/components/CircuitCanvas.tsx`)
+| Z-Index | 레이어 | 역할 |
+| :---: | :--- | :--- |
+| `1` | 브레드보드 (`breadboard-half`) | 항상 맨 아래 바닥면 |
+| `5 ~ 17` | 부품 그래픽 | Uno(`5`), 모듈/센서(`10`), 저항·LED·부저(`15`), 선택 시 `+2` |
+| `20` | SVG 점퍼선 레이어 | 2차 베지어 곡선 + 중간점 핸들 (`pointer-events-none` on SVG, `auto` on 선/핸들) |
+| `30` | 전용 핀 히트타겟 레이어 | 전선 끝점보다 위에 있어 다중 배선 가능; **부품 몸체로 가려진 브레드보드 홀은 자동 제외** |
+| `35` | 선택 전선 `×` 삭제 버튼 | 핀홀보다 위에 위치해 삭제 클릭 시 아래 브레드보드 홀이 절대 활성화되지 않음 |
+| `40` | 핀 호버 툴팁 | `[부품명] · 핀 이름 (브레드보드 꽂힘 ✓)` |
+
+### 5.2 회전·좌우반전·크기 변환 공식 (`src/engine/geometry.ts`)
+부품 중심 `(cx, cy) = (part.x + w/2, part.y + h/2)` 기준으로:
+```ts
+const dx = (pinX - def.width / 2) * scale * (part.flipX ? -1 : 1);
+const dy = (pinY - def.height / 2) * scale;
+const rad = (rotation * Math.PI) / 180;
+absX = cx + dx * Math.cos(rad) - dy * Math.sin(rad);
+absY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
+```
+- **가려진 브레드보드 홀 마스킹(`isPointInsidePartBody`)**: 역변환(`-rotation`, `/scale`)으로 로컬 좌표 계산 후, **피에조 부저는 원형 반지름(`w/2 - 7`)**, **LED는 상단 돔 영역(`y <= 0.62*h`)**, 일반 부품은 `4px` 안쪽 사각형으로 판정해 가려진 홀만 비활성화.
+
+### 5.3 브레드보드 자석 스냅 & 동반 이동
+- **드롭 시 자석 스냅**: `computeBreadboardSnapDelta` (`snapRadiusPx = 14px`)로 가장 가까운 홀 정중앙으로 자동 이동.
+- **전기적 꽂힘 판정**: `findBreadboardPlugLinks` (`thresholdPx = 4.6px < BB_PITCH / 2`)로 꽂힌 핀을 초록색 원으로 표시하고 넷리스트에 자동 결합.
+- **브레드보드 동반 이동**: 브레드보드 드래그 시작 시 `findBreadboardPlugLinks`로 꽂혀 있는 모든 부품 ID를 수집해 `onMoveParts`로 동일 `(dx, dy)`만큼 원자적 이동.
+- **이름 라벨 자동 숨김**: 전선이 연결되거나(`wiredPartIds`) 브레드보드에 꽂힌(`pluggedPartIds`) 부품은 상단 라벨 자동 숨김.
+
+### 5.4 전선 UX, 줌/팬, Undo/Redo, PNG 저장
+- **2차 베지어 전선 경로**: 중간 핸들 `(hx, hy)`를 정확히 통과하도록 제어점 `cx = 2*hx - 0.5*(x1+x2)`, `cy = 2*hy - 0.5*(y1+y2)` 계산.
+- **전선 조작**: 드래그(4px 이상 이동 시 구부리기), 우클릭 즉시 삭제, 선택 후 빨간 `×` 클릭 또는 `Delete/Backspace`, 툴바 색상 클릭으로 기존 전선 색 변경.
+- **화면 줌/팬**: 마우스 휠 커서 기준 50%~250% 줌 + 빈 배경 드래그 팬.
+- **Undo/Redo**: 최대 50단계 스냅샷 스택 (`Ctrl+Z`, `Ctrl+Y` / `Ctrl+Shift+Z`).
+- **PNG 저장 (`src/engine/exportPng.ts`)**: Offscreen Canvas 2D(2x DPR)로 모든 부품 SVG(회전·반전·LED 색상 필터·FC-28 프로브 포함)와 곡선 전선을 자동 여백 크롭해 다운로드.
+
+---
+
+## 6. 전기적 넷리스트 판별기 & 아두이노 비동기 런타임
+
+### 6.1 Union-Find 넷리스트 (`src/engine/netlist.ts`)
+1. 모든 부품 핀 등록 + 동일 `busId` 내부 결합 (브레드보드 5홀 세로 열, 상하 +/- 레일, Uno GND)
+2. 모든 `Wire` 결합
+3. `findBreadboardPlugLinks`로 브레드보드에 꽂힌 핀 결합
+4. **합선 탐지 (`detectShortCircuits`)**: `5V / 3V3 / 9V+`가 어떤 `GND / 9V-`와도 직접 연결되면 즉시 경고하고 시뮬레이션 차단
+5. **220Ω 직렬 저항 도통 (`buildResistorBridgedNetlist`)**: `resistor-220`의 `P1-P2`를 신호 도통용 Union-Find에서 브릿지해 `D13 → 220Ω → LED(+) → LED(-) → GND` 회로를 정상 판별 및 점등
+6. **하드웨어 실시간 평가 (`evaluateHardwareState`)**:
+   - **토양 수분 센서**: `VCC/GND` 전원 인가 + `AO`가 아두이노 아날로그 핀에 연결된 경우에만 `analogRead`가 실제 수분값(`950 - percent * 7`) 반환
+   - **L9110S + 워터펌프**: `VCC/GND` 전원 인가 + `MOTOR A`(또는 `B`)에 펌프 연결 + `digitalOutputs[A_IA] !== digitalOutputs[A_IB]`일 때 `pumpRunning = true` (D5+D6 2핀 방식과 D5+GND 1핀 방식 모두 지원!)
+   - **5mm LED**: 배치된 모든 색상의 LED를 `part.id`별 `ledStates[part.id]`로 개별 점등
+
+### 6.2 아두이노 C++ 비동기 런타임 (`src/engine/arduinoRuntime.ts`)
+- `#include` 제거, `#define` → `const`, C++ 타입 선언(`const int`, `int`, `float`, `String`) → `const`/`let`, 함수 정의 → `async function`, `delay(...)` → `await delay(...)`로 트랜스파일
+- `runIdRef` 취소 토큰을 사용해 **`실행 정지`** 클릭 시 `delay()` 대기 중에도 즉시 안전 종료
+- **폐루프 스마트팜 시뮬레이션**: `pumpRunning === true`인 동안 `loop()` 주기마다 토양 수분이 `+4%`씩 증가해 기준 수분에 도달하면 펌프가 자동으로 정지
+- **USB 전원 시각화**: 실행 시 아두이노 우노 좌측 포트에 파란색 USB Type-B 케이블이 꽂히며 `🔌 USB 5V 전원 ON` 표시
+- **`.ino` 다운로드 & 복사**: 현재 코드를 Arduino IDE에서 바로 열 수 있는 `.ino` 파일로 다운로드
+
+---
+
+## 7. 멀티미디어 이론 · 엑셀/구글시트 연동 · 강사 스튜디오
+
+### 7.1 이론 미디어 연동 (`src/engine/excelTemplate.ts`, `RightPanel.tsx`)
+- **YouTube**: `watch?v=`, `youtu.be/`, `shorts/` URL 자동 감지 → `https://www.youtube.com/embed/<ID>` 16:9 `<iframe>`
+- **Google Slides**: `/presentation/d/<ID>/...` → `/embed?start=false&loop=false&delayms=3000` `<iframe>`
+- **PDF**: 원격 URL 또는 로컬 `.pdf` 파일(`URL.createObjectURL`) → `<iframe>` 뷰어
+- **PPTX**: 공개 URL → Microsoft Office Online Viewer; **로컬 `.pptx` 파일** → `JSZip`으로 `ppt/slides/slide*.xml`의 `<a:t>` 텍스트를 슬라이드별 이론 카드로 자동 추출
+- **동영상**: 원격 URL 또는 로컬 `.mp4/.webm/.mov` → HTML5 `<video controls>`
+
+### 7.2 엑셀(CSV) & 구글 시트 일괄 업로드 규격
+- **UTF-8 BOM CSV 양식** (`피지컬코딩_수업일괄업로드_양식.csv`) 제공
+- **구글 시트 직접 연동**: `docs.google.com/spreadsheets/d/<ID>/edit#gid=<GID>` → `/export?format=csv&gid=<GID>` 자동 변환 후 `fetch` 파싱 (시트 공유 설정: "링크가 있는 모든 사용자 - 뷰어")
+- **`구분` 컬럼 규칙**:
+  - `이론자료`: `[구분, 종류(구글슬라이드/PDF/PPTX/유튜브/영상), 제목, URL]`
+  - `이론카드`: `[구분, 제목, 본문, 팁]`
+  - `루브릭`: `[구분, 평가영역, 상, 중, 하]`
+  - `퀴즈`: `[구분, 루브릭영역, 질문, 보기1, 보기2, 보기3, 보기4, 정답번호(1~4), 해설]`
+  - `회로규칙`: `[구분, 규칙설명, 힌트, 부품1, 핀1, 부품2, 핀2]`
+
+### 7.3 강사 스튜디오 (`src/components/LessonStudioModal.tsx`)
+1. **🏫 학교·날짜별 수업 편성**: 학교명·학년반·날짜·전용 방 코드 등록, 컨텐츠 라이브러리에서 차시 선택 및 `▲/▼` 순서 조립, `이 수업 바로 시작`으로 즉시 학생 흐름 + 실시간 방송 개시
+2. **📚 학습 컨텐츠 라이브러리**: 차시 생성·복제·삭제·편집(기본 정보/이론/루브릭/퀴즈), 전체 커리큘럼 JSON 백업/복원 (`localStorage` 자동 영속화)
+
+---
+
+## 8. 실시간 동기화 & 생기부 세특 DB (`supabase/schema.sql`, `supabaseClassroom.ts`)
+
+### 8.1 Supabase Realtime Broadcast (Zero-dependency WebSocket)
+- 접속: `wss://<project>.supabase.co/realtime/v1/websocket?apikey=<anonKey>&vsn=1.0.0`
+- 채널 토픽: `realtime:smartfarm-<roomCode>`
+- 강사가 회로/코드를 변경하면 120ms 디바운스 후 `circuit_sync` 이벤트 브로드캐스트
+- 학생 화면: **`👀 선생님 화면 실시간 보기`** ↔ **`🛠️ 내 회로로 복사해 실습하기`** 토글 지원
+
+### 8.2 생기부 세특 DB 테이블 (`supabase/schema.sql`)
+- 테이블명: `public.student_submissions`
+- 주요 컬럼: `room_code`, `student_id`, `student_name`, `lesson_id`, `lesson_title`, `score`, `passed_rules`, `total_rules`, `has_short_circuit`, `sim_runs`, `quiz_score`, `quiz_correct`, `quiz_total`, `rubric_level('상'|'중'|'하')`, `rubric_summary`, `reflection`, `code`, `parts_json`, `wires_json`, `created_at`
+- **종합 루브릭 수준 산출**: 회로 완성도와 퀴즈 점수의 평균이 85점 이상(합선 없음) → `상`, 50점 이상 → `중`, 미만 → `하`
+- **세특 참고 초안(`rubric_summary`) 자동 생성**: 완료 차시, 회로 완성도, 퀴즈 정답률, 시뮬레이션 검증 횟수, 성취 수준, 학생 성찰 소감을 한 문장으로 조합해 **UTF-8 BOM 엑셀(CSV)**로 내보내기
+
+---
+
+## 9. 로컬 실행 및 Vercel + Supabase 배포 절차
+
+### 9.1 로컬 개발
+```bash
+npm install
+cp .env.example .env.local   # VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY 입력 (선택)
+npm run dev                  # http://localhost:5173 (학생용), /teacher (강사용)
+npm run build                # TypeScript 검사 + dist/ 프로덕션 빌드
+```
+
+### 9.2 클라우드 배포 (Vercel + Supabase)
+1. **Supabase**: 새 프로젝트 생성 → SQL Editor에서 `supabase/schema.sql` 실행 → `Project Settings → API`에서 URL과 anon key 확인
+2. **Vercel**: GitHub 저장소 연결 → Framework Preset `Vite` → Environment Variables에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 추가 → Deploy (`vercel.json`이 `/teacher` SPA 라우팅 자동 처리)
