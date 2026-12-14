@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sprout, ArrowRight, KeyRound, User, Hash } from 'lucide-react';
+import { Sprout, ArrowRight, KeyRound, User, Hash, Sparkles } from 'lucide-react';
 
 interface StudentLandingPageProps {
   initialRoomCode?: string;
@@ -26,26 +26,31 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
   };
 
   return (
-    <div className="h-screen w-screen overflow-y-auto bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 relative">
-      {/* Subtle Ambient Glow */}
+    <div className="h-screen w-screen overflow-y-auto bg-gradient-to-br from-sky-50 via-white to-emerald-50 text-slate-800 flex flex-col items-center justify-center p-6 relative">
+      {/* Cheerful Pastel Background Blobs */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute top-1/4 left-1/4 w-[420px] h-[420px] rounded-full bg-sky-500/12 blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-[420px] h-[420px] rounded-full bg-emerald-500/12 blur-3xl" />
+        <div className="absolute -top-20 left-1/4 w-[380px] h-[380px] rounded-full bg-sky-200/50 blur-3xl" />
+        <div className="absolute -bottom-24 right-1/4 w-[420px] h-[420px] rounded-full bg-emerald-200/50 blur-3xl" />
+        <div className="absolute top-1/2 -left-20 w-[260px] h-[260px] rounded-full bg-amber-200/40 blur-3xl" />
       </div>
 
       {/* Centered Student Entry Card */}
       <div className="relative z-10 w-full max-w-md space-y-6">
         {/* Brand Header */}
-        <div className="text-center space-y-2.5">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow-xl shadow-emerald-500/20">
-            <Sprout className="w-8 h-8 text-slate-950" />
+        <div className="text-center space-y-3">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-emerald-400 via-teal-400 to-sky-500 flex items-center justify-center shadow-lg shadow-emerald-200 rotate-3">
+            <Sprout className="w-9 h-9 text-white" />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-white">
+            <div className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-bold mb-1.5">
+              <Sparkles className="w-3 h-3" />
+              재미있는 피지컬 코딩 실습실
+            </div>
+            <h1 className="text-3xl font-black tracking-tight text-slate-900">
               피코 클래스
             </h1>
-            <p className="text-xs text-emerald-400 font-semibold mt-0.5">
-              Physical Coding Class · 학생 실습실
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Physical Coding Class
             </p>
           </div>
         </div>
@@ -53,18 +58,18 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
         {/* Join Form Card */}
         <form
           onSubmit={handleSubmit}
-          className="p-7 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-2xl space-y-4"
+          className="p-7 rounded-3xl bg-white/95 border-2 border-sky-100 shadow-xl shadow-sky-200/50 space-y-4"
         >
           <div className="text-center pb-1">
-            <h2 className="text-base font-bold text-white">수업 방 입장하기</h2>
-            <p className="text-xs text-slate-400 mt-1">
-              선생님이 화면에 띄워준 코드와 내 학번·이름을 입력하세요.
+            <h2 className="text-base font-extrabold text-slate-900">수업 방 입장하기 🚀</h2>
+            <p className="text-xs text-slate-500 mt-1">
+              선생님이 알려준 코드와 내 학번·이름을 입력해요!
             </p>
           </div>
 
           <div>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5">
-              <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
+            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-emerald-500" />
               수업 방 코드
             </label>
             <input
@@ -72,14 +77,14 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
               onChange={(e) => setRoomCode(e.target.value)}
               placeholder="예: 4821"
               autoFocus={!initialRoomCode}
-              className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-lg font-bold tracking-[0.25em] text-center placeholder:tracking-normal placeholder:font-normal placeholder:text-sm placeholder:text-slate-600 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20"
+              className="w-full px-4 py-3 rounded-2xl bg-sky-50/70 border-2 border-sky-200 text-slate-900 font-mono text-xl font-extrabold tracking-[0.25em] text-center placeholder:tracking-normal placeholder:font-medium placeholder:text-sm placeholder:text-slate-400 focus:outline-none focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100 transition-all"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5">
-                <Hash className="w-3.5 h-3.5 text-sky-400" />
+              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                <Hash className="w-3.5 h-3.5 text-sky-500" />
                 학번
               </label>
               <input
@@ -87,26 +92,26 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
                 onChange={(e) => setStudentId(e.target.value)}
                 placeholder="예: 20315"
                 autoFocus={Boolean(initialRoomCode)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 text-slate-900 text-sm font-medium placeholder:text-slate-400 focus:outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100 transition-all"
               />
             </div>
             <div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5">
-                <User className="w-3.5 h-3.5 text-sky-400" />
+              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                <User className="w-3.5 h-3.5 text-sky-500" />
                 이름
               </label>
               <input
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
                 placeholder="예: 김민준"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 text-slate-900 text-sm font-medium placeholder:text-slate-400 focus:outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100 transition-all"
               />
             </div>
           </div>
 
           <button
             type="submit"
-            className="w-full mt-2 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all"
+            className="w-full mt-2 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-sky-500 hover:from-emerald-400 hover:to-sky-400 text-white font-extrabold text-sm shadow-lg shadow-emerald-200 flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
           >
             수업 입장하기
             <ArrowRight className="w-4 h-4" />
@@ -118,9 +123,9 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
           <button
             type="button"
             onClick={onGoToTeacherPage}
-            className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
+            className="text-xs text-slate-400 hover:text-sky-600 font-medium transition-colors"
           >
-            강사님이신가요? 강사용 페이지(/teacher)로 이동 →
+            강사님이신가요? 강사용 포털(/teacher)로 이동 →
           </button>
         </div>
       </div>

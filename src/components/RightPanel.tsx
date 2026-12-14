@@ -23,6 +23,7 @@ import {
   Thermometer,
 } from 'lucide-react';
 import { CropProfile, Lesson, SimulationState, StudioModuleKey, ValidationResult } from '../types/circuit';
+import { CodeCircuitMatchResult } from '../engine/codeCircuitMatcher';
 import { toEmbedUrl } from '../engine/excelTemplate';
 import { CROP_PRESETS, moisturePercentToAnalogHint } from '../data/crops';
 
@@ -31,6 +32,7 @@ interface RightPanelProps {
   code: string;
   onCodeChange: (code: string) => void;
   validation: ValidationResult;
+  codeMatch: CodeCircuitMatchResult;
   sim: SimulationState;
   isTeacherMode: boolean;
   onSoilMoistureChange: (percent: number) => void;
@@ -56,6 +58,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   code,
   onCodeChange,
   validation,
+  codeMatch,
   sim,
   isTeacherMode,
   onSoilMoistureChange,
@@ -731,6 +734,43 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                   <p className="mt-1 opacity-90 leading-relaxed">{issue.detail}</p>
                 </div>
               ))}
+
+            {/* Live Code-to-Circuit Pin Verification (no Arduino IDE required!) */}
+            {codeMatch.diagnostics.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+                    🔍 현재 웹 코드 ↔ 회로 핀 실시간 대조
+                  </h4>
+                  {codeMatch.allMatched && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                      코드·회로 일치 ✓
+                    </span>
+                  )}
+                </div>
+                {codeMatch.diagnostics.map((d) => (
+                  <div
+                    key={d.id}
+                    className={`p-2 rounded-lg border text-[11px] flex items-start gap-2 ${
+                      d.status === 'ok'
+                        ? 'bg-emerald-950/30 border-emerald-700/40 text-emerald-200'
+                        : d.status === 'warning'
+                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                        : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                    }`}
+                  >
+                    {d.status === 'ok' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                    ) : d.status === 'warning' ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                    )}
+                    <span className="leading-snug">{d.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Checklist of Electrical Rules */}
             <div className="space-y-1.5">

@@ -11,6 +11,7 @@ import {
   Radio,
   Eye,
   Wrench,
+  Usb,
 } from 'lucide-react';
 import { DEFAULT_LESSONS } from './data/lessons';
 import { ClassSchedule, CropProfile, Lesson, PartDefinition, PlacedPart, SimulationState, Wire } from './types/circuit';
@@ -21,6 +22,7 @@ import {
   evaluateHardwareState,
   validateCircuit,
 } from './engine/netlist';
+import { analyzeCodeVsCircuit } from './engine/codeCircuitMatcher';
 import {
   compileArduinoSketch,
   normalizeArduinoPin,
@@ -33,6 +35,8 @@ import { LessonStudioModal } from './components/LessonStudioModal';
 import { LandingPage } from './components/LandingPage';
 import { StudentLandingPage } from './components/StudentLandingPage';
 import { TeacherLoginModal } from './components/TeacherLoginModal';
+import { HardwareBridgeModal } from './components/HardwareBridgeModal';
+import { BridgeStatus, PicoSerialBridge } from './engine/webSerialBridge';
 import {
   ClassroomBroadcastPayload,
   ClassroomRealtimeChannel,
@@ -254,6 +258,19 @@ export default function App() {
   }, [teacherAuth, lessons, schedules]);
   const [showRightPanel, setShowRightPanel] = useState<boolean>(true);
   const [classroomModalOpen, setClassroomModalOpen] = useState<boolean>(false);
+  const [hardwareModalOpen, setHardwareModalOpen] = useState<boolean>(false);
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>('disconnected');
+  const [bridgeMessage, setBridgeMessage] = useState<string>('');
+  const [syncRealHardware, setSyncRealHardware] = useState<boolean>(true);
+  const bridgeRef = useRef<PicoSerialBridge | null>(null);
+  if (!bridgeRef.current) {
+    bridgeRef.current = new PicoSerialBridge((st, msg) => {
+      setBridgeStatus(st);
+      if (msg !== undefined) setBridgeMessage(msg);
+    });
+  }
+  const syncRealHardwareRef = useRef(syncRealHardware);
+  syncRealHardwareRef.current = syncRealHardware;
   const [lessonStudioOpen, setLessonStudioOpen] = useState<boolean>(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [cropProfile, setCropProfile] = useState<CropProfile>(CROP_PRESETS[0]);
@@ -587,10 +604,15 @@ export default function App() {
     setCode(next.exampleCode);
   };
 
-  // Live Circuit Validation
+  // Live Circuit Validation (lesson rules + live code-to-circuit pin matching!)
   const validation = useMemo(
     () => validateCircuit(parts, wires, currentLesson.rules, customParts),
     [parts, wires, currentLesson.rules, customParts]
+  );
+
+  const codeMatch = useMemo(
+    () => analyzeCodeVsCircuit(code, parts, wires, customParts),
+    [code, parts, wires, customParts]
   );
 
   // Re-evaluate hardware visuals whenever wires/parts change while running
@@ -680,18 +702,31 @@ export default function App() {
     const api = {
       pinMode: (pin: number | string, mode: string) => {
         const key = normalizeArduinoPin(pin);
-        pinModesRef.current[key] =
+        const normMode =
           mode === 'OUTPUT' ? 'OUTPUT' : mode === 'INPUT_PULLUP' ? 'INPUT_PULLUP' : 'INPUT';
+        pinModesRef.current[key] = normMode;
+        if (syncRealHardwareRef.current && bridgeRef.current?.status === 'connected-bridge') {
+          const pinNum = parseInt(key.replace(/^D/, ''), 10);
+          if (!Number.isNaN(pinNum)) void bridgeRef.current.pinMode(pinNum, normMode);
+        }
       },
       digitalWrite: (pin: number | string, value: number | boolean) => {
         const key = normalizeArduinoPin(pin);
         digitalOutputsRef.current[key] = Boolean(value);
         syncHardwareOutputs();
+        if (syncRealHardwareRef.current && bridgeRef.current?.status === 'connected-bridge') {
+          const pinNum = parseInt(key.replace(/^D/, ''), 10);
+          if (!Number.isNaN(pinNum)) void bridgeRef.current.digitalWrite(pinNum, Boolean(value));
+        }
       },
       analogWrite: (pin: number | string, value: number) => {
         const key = normalizeArduinoPin(pin);
         digitalOutputsRef.current[key] = Number(value) > 0;
         syncHardwareOutputs();
+        if (syncRealHardwareRef.current && bridgeRef.current?.status === 'connected-bridge') {
+          const pinNum = parseInt(key.replace(/^D/, ''), 10);
+          if (!Number.isNaN(pinNum)) void bridgeRef.current.analogWrite(pinNum, Number(value));
+        }
       },
       digitalRead: (pin: number | string) => {
         const key = normalizeArduinoPin(pin);
@@ -699,6 +734,15 @@ export default function App() {
       },
       analogRead: (pin: number | string) => {
         const key = normalizeArduinoPin(pin);
+        if (syncRealHardwareRef.current && bridgeRef.current?.status === 'connected-bridge') {
+          const idx = parseInt(key.replace(/^A/, ''), 10);
+          if (!Number.isNaN(idx) && idx >= 0 && idx <= 5) {
+            // Trigger fresh async read for next tick and return latest real hardware value if cached
+            void bridgeRef.current.analogRead(idx);
+            const cached = bridgeRef.current.analogCache[`A${idx}`];
+            if (cached !== undefined) return cached;
+          }
+        }
         const ctx = buildNetlist(partsRef.current, wiresRef.current, customPartsRef.current);
         const hw = evaluateHardwareState(ctx, digitalOutputsRef.current, false);
         if (hw.soilSensorPowered && hw.soilSensorPin === key) {
@@ -1080,7 +1124,17 @@ export default function App() {
           }}
           onGoToStudentPage={() => navigateTo('student-landing')}
         />
-        <TeacherLoginModal
+        <HardwareBridgeModal
+        isOpen={hardwareModalOpen}
+        onClose={() => setHardwareModalOpen(false)}
+        bridge={bridgeRef.current}
+        status={bridgeStatus}
+        statusMessage={bridgeMessage}
+        syncWithWebCode={syncRealHardware}
+        onToggleSyncWithWebCode={setSyncRealHardware}
+      />
+
+      <TeacherLoginModal
           isOpen={teacherLoginOpen}
           onClose={() => setTeacherLoginOpen(false)}
           onLoggedIn={(sess) => setTeacherAuth(sess)}
@@ -1185,6 +1239,25 @@ export default function App() {
               실행 정지
             </button>
           )}
+
+          <button
+            onClick={() => setHardwareModalOpen(true)}
+            title="실물 아두이노 USB 연결 · 브릿지(.hex) 설치 · 3초 컷 핀 테스트"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+              bridgeStatus === 'connected-bridge'
+                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
+                : bridgeStatus === 'connected-no-bridge'
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/30'
+                : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+            }`}
+          >
+            <Usb className="w-3.5 h-3.5" />
+            {bridgeStatus === 'connected-bridge'
+              ? '실물 연결됨'
+              : bridgeStatus === 'connected-no-bridge'
+              ? '브릿지 설치'
+              : '실물 아두이노'}
+          </button>
 
           <button
             onClick={() => setClassroomModalOpen(true)}
@@ -1342,6 +1415,7 @@ export default function App() {
             code={code}
             onCodeChange={setCode}
             validation={validation}
+            codeMatch={codeMatch}
             sim={sim}
             isTeacherMode={isTeacherMode}
             onSoilMoistureChange={(percent) => {
@@ -1381,6 +1455,16 @@ export default function App() {
           </button>
         )}
       </div>
+
+      <HardwareBridgeModal
+        isOpen={hardwareModalOpen}
+        onClose={() => setHardwareModalOpen(false)}
+        bridge={bridgeRef.current}
+        status={bridgeStatus}
+        statusMessage={bridgeMessage}
+        syncWithWebCode={syncRealHardware}
+        onToggleSyncWithWebCode={setSyncRealHardware}
+      />
 
       <TeacherLoginModal
         isOpen={teacherLoginOpen}
