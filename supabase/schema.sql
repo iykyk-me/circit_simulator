@@ -42,3 +42,35 @@ create policy "Allow public read by room_code"
   for select
   to anon
   using (true);
+
+-- =========================================================================
+-- 강사용 학습 컨텐츠 & 학교·날짜별 수업 편성 클라우드 동기화 테이블
+-- (집 PC에서 편성 -> 교실 PC에서 강사 로그인 시 자동 동기화)
+-- =========================================================================
+create table if not exists public.teacher_workspace (
+  owner_email text primary key,
+  lessons_json jsonb not null default '[]'::jsonb,
+  schedules_json jsonb not null default '[]'::jsonb,
+  updated_at timestamptz default now() not null
+);
+
+alter table public.teacher_workspace enable row level security;
+
+create policy "Teachers can read own workspace"
+  on public.teacher_workspace
+  for select
+  to authenticated
+  using ((auth.jwt() ->> 'email') = owner_email);
+
+create policy "Teachers can insert own workspace"
+  on public.teacher_workspace
+  for insert
+  to authenticated
+  with check ((auth.jwt() ->> 'email') = owner_email);
+
+create policy "Teachers can update own workspace"
+  on public.teacher_workspace
+  for update
+  to authenticated
+  using ((auth.jwt() ->> 'email') = owner_email)
+  with check ((auth.jwt() ->> 'email') = owner_email);

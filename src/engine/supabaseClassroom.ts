@@ -1,4 +1,4 @@
-import { PlacedPart, Wire } from '../types/circuit';
+import { ClassSchedule, Lesson, PlacedPart, Wire } from '../types/circuit';
 
 export interface ClassroomBroadcastPayload {
   lessonId: string;
@@ -50,6 +50,170 @@ export function getSupabaseConfig(): { url: string; anonKey: string; isConfigure
 export function saveLocalSupabaseConfig(url: string, anonKey: string) {
   localStorage.setItem('smartfarm_sb_url', url.trim());
   localStorage.setItem('smartfarm_sb_key', anonKey.trim());
+}
+
+export interface TeacherAuthSession {
+  email: string;
+  mode: 'supabase' | 'pin';
+  accessToken?: string;
+}
+
+const TEACHER_AUTH_KEY = 'pico_teacher_auth_v1';
+
+export function getSavedTeacherAuth(): TeacherAuthSession | null {
+  try {
+    const raw = sessionStorage.getItem(TEACHER_AUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as TeacherAuthSession;
+    return parsed?.email ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTeacherAuth(session: TeacherAuthSession | null) {
+  if (!session) {
+    sessionStorage.removeItem(TEACHER_AUTH_KEY);
+  } else {
+    sessionStorage.setItem(TEACHER_AUTH_KEY, JSON.stringify(session));
+  }
+}
+
+/**
+ * Authenticates an instructor against Supabase Auth (email + password)
+ * using zero-dependency REST API (`/auth/v1/token?grant_type=password`).
+ */
+export async function signInTeacherWithSupabase(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; session?: TeacherAuthSession; error?: string }> {
+  const { url, anonKey, isConfigured } = getSupabaseConfig();
+  if (!isConfigured) {
+    return {
+      ok: false,
+      error: 'Supabase가 아직 연결되지 않았습니다. 아래 [강사 PIN 로그인]을 이용해 주세요.',
+    };
+  }
+
+  try {
+    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.access_token) {
+      return {
+        ok: false,
+        error:
+          data?.error_description ||
+          data?.msg ||
+          '이메일 또는 비밀번호가 올바르지 않습니다. (Supabase Authentication → Users에 등록된 강사 계정으로 로그인하세요)',
+      };
+    }
+    const session: TeacherAuthSession = {
+      email: data.user?.email || email.trim(),
+      mode: 'supabase',
+      accessToken: data.access_token,
+    };
+    saveTeacherAuth(session);
+    return { ok: true, session };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : '로그인 네트워크 오류',
+    };
+  }
+}
+
+/**
+ * Verifies a quick instructor PIN (`VITE_TEACHER_PIN` env var, defaults to "1234" when unset).
+ */
+export function signInTeacherWithPin(
+  pin: string
+): { ok: boolean; session?: TeacherAuthSession; error?: string } {
+  const expected =
+    (import.meta.env.VITE_TEACHER_PIN as string | undefined)?.trim() || '1234';
+  if (pin.trim() !== expected) {
+    return { ok: false, error: '강사 접속 코드(PIN)가 일치하지 않습니다.' };
+  }
+  const session: TeacherAuthSession = {
+    email: '강사님 (PIN 인증)',
+    mode: 'pin',
+  };
+  saveTeacherAuth(session);
+  return { ok: true, session };
+}
+
+/** Loads the logged-in instructor's cloud lessons & school schedules from Supabase */
+export async function fetchTeacherWorkspace(
+  auth: TeacherAuthSession
+): Promise<{ lessons?: Lesson[]; schedules?: ClassSchedule[]; error?: string }> {
+  const { url, anonKey, isConfigured } = getSupabaseConfig();
+  if (!isConfigured || auth.mode !== 'supabase' || !auth.accessToken) {
+    return {};
+  }
+  try {
+    const res = await fetch(
+      `${url}/rest/v1/teacher_workspace?owner_email=eq.${encodeURIComponent(auth.email)}&select=lessons_json,schedules_json`,
+      {
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${auth.accessToken}`,
+        },
+      }
+    );
+    if (!res.ok) return { error: `클라우드 불러오기 실패 (${res.status})` };
+    const rows = (await res.json()) as Array<{
+      lessons_json?: Lesson[];
+      schedules_json?: ClassSchedule[];
+    }>;
+    if (!rows || rows.length === 0) return {};
+    return {
+      lessons: Array.isArray(rows[0].lessons_json) && rows[0].lessons_json.length > 0 ? rows[0].lessons_json : undefined,
+      schedules: Array.isArray(rows[0].schedules_json) && rows[0].schedules_json.length > 0 ? rows[0].schedules_json : undefined,
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : '네트워크 오류' };
+  }
+}
+
+/** Upserts the logged-in instructor's lessons & school schedules to Supabase Cloud DB */
+export async function saveTeacherWorkspace(
+  auth: TeacherAuthSession,
+  lessons: Lesson[],
+  schedules: ClassSchedule[]
+): Promise<{ ok: boolean; error?: string }> {
+  const { url, anonKey, isConfigured } = getSupabaseConfig();
+  if (!isConfigured || auth.mode !== 'supabase' || !auth.accessToken) {
+    return { ok: false };
+  }
+  try {
+    const res = await fetch(`${url}/rest/v1/teacher_workspace?on_conflict=owner_email`, {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${auth.accessToken}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify({
+        owner_email: auth.email,
+        lessons_json: lessons,
+        schedules_json: schedules,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, error: `클라우드 저장 실패 (${res.status})` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : '네트워크 오류' };
+  }
 }
 
 /**

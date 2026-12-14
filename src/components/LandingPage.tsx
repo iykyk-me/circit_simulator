@@ -12,12 +12,21 @@ import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
+  Lock,
+  LogIn,
+  LogOut,
+  Eye,
 } from 'lucide-react';
 import { ClassSchedule, Lesson } from '../types/circuit';
+import { TeacherAuthSession } from '../engine/supabaseClassroom';
 
 interface LandingPageProps {
   lessons: Lesson[];
   schedules: ClassSchedule[];
+  teacherAuth: TeacherAuthSession | null;
+  onOpenLogin: () => void;
+  onLogout: () => void;
+  onStartDemoPreview: () => void;
   onStartTeacherSimulator: () => void;
   onOpenLessonStudio: () => void;
   onActivateSchedule: (schedule: ClassSchedule) => void;
@@ -27,11 +36,17 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({
   lessons,
   schedules,
+  teacherAuth,
+  onOpenLogin,
+  onLogout,
+  onStartDemoPreview,
   onStartTeacherSimulator,
   onOpenLessonStudio,
   onActivateSchedule,
   onGoToStudentPage,
 }) => {
+  const isLoggedIn = Boolean(teacherAuth);
+
   return (
     <div className="h-screen w-screen overflow-y-auto bg-slate-950 text-slate-100 relative">
       {/* Subtle Ambient Background Gradients */}
@@ -68,20 +83,52 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               학생 입장 화면(/) 보기
               <ExternalLink className="w-3 h-3" />
             </button>
-            <button
-              onClick={onOpenLessonStudio}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition-colors"
-            >
-              <FolderKanban className="w-3.5 h-3.5 text-sky-400" />
-              수업 컨텐츠 스튜디오
-            </button>
-            <button
-              onClick={onStartTeacherSimulator}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              시뮬레이터 바로 열기
-            </button>
+
+            {isLoggedIn ? (
+              <>
+                <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
+                  👨‍🏫 {teacherAuth?.email}
+                </span>
+                <button
+                  onClick={onOpenLessonStudio}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition-colors"
+                >
+                  <FolderKanban className="w-3.5 h-3.5 text-sky-400" />
+                  수업 컨텐츠 스튜디오
+                </button>
+                <button
+                  onClick={onStartTeacherSimulator}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  시뮬레이터 열기
+                </button>
+                <button
+                  onClick={onLogout}
+                  title="강사 로그아웃"
+                  className="p-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-slate-400 hover:text-rose-300 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={onStartDemoPreview}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition-colors"
+                >
+                  <Eye className="w-3.5 h-3.5 text-sky-400" />
+                  예시 미리보기
+                </button>
+                <button
+                  onClick={onOpenLogin}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  강사 로그인
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -111,21 +158,43 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <button
-              onClick={onOpenLessonStudio}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-xl shadow-emerald-500/20 transition-all"
-            >
-              <FolderKanban className="w-4 h-4" />
-              학교·날짜별 수업 편성 & 컨텐츠 관리
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onStartTeacherSimulator}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm transition-colors"
-            >
-              <Cpu className="w-4 h-4 text-sky-400" />
-              Fritzing 시뮬레이터 바로 열기
-            </button>
+            {isLoggedIn ? (
+              <>
+                <button
+                  onClick={onOpenLessonStudio}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-xl shadow-emerald-500/20 transition-all"
+                >
+                  <FolderKanban className="w-4 h-4" />
+                  학교·날짜별 수업 편성 & 컨텐츠 관리
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={onStartTeacherSimulator}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm transition-colors"
+                >
+                  <Cpu className="w-4 h-4 text-sky-400" />
+                  Fritzing 시뮬레이터 바로 열기
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={onOpenLogin}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-xl shadow-emerald-500/20 transition-all"
+                >
+                  <LogIn className="w-4 h-4" />
+                  강사 로그인하고 내 수업 열기
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={onStartDemoPreview}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm transition-colors"
+                >
+                  <Eye className="w-4 h-4 text-sky-400" />
+                  로그인 없이 예시 시뮬레이터 체험하기
+                </button>
+              </>
+            )}
           </div>
 
           {/* Quick Stats */}
@@ -150,17 +219,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-emerald-400" />
-                학교·날짜별 준비된 수업 바로 시작
+                {isLoggedIn
+                  ? '학교·날짜별 준비된 수업 바로 시작'
+                  : '학교·날짜별 수업 편성 예시 (강사 로그인 시 관리 가능)'}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                미리 편성해 둔 학교 수업을 클릭하면 해당 차시 흐름과 전용 방 코드가 즉시 열립니다.
+                {isLoggedIn
+                  ? '미리 편성해 둔 학교 수업을 클릭하면 해당 차시 흐름과 전용 방 코드가 즉시 열립니다.'
+                  : '비로그인 상태에서는 예시 구성을 확인할 수 있으며, 강사 로그인 후 실제 수업 방을 열 수 있습니다.'}
               </p>
             </div>
             <button
-              onClick={onOpenLessonStudio}
+              onClick={isLoggedIn ? onOpenLessonStudio : onOpenLogin}
               className="text-xs font-semibold text-emerald-400 hover:text-emerald-300"
             >
-              + 새 학교 수업 편성 →
+              {isLoggedIn ? '+ 새 학교 수업 편성 →' : '🔒 로그인 후 편성하기 →'}
             </button>
           </div>
 
@@ -198,10 +271,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </div>
                 </div>
                 <button
-                  onClick={() => onActivateSchedule(s)}
-                  className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border border-emerald-500/40 font-bold text-xs transition-colors"
+                  onClick={() => (isLoggedIn ? onActivateSchedule(s) : onOpenLogin())}
+                  className={`w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl border font-bold text-xs transition-colors ${
+                    isLoggedIn
+                      ? 'bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 border-emerald-500/40'
+                      : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700'
+                  }`}
                 >
-                  <Radio className="w-3.5 h-3.5" />이 수업 바로 시작 (실시간 방 열기)
+                  {isLoggedIn ? (
+                    <>
+                      <Radio className="w-3.5 h-3.5" />이 수업 바로 시작 (실시간 방 열기)
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 text-amber-400" />강사 로그인 후 수업 시작
+                    </>
+                  )}
                 </button>
               </div>
             ))}

@@ -32,11 +32,17 @@ import { ClassroomModal, ClassroomSession } from './components/ClassroomModal';
 import { LessonStudioModal } from './components/LessonStudioModal';
 import { LandingPage } from './components/LandingPage';
 import { StudentLandingPage } from './components/StudentLandingPage';
+import { TeacherLoginModal } from './components/TeacherLoginModal';
 import {
   ClassroomBroadcastPayload,
   ClassroomRealtimeChannel,
+  fetchTeacherWorkspace,
+  getSavedTeacherAuth,
+  saveTeacherAuth,
+  saveTeacherWorkspace,
   StudentSubmissionRecord,
   submitStudentRecord,
+  TeacherAuthSession,
 } from './engine/supabaseClassroom';
 
 function moistureToAnalog(percent: number): number {
@@ -213,7 +219,39 @@ export default function App() {
       // ignore history errors in sandboxed iframes
     }
   };
+  const [teacherAuth, setTeacherAuth] = useState<TeacherAuthSession | null>(() =>
+    getSavedTeacherAuth()
+  );
+  const [teacherLoginOpen, setTeacherLoginOpen] = useState<boolean>(false);
   const [isTeacherMode, setIsTeacherMode] = useState<boolean>(false);
+  const cloudLoadedRef = useRef<boolean>(false);
+
+  // Load instructor's cloud lessons & school schedules upon Supabase login
+  useEffect(() => {
+    if (!teacherAuth || teacherAuth.mode !== 'supabase') {
+      cloudLoadedRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    fetchTeacherWorkspace(teacherAuth).then((res) => {
+      if (cancelled) return;
+      if (res.lessons) setLessons(res.lessons);
+      if (res.schedules) setSchedules(res.schedules);
+      cloudLoadedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [teacherAuth]);
+
+  // Auto-save instructor's lessons & school schedules to Supabase Cloud DB (debounced 1s)
+  useEffect(() => {
+    if (!teacherAuth || teacherAuth.mode !== 'supabase' || !cloudLoadedRef.current) return;
+    const timer = window.setTimeout(() => {
+      saveTeacherWorkspace(teacherAuth, lessons, schedules);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [teacherAuth, lessons, schedules]);
   const [showRightPanel, setShowRightPanel] = useState<boolean>(true);
   const [classroomModalOpen, setClassroomModalOpen] = useState<boolean>(false);
   const [lessonStudioOpen, setLessonStudioOpen] = useState<boolean>(false);
@@ -1004,19 +1042,48 @@ export default function App() {
         <LandingPage
           lessons={lessons}
           schedules={schedules}
+          teacherAuth={teacherAuth}
+          onOpenLogin={() => setTeacherLoginOpen(true)}
+          onLogout={() => {
+            saveTeacherAuth(null);
+            setTeacherAuth(null);
+            setIsTeacherMode(false);
+            handleLeaveRoom();
+          }}
+          onStartDemoPreview={() => {
+            setIsTeacherMode(false);
+            navigateTo('workspace');
+          }}
           onStartTeacherSimulator={() => {
+            if (!teacherAuth) {
+              setTeacherLoginOpen(true);
+              return;
+            }
             setIsTeacherMode(true);
             navigateTo('workspace');
           }}
           onOpenLessonStudio={() => {
+            if (!teacherAuth) {
+              setTeacherLoginOpen(true);
+              return;
+            }
             setIsTeacherMode(true);
             setLessonStudioOpen(true);
           }}
           onActivateSchedule={(sched) => {
+            if (!teacherAuth) {
+              setTeacherLoginOpen(true);
+              return;
+            }
             handleActivateSchedule(sched);
             navigateTo('workspace');
           }}
           onGoToStudentPage={() => navigateTo('student-landing')}
+        />
+        <TeacherLoginModal
+          isOpen={teacherLoginOpen}
+          onClose={() => setTeacherLoginOpen(false)}
+          onLoggedIn={(sess) => setTeacherAuth(sess)}
         />
         <LessonStudioModal
           isOpen={lessonStudioOpen}
@@ -1143,15 +1210,25 @@ export default function App() {
 
           {classroomSession.role !== 'student' && (
             <button
-              onClick={() => setIsTeacherMode((v) => !v)}
+              onClick={() => {
+                if (!teacherAuth) {
+                  setTeacherLoginOpen(true);
+                  return;
+                }
+                setIsTeacherMode((v) => !v);
+              }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
-                isTeacherMode
+                isTeacherMode && teacherAuth
                   ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                   : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              {isTeacherMode ? '선생님 모드 ON' : '학생 모드'}
+              {!teacherAuth
+                ? '예시 체험 중 (강사 로그인)'
+                : isTeacherMode
+                ? '선생님 모드 ON'
+                : '학생 화면 미리보기'}
             </button>
           )}
 
@@ -1304,6 +1381,15 @@ export default function App() {
           </button>
         )}
       </div>
+
+      <TeacherLoginModal
+        isOpen={teacherLoginOpen}
+        onClose={() => setTeacherLoginOpen(false)}
+        onLoggedIn={(sess) => {
+          setTeacherAuth(sess);
+          setIsTeacherMode(true);
+        }}
+      />
 
       <ClassroomModal
         isOpen={classroomModalOpen}
