@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="29.244801" version="1.2" xml:space="preserve" x="0px" xmlns:xml="http://www.w3.org/XML/1998/namespace" id="svg2936" height="29.244801" y="0px" viewBox="0 0 29.244799 29.2448"  gorn="0">
+    <desc >
+        <referenceFile >buzzer.svg</referenceFile>
+    </desc>
+    <metadata id="metadata2942" >
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <cc:Work xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" rdf:about="">
+                <dc:format xmlns:dc="http://purl.org/dc/elements/1.1/">image/svg+xml</dc:format>
+                <dc:type xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+                <dc:title xmlns:dc="http://purl.org/dc/elements/1.1/"/>
+            </cc:Work>
+        </rdf:RDF>
+    </metadata>
+    <defs id="defs2940" />
+    <g transform="translate(-30.052858,23.432184)" >
+        <g >
+            <g >
+                <g id="layer3"  gorn="0.3.0.0.0">
+                    <circle cx="44.675259" style="fill:#3a3a3a;fill-opacity:1;fill-rule:evenodd" cy="-8.8097839" r="14.6224" id="path468"  gorn="0.3.0.0.0.0"/>
+                    <circle cx="44.675259" fill="#616100" style="stroke-miterlimit:4;stroke-dasharray:none" stroke-opacity="1" cy="-8.8097849" r="3.6700351" id="path857-1" stroke-width="0.206" stroke="#000000"  fill-opacity="1" gorn="0.3.0.0.0.1"/>
+                    <circle cx="53.76775" fill="#9c9c9c" stroke-opacity="1" cy="-8.8019953" r="1.9023793" id="connector1pin" stroke-width="0.729053" stroke="none"  fill-opacity="1" gorn="0.3.0.0.0.2"/>
+                    <circle cx="35.56601" fill="#9c9c9c" stroke-opacity="1" cy="-8.9204121" r="1.9023793" id="connector0pin" stroke-width="0.729053" stroke="none"  fill-opacity="1" gorn="0.3.0.0.0.3"/>
+                    <rect width="4.3109603" fill="#000000" x="34.426155" id="rect4491-2" height="0.88580233" y="-15.344501" stroke-width="0.401063" stroke="none"  fill-opacity="1" gorn="0.3.0.0.0.4"/>
+                    <g transform="rotate(-90)" >
+                        <g >
+                            <g >
+                                <rect width="4.3109603" fill="#000000" x="12.74612" id="rect4491-1" height="0.88580233" y="36.138733" stroke-width="0.401063" stroke="none"  fill-opacity="1" gorn="0.3.0.0.0.5.0.0.0"/>
+                            </g>
+                        </g>
+                    </g>
+                    <circle cx="36.581635" fill="#333333" style="stroke-miterlimit:4;stroke-dasharray:none;" stroke-opacity="1" cy="-14.901601" r="3.0891726" id="path1612" stroke-width="0.280062" stroke="#000000"  fill-opacity="0" gorn="0.3.0.0.0.6"/>
+                </g>
+            </g>
+        </g>
+    </g>
+    <g transform="translate(-300.5325,-431.01802)" >
+        <g >
+            <g >
+                <g style="display:inline" id="layer1"  gorn="0.4.0.0.0"/>
+            </g>
+        </g>
+    </g>
+    <g transform="translate(-300.5325,-431.01802)" >
+        <g >
+            <g >
+                <g style="display:inline;opacity:1" id="layer6"  gorn="0.5.0.0.0">
+                    <text fill="#000000" style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;line-height:25px;font-family:OCRA;-inkscape-font-specification:OCRA;font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-feature-settings:normal;text-align:start;letter-spacing:0px;word-spacing:0px;writing-mode:lr-tb;text-anchor:start;" xml:space="preserve" x="455.875" xmlns:xml="http://www.w3.org/XML/1998/namespace" id="text6583" font-size="3.5264" y="412.76501" stroke="none"  fill-opacity="1" gorn="0.5.0.0.0.0"/>
+                </g>
+            </g>
+        </g>
+    </g>
+</svg>

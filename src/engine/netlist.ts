@@ -1,0 +1,495 @@
+import {
+  ConnectionRule,
+  PartDefinition,
+  PlacedPart,
+  ValidationIssue,
+  ValidationResult,
+  Wire,
+} from '../types/circuit';
+import { getPartDefinition, LED_PART_TYPES } from '../parts/catalog';
+import { findBreadboardPlugLinks } from './geometry';
+
+export class UnionFind {
+  private parent = new Map<string, string>();
+
+  find(x: string): string {
+    if (!this.parent.has(x)) {
+      this.parent.set(x, x);
+      return x;
+    }
+    let root = x;
+    while (this.parent.get(root) !== root) {
+      root = this.parent.get(root)!;
+    }
+    let curr = x;
+    while (curr !== root) {
+      const next = this.parent.get(curr)!;
+      this.parent.set(curr, root);
+      curr = next;
+    }
+    return root;
+  }
+
+  union(a: string, b: string) {
+    const ra = this.find(a);
+    const rb = this.find(b);
+    if (ra !== rb) {
+      this.parent.set(ra, rb);
+    }
+  }
+
+  connected(a: string, b: string): boolean {
+    return this.find(a) === this.find(b);
+  }
+}
+
+export function pinKey(partId: string, pinId: string): string {
+  return `${partId}::${pinId}`;
+}
+
+export interface NetlistContext {
+  uf: UnionFind;
+  parts: PlacedPart[];
+  customParts: PartDefinition[];
+  wires: Wire[];
+}
+
+export function buildNetlist(
+  parts: PlacedPart[],
+  wires: Wire[],
+  customParts: PartDefinition[] = []
+): NetlistContext {
+  const uf = new UnionFind();
+
+  // 1. Register all pins and connect internal buses (breadboard strips/rails, linked GND pins)
+  for (const part of parts) {
+    const def = getPartDefinition(part.type, customParts);
+    if (!def) continue;
+
+    const busFirstPin = new Map<string, string>();
+    for (const pin of def.pins) {
+      const k = pinKey(part.id, pin.id);
+      uf.find(k);
+      if (pin.busId) {
+        const first = busFirstPin.get(pin.busId);
+        if (first) {
+          uf.union(first, k);
+        } else {
+          busFirstPin.set(pin.busId, k);
+        }
+      }
+    }
+  }
+
+  // 2. Connect all jumper wires
+  for (const wire of wires) {
+    const a = pinKey(wire.fromPartId, wire.fromPinId);
+    const b = pinKey(wire.toPartId, wire.toPinId);
+    uf.union(a, b);
+  }
+
+  // 3. Auto-connect component pins physically plugged into breadboard holes (Fritzing-style!)
+  const plugLinks = findBreadboardPlugLinks(parts, customParts);
+  for (const link of plugLinks) {
+    uf.union(pinKey(link.partId, link.pinId), pinKey(link.breadboardId, link.holePinId));
+  }
+
+  return { uf, parts, customParts, wires };
+}
+
+/**
+ * Checks whether a power rail (5V, 3V3, Battery+) is directly shorted to GND.
+ */
+export function detectShortCircuits(ctx: NetlistContext): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const powerNodes: Array<{ label: string; key: string }> = [];
+  const gndNodes: Array<{ label: string; key: string }> = [];
+
+  for (const part of ctx.parts) {
+    if (part.type === 'arduino-uno') {
+      powerNodes.push({ label: '아두이노 5V', key: pinKey(part.id, '5V') });
+      powerNodes.push({ label: '아두이노 3.3V', key: pinKey(part.id, '3V3') });
+      gndNodes.push({ label: '아두이노 GND', key: pinKey(part.id, 'GND1') });
+    } else if (part.type === 'battery-9v') {
+      powerNodes.push({ label: '9V 건전지 +', key: pinKey(part.id, 'POS') });
+      gndNodes.push({ label: '9V 건전지 -', key: pinKey(part.id, 'NEG') });
+    }
+  }
+
+  for (const p of powerNodes) {
+    for (const g of gndNodes) {
+      if (ctx.uf.connected(p.key, g.key)) {
+        issues.push({
+          id: `short-${p.key}-${g.key}`,
+          severity: 'error',
+          title: '⚠️ 합선(단락) 위험 감지!',
+          detail: `${p.label}과(와) ${g.label}이(가) 직접 연결되어 있습니다. 실제 회로에서는 보드가 손상될 수 있습니다!`,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
+/**
+ * Builds a signal-continuity netlist that also bridges 220Ω series resistors
+ * so circuits like `Arduino D13 -> 220Ω Resistor -> LED+` evaluate seamlessly.
+ */
+function buildResistorBridgedNetlist(ctx: NetlistContext): UnionFind {
+  const uf = new UnionFind();
+  for (const part of ctx.parts) {
+    const def = getPartDefinition(part.type, ctx.customParts);
+    if (!def) continue;
+    const busFirst = new Map<string, string>();
+    for (const pin of def.pins) {
+      const k = pinKey(part.id, pin.id);
+      uf.find(k);
+      if (pin.busId) {
+        const f = busFirst.get(pin.busId);
+        if (f) uf.union(f, k);
+        else busFirst.set(pin.busId, k);
+      }
+    }
+    if (part.type === 'resistor-220') {
+      uf.union(pinKey(part.id, 'P1'), pinKey(part.id, 'P2'));
+    }
+  }
+  for (const w of ctx.wires) {
+    uf.union(pinKey(w.fromPartId, w.fromPinId), pinKey(w.toPartId, w.toPinId));
+  }
+  const plugLinks = findBreadboardPlugLinks(ctx.parts, ctx.customParts);
+  for (const link of plugLinks) {
+    uf.union(pinKey(link.partId, link.pinId), pinKey(link.breadboardId, link.holePinId));
+  }
+  return uf;
+}
+
+/**
+ * Validates the student's circuit against the lesson's electrical ConnectionRules.
+ */
+export function validateCircuit(
+  parts: PlacedPart[],
+  wires: Wire[],
+  rules: ConnectionRule[],
+  customParts: PartDefinition[] = []
+): ValidationResult {
+  const ctx = buildNetlist(parts, wires, customParts);
+  const bridgedUf = buildResistorBridgedNetlist(ctx);
+  const shortIssues = detectShortCircuits(ctx);
+  const issues: ValidationIssue[] = [...shortIssues];
+
+  const ruleStatuses = rules.map((rule) => {
+    const [epA, epB] = rule.endpoints;
+    const partsA = parts.filter((p) => p.type === epA.partType);
+    const partsB = parts.filter((p) => p.type === epB.partType);
+
+    let passed = false;
+    outer: for (const pA of partsA) {
+      for (const pB of partsB) {
+        for (const pinA of epA.pinIds) {
+          for (const pinB of epB.pinIds) {
+            if (bridgedUf.connected(pinKey(pA.id, pinA), pinKey(pB.id, pinB))) {
+              passed = true;
+              break outer;
+            }
+          }
+        }
+      }
+    }
+
+    if (!passed) {
+      issues.push({
+        id: `rule-${rule.id}`,
+        severity: 'warning',
+        title: `미연결: ${rule.description}`,
+        detail: rule.hint,
+      });
+    }
+
+    return { rule, passed };
+  });
+
+  const passedRules = ruleStatuses.filter((r) => r.passed).length;
+  const totalRules = rules.length;
+  const hasShortCircuit = shortIssues.length > 0;
+  const isValid = !hasShortCircuit && passedRules === totalRules;
+
+  if (isValid && totalRules > 0) {
+    issues.unshift({
+      id: 'all-passed',
+      severity: 'success',
+      title: '🎉 모든 회로 연결이 완벽합니다!',
+      detail: '이제 상단의 [코드 실행] 버튼을 눌러 스마트팜이 작동하는지 확인해 보세요.',
+    });
+  }
+
+  const score =
+    totalRules === 0
+      ? hasShortCircuit
+        ? 0
+        : 100
+      : hasShortCircuit
+      ? 0
+      : Math.round((passedRules / totalRules) * 100);
+
+  return {
+    isValid,
+    score,
+    totalRules,
+    passedRules,
+    hasShortCircuit,
+    issues,
+    ruleStatuses,
+  };
+}
+
+/**
+ * Finds which Arduino pin (e.g. 'D7', 'A0', 'D13') is electrically connected to a given part's pin.
+ */
+export function findConnectedArduinoPin(
+  ctx: NetlistContext,
+  targetPartId: string,
+  targetPinId: string
+): string | null {
+  const uno = ctx.parts.find((p) => p.type === 'arduino-uno');
+  if (!uno) return null;
+  const unoDef = getPartDefinition('arduino-uno');
+  if (!unoDef) return null;
+
+  const targetKey = pinKey(targetPartId, targetPinId);
+  for (const pin of unoDef.pins) {
+    if (pin.role === 'digital' || pin.role === 'analog' || pin.role === 'i2c_sda' || pin.role === 'i2c_scl') {
+      if (ctx.uf.connected(pinKey(uno.id, pin.id), targetKey)) {
+        return pin.id;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Checks whether a module has valid VCC (5V/3V3/Battery+) and GND connections.
+ */
+export function isModulePowered(
+  ctx: NetlistContext,
+  partId: string,
+  vccPinId = 'VCC',
+  gndPinId = 'GND'
+): boolean {
+  const uno = ctx.parts.find((p) => p.type === 'arduino-uno');
+  const battery = ctx.parts.find((p) => p.type === 'battery-9v');
+  const vccKey = pinKey(partId, vccPinId);
+  const gndKey = pinKey(partId, gndPinId);
+
+  const hasPower =
+    (uno && (ctx.uf.connected(vccKey, pinKey(uno.id, '5V')) || ctx.uf.connected(vccKey, pinKey(uno.id, '3V3')))) ||
+    (battery && ctx.uf.connected(vccKey, pinKey(battery.id, 'POS')));
+
+  const hasGnd =
+    (uno && ctx.uf.connected(gndKey, pinKey(uno.id, 'GND1'))) ||
+    (battery && ctx.uf.connected(gndKey, pinKey(battery.id, 'NEG')));
+
+  return Boolean(hasPower && hasGnd);
+}
+
+/**
+ * Evaluates live hardware outputs (Relay, Water Pump, LEDs, Buzzer, LCD)
+ * based on the current electrical netlist and Arduino digital outputs.
+ */
+export function evaluateHardwareState(
+  ctx: NetlistContext,
+  digitalOutputs: Record<string, boolean>,
+  hasShortCircuit: boolean
+): {
+  relayActive: boolean;
+  pumpRunning: boolean;
+  ledOn: boolean;
+  ledStates: Record<string, boolean>;
+  buzzerOn: boolean;
+  lcdConnected: boolean;
+  soilSensorPin: string | null;
+  soilSensorPowered: boolean;
+} {
+  if (hasShortCircuit) {
+    return {
+      relayActive: false,
+      pumpRunning: false,
+      ledOn: false,
+      ledStates: {},
+      buzzerOn: false,
+      lcdConnected: false,
+      soilSensorPin: null,
+      soilSensorPowered: false,
+    };
+  }
+
+  const uno = ctx.parts.find((p) => p.type === 'arduino-uno');
+  const bridgedUf = buildResistorBridgedNetlist(ctx);
+
+  // 1. Soil Moisture Sensor
+  const soilPart = ctx.parts.find((p) => p.type === 'soil-moisture');
+  let soilSensorPin: string | null = null;
+  let soilSensorPowered = false;
+  if (soilPart) {
+    soilSensorPowered = isModulePowered(ctx, soilPart.id, 'VCC', 'GND');
+    soilSensorPin = findConnectedArduinoPin(ctx, soilPart.id, 'AO');
+  }
+
+  // 2. Relay Module (active HIGH for educational simplicity)
+  const relayPart = ctx.parts.find((p) => p.type === 'relay-1ch');
+  let relayActive = false;
+  if (relayPart) {
+    const powered = isModulePowered(ctx, relayPart.id, 'VCC', 'GND');
+    const inPin = findConnectedArduinoPin(ctx, relayPart.id, 'IN');
+    if (powered && inPin && digitalOutputs[inPin]) {
+      relayActive = true;
+    }
+  }
+
+  // 3. Water Pump (can be powered via L9110S Motor Driver, Relay COM-NO, or directly)
+  const pumpPart = ctx.parts.find((p) => p.type === 'water-pump');
+  const l9110sPart = ctx.parts.find((p) => p.type === 'l9110s-driver');
+  let pumpRunning = false;
+  if (pumpPart) {
+    const pumpPos = pinKey(pumpPart.id, 'POS');
+    const pumpNeg = pinKey(pumpPart.id, 'NEG');
+
+    // Check L9110S Motor Driver Channel A or Channel B
+    if (l9110sPart) {
+      const driverPowered = isModulePowered(ctx, l9110sPart.id, 'VCC', 'GND');
+      if (driverPowered) {
+        const chAConnected =
+          (ctx.uf.connected(pumpPos, pinKey(l9110sPart.id, 'MA_1')) &&
+            ctx.uf.connected(pumpNeg, pinKey(l9110sPart.id, 'MA_2'))) ||
+          (ctx.uf.connected(pumpPos, pinKey(l9110sPart.id, 'MA_2')) &&
+            ctx.uf.connected(pumpNeg, pinKey(l9110sPart.id, 'MA_1')));
+
+        if (chAConnected) {
+          const pinA1 = findConnectedArduinoPin(ctx, l9110sPart.id, 'A_IA');
+          const pinA2 = findConnectedArduinoPin(ctx, l9110sPart.id, 'A_IB');
+          const v1 = pinA1 ? Boolean(digitalOutputs[pinA1]) : false;
+          const v2 = pinA2 ? Boolean(digitalOutputs[pinA2]) : false;
+          if (v1 !== v2) {
+            pumpRunning = true;
+          }
+        }
+
+        const chBConnected =
+          (ctx.uf.connected(pumpPos, pinKey(l9110sPart.id, 'MB_1')) &&
+            ctx.uf.connected(pumpNeg, pinKey(l9110sPart.id, 'MB_2'))) ||
+          (ctx.uf.connected(pumpPos, pinKey(l9110sPart.id, 'MB_2')) &&
+            ctx.uf.connected(pumpNeg, pinKey(l9110sPart.id, 'MB_1')));
+
+        if (chBConnected) {
+          const pinB1 = findConnectedArduinoPin(ctx, l9110sPart.id, 'B_IA');
+          const pinB2 = findConnectedArduinoPin(ctx, l9110sPart.id, 'B_IB');
+          const v1 = pinB1 ? Boolean(digitalOutputs[pinB1]) : false;
+          const v2 = pinB2 ? Boolean(digitalOutputs[pinB2]) : false;
+          if (v1 !== v2) {
+            pumpRunning = true;
+          }
+        }
+      }
+    }
+
+    // Also check Relay COM-NO or direct Battery/Uno power
+    if (!pumpRunning) {
+      const simUf = new UnionFind();
+      for (const part of ctx.parts) {
+        const def = getPartDefinition(part.type, ctx.customParts);
+        if (!def) continue;
+        const busFirst = new Map<string, string>();
+        for (const pin of def.pins) {
+          const k = pinKey(part.id, pin.id);
+          simUf.find(k);
+          if (pin.busId) {
+            const f = busFirst.get(pin.busId);
+            if (f) simUf.union(f, k);
+            else busFirst.set(pin.busId, k);
+          }
+        }
+      }
+      for (const w of ctx.wires) {
+        simUf.union(pinKey(w.fromPartId, w.fromPinId), pinKey(w.toPartId, w.toPinId));
+      }
+      if (relayPart && relayActive) {
+        simUf.union(pinKey(relayPart.id, 'COM'), pinKey(relayPart.id, 'NO'));
+      }
+
+      const battery = ctx.parts.find((p) => p.type === 'battery-9v');
+      const poweredByBattery =
+        battery &&
+        ((simUf.connected(pumpPos, pinKey(battery.id, 'POS')) &&
+          simUf.connected(pumpNeg, pinKey(battery.id, 'NEG'))) ||
+          (simUf.connected(pumpPos, pinKey(battery.id, 'NEG')) &&
+            simUf.connected(pumpNeg, pinKey(battery.id, 'POS'))));
+
+      const poweredByUno =
+        uno &&
+        simUf.connected(pumpPos, pinKey(uno.id, '5V')) &&
+        simUf.connected(pumpNeg, pinKey(uno.id, 'GND1'));
+
+      pumpRunning = Boolean(poweredByBattery || poweredByUno);
+    }
+  }
+
+  // 4. All 5mm LEDs (supports optional 220Ω resistor in series on either leg!)
+  const ledStates: Record<string, boolean> = {};
+  let ledOn = false;
+  const unoDef = getPartDefinition('arduino-uno');
+  if (uno && unoDef) {
+    const ledParts = ctx.parts.filter((p) => LED_PART_TYPES.includes(p.type));
+    for (const ledPart of ledParts) {
+      const anodeKey = pinKey(ledPart.id, 'ANODE');
+      const cathodeKey = pinKey(ledPart.id, 'CATHODE');
+      const cathodeGnd = bridgedUf.connected(cathodeKey, pinKey(uno.id, 'GND1'));
+
+      let activePin: string | null = null;
+      for (const pin of unoDef.pins) {
+        if (pin.role === 'digital' || pin.role === 'analog') {
+          if (bridgedUf.connected(pinKey(uno.id, pin.id), anodeKey)) {
+            activePin = pin.id;
+            break;
+          }
+        }
+      }
+
+      const lit = Boolean(activePin && cathodeGnd && digitalOutputs[activePin]);
+      ledStates[ledPart.id] = lit;
+      if (lit) ledOn = true;
+    }
+  }
+
+  // 5. Piezo Buzzer (active)
+  const buzzerPart = ctx.parts.find((p) => p.type === 'buzzer');
+  let buzzerOn = false;
+  if (buzzerPart && uno) {
+    const posPin = findConnectedArduinoPin(ctx, buzzerPart.id, 'POS');
+    const negGnd = ctx.uf.connected(pinKey(buzzerPart.id, 'NEG'), pinKey(uno.id, 'GND1'));
+    if (posPin && negGnd && digitalOutputs[posPin]) {
+      buzzerOn = true;
+    }
+  }
+
+  // 6. I2C LCD 1602
+  const lcdPart = ctx.parts.find((p) => p.type === 'i2c-lcd');
+  let lcdConnected = false;
+  if (lcdPart && uno) {
+    const powered = isModulePowered(ctx, lcdPart.id, 'VCC', 'GND');
+    const sdaOk = ctx.uf.connected(pinKey(lcdPart.id, 'SDA'), pinKey(uno.id, 'A4'));
+    const sclOk = ctx.uf.connected(pinKey(lcdPart.id, 'SCL'), pinKey(uno.id, 'A5'));
+    lcdConnected = powered && sdaOk && sclOk;
+  }
+
+  return {
+    relayActive,
+    pumpRunning,
+    ledOn,
+    ledStates,
+    buzzerOn,
+    lcdConnected,
+    soilSensorPin,
+    soilSensorPowered,
+  };
+}
