@@ -100,11 +100,49 @@ export interface ValidationResult {
   }>;
 }
 
+export interface TheorySection {
+  id: string;
+  title: string;
+  body: string;
+  tip?: string;
+}
+
+export interface TheoryMedia {
+  id: string;
+  title: string;
+  kind: 'google-slides' | 'pdf' | 'pptx' | 'youtube' | 'video';
+  url: string;
+}
+
+export interface RubricCriterion {
+  id: string;
+  domain: string;
+  high: string;
+  mid: string;
+  low: string;
+}
+
+export interface QuizQuestion {
+  id: string;
+  rubricDomain: string;
+  question: string;
+  options: string[];
+  answerIndex: number;
+  explanation: string;
+}
+
 export interface Lesson {
   id: string;
+  courseName?: string;
+  /** Whether this lesson is included in today's active student learning flow (default true) */
+  enabledInFlow?: boolean;
   title: string;
   subtitle: string;
   description: string;
+  theory?: TheorySection[];
+  theoryMedia?: TheoryMedia[];
+  rubricCriteria?: RubricCriterion[];
+  quiz?: QuizQuestion[];
   availablePartTypes: string[];
   initialParts: PlacedPart[];
   /** Pre-wired starter circuit given to students at the beginning of the lesson */
@@ -112,6 +150,18 @@ export interface Lesson {
   answerWires: Wire[];
   rules: ConnectionRule[];
   exampleCode: string;
+}
+
+/** A specific class session organized by school and date, assembling lessons from the Content Library */
+export interface ClassSchedule {
+  id: string;
+  schoolName: string;
+  classGroup: string;
+  date: string; // YYYY-MM-DD
+  roomCode: string;
+  memo?: string;
+  /** Ordered list of Lesson IDs from the Content Library */
+  lessonIds: string[];
 }
 
 export interface SimulationState {

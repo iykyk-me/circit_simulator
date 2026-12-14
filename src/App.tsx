@@ -8,9 +8,12 @@ import {
   PanelRightClose,
   PanelRightOpen,
   ArrowRight,
+  Radio,
+  Eye,
+  Wrench,
 } from 'lucide-react';
 import { DEFAULT_LESSONS } from './data/lessons';
-import { Lesson, PartDefinition, PlacedPart, SimulationState, Wire } from './types/circuit';
+import { ClassSchedule, Lesson, PartDefinition, PlacedPart, SimulationState, Wire } from './types/circuit';
 import { getPartDefinition } from './parts/catalog';
 import {
   buildNetlist,
@@ -24,6 +27,16 @@ import {
 import { PartsSidebar } from './components/PartsSidebar';
 import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { RightPanel } from './components/RightPanel';
+import { ClassroomModal, ClassroomSession } from './components/ClassroomModal';
+import { LessonStudioModal } from './components/LessonStudioModal';
+import { LandingPage } from './components/LandingPage';
+import { StudentLandingPage } from './components/StudentLandingPage';
+import {
+  ClassroomBroadcastPayload,
+  ClassroomRealtimeChannel,
+  StudentSubmissionRecord,
+  submitStudentRecord,
+} from './engine/supabaseClassroom';
 
 function moistureToAnalog(percent: number): number {
   // Typical YL-69 soil moisture sensor: dry = ~950, wet = ~250
@@ -73,16 +86,149 @@ function decodeSharePayload(encoded: string): {
   return null;
 }
 
+const LESSONS_STORAGE_KEY = 'smartfarm_lessons_v2';
+const SCHEDULES_STORAGE_KEY = 'smartfarm_schedules_v1';
+
+const DEFAULT_SCHEDULES: ClassSchedule[] = [
+  {
+    id: 'sched-sample-1',
+    schoolName: '스마트팜 기초반 (예시)',
+    classGroup: '1회차 · 2시간',
+    date: new Date().toISOString().slice(0, 10),
+    roomCode: '4821',
+    memo: 'LED 확장 미션 + 토양 수분 센서 연동',
+    lessonIds: ['step1-led-resistor', 'step2-soil-sensor'],
+  },
+  {
+    id: 'sched-sample-2',
+    schoolName: '스마트팜 심화반 (예시)',
+    classGroup: '전 과정 · 4단계',
+    date: new Date().toISOString().slice(0, 10),
+    roomCode: '7392',
+    memo: 'LED → 토양 수분 센서 → 부저 → 워터펌프 완성',
+    lessonIds: [
+      'step1-led-resistor',
+      'step2-soil-sensor',
+      'step3-piezo-buzzer',
+      'step4-smartfarm-complete',
+    ],
+  },
+];
+
 export default function App() {
-  const [lessons, setLessons] = useState<Lesson[]>(DEFAULT_LESSONS);
-  const [currentLessonId, setCurrentLessonId] = useState<string>(DEFAULT_LESSONS[0].id);
-  const currentLesson = useMemo(
-    () => lessons.find((l) => l.id === currentLessonId) || lessons[0],
-    [lessons, currentLessonId]
+  const [lessons, setLessons] = useState<Lesson[]>(() => {
+    try {
+      const saved = localStorage.getItem(LESSONS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Lesson[];
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id) return parsed;
+      }
+    } catch {
+      // fallback to default
+    }
+    return DEFAULT_LESSONS;
+  });
+
+  const [schedules, setSchedules] = useState<ClassSchedule[]>(() => {
+    try {
+      const saved = localStorage.getItem(SCHEDULES_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as ClassSchedule[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return DEFAULT_SCHEDULES;
+  });
+
+  const [activeScheduleId, setActiveScheduleId] = useState<string | null>(null);
+  const activeSchedule = useMemo(
+    () => schedules.find((s) => s.id === activeScheduleId) || null,
+    [schedules, activeScheduleId]
   );
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(LESSONS_STORAGE_KEY, JSON.stringify(lessons));
+    } catch {
+      // ignore
+    }
+  }, [lessons]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCHEDULES_STORAGE_KEY, JSON.stringify(schedules));
+    } catch {
+      // ignore
+    }
+  }, [schedules]);
+
+  const activeFlowLessons = useMemo(() => {
+    if (activeSchedule && activeSchedule.lessonIds.length > 0) {
+      const ordered = activeSchedule.lessonIds
+        .map((id) => lessons.find((l) => l.id === id))
+        .filter((l): l is Lesson => Boolean(l));
+      if (ordered.length > 0) return ordered;
+    }
+    const filtered = lessons.filter((l) => l.enabledInFlow !== false);
+    return filtered.length > 0 ? filtered : lessons;
+  }, [lessons, activeSchedule]);
+
+  const [currentLessonId, setCurrentLessonId] = useState<string>(DEFAULT_LESSONS[0].id);
+  const currentLesson = useMemo(
+    () => lessons.find((l) => l.id === currentLessonId) || activeFlowLessons[0] || lessons[0],
+    [lessons, activeFlowLessons, currentLessonId]
+  );
+
+  const initialRoomFromUrl = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('room')?.trim() || '';
+  }, []);
+
+  const [viewMode, setViewMode] = useState<'student-landing' | 'teacher-landing' | 'workspace'>(() => {
+    if (window.location.hash.startsWith('#share=')) return 'workspace';
+    const path = window.location.pathname.toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    if (
+      path.startsWith('/teacher') ||
+      window.location.hash === '#teacher' ||
+      params.get('role') === 'teacher'
+    ) {
+      return 'teacher-landing';
+    }
+    return 'student-landing';
+  });
+
+  const navigateTo = (mode: 'student-landing' | 'teacher-landing' | 'workspace') => {
+    setViewMode(mode);
+    try {
+      if (mode === 'teacher-landing' && !window.location.pathname.startsWith('/teacher')) {
+        window.history.pushState({}, '', '/teacher');
+      } else if (mode === 'student-landing' && window.location.pathname !== '/') {
+        window.history.pushState({}, '', '/');
+      }
+    } catch {
+      // ignore history errors in sandboxed iframes
+    }
+  };
   const [isTeacherMode, setIsTeacherMode] = useState<boolean>(false);
   const [showRightPanel, setShowRightPanel] = useState<boolean>(true);
+  const [classroomModalOpen, setClassroomModalOpen] = useState<boolean>(false);
+  const [lessonStudioOpen, setLessonStudioOpen] = useState<boolean>(false);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [classroomSession, setClassroomSession] = useState<ClassroomSession>({
+    role: 'none',
+    roomCode: '',
+    studentId: '',
+    studentName: '',
+    isConnected: false,
+  });
+  const [followTeacherLive, setFollowTeacherLive] = useState<boolean>(true);
+  const [latestTeacherBroadcast, setLatestTeacherBroadcast] =
+    useState<ClassroomBroadcastPayload | null>(null);
+  const channelRef = useRef<ClassroomRealtimeChannel | null>(null);
+  const simRunsRef = useRef<number>(0);
   const [customParts, setCustomParts] = useState<PartDefinition[]>([]);
   const [parts, setParts] = useState<PlacedPart[]>(currentLesson.initialParts);
   const [wires, setWires] = useState<Wire[]>(() =>
@@ -132,15 +278,15 @@ export default function App() {
   const runIdRef = useRef<number>(0);
 
   const currentLessonIndex = useMemo(
-    () => lessons.findIndex((l) => l.id === currentLesson.id),
-    [lessons, currentLesson.id]
+    () => activeFlowLessons.findIndex((l) => l.id === currentLesson.id),
+    [activeFlowLessons, currentLesson.id]
   );
   const nextLesson =
-    currentLessonIndex >= 0 && currentLessonIndex < lessons.length - 1
-      ? lessons[currentLessonIndex + 1]
+    currentLessonIndex >= 0 && currentLessonIndex < activeFlowLessons.length - 1
+      ? activeFlowLessons[currentLessonIndex + 1]
       : null;
 
-  // On first load, check if a teacher shared a pre-wired circuit via #share=... URL hash
+  // On first load, check for #share=... URL hash
   useEffect(() => {
     const hash = window.location.hash;
     if (hash.startsWith('#share=')) {
@@ -156,6 +302,200 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Realtime Broadcast: when teacher changes circuit/code, push live to students
+  useEffect(() => {
+    if (classroomSession.role !== 'teacher' || !classroomSession.isConnected) return;
+    const timer = window.setTimeout(() => {
+      channelRef.current?.broadcast({
+        lessonId: currentLessonId,
+        parts,
+        wires,
+        code,
+        soilMoisturePercent: sim.soilMoisturePercent,
+        updatedAt: Date.now(),
+      });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [
+    classroomSession.role,
+    classroomSession.isConnected,
+    currentLessonId,
+    parts,
+    wires,
+    code,
+    sim.soilMoisturePercent,
+  ]);
+
+  // Apply incoming teacher live broadcast when student is in "Follow Teacher" mode
+  useEffect(() => {
+    if (
+      classroomSession.role === 'student' &&
+      followTeacherLive &&
+      latestTeacherBroadcast
+    ) {
+      if (lessons.some((l) => l.id === latestTeacherBroadcast.lessonId)) {
+        setCurrentLessonId(latestTeacherBroadcast.lessonId);
+      }
+      setParts(latestTeacherBroadcast.parts);
+      setWires(latestTeacherBroadcast.wires);
+      setCode(latestTeacherBroadcast.code);
+    }
+  }, [classroomSession.role, followTeacherLive, latestTeacherBroadcast, lessons]);
+
+  const disconnectChannel = useCallback(() => {
+    if (channelRef.current) {
+      channelRef.current.disconnect();
+      channelRef.current = null;
+    }
+  }, []);
+
+  const handleStartTeacherRoom = (roomCode: string) => {
+    disconnectChannel();
+    setIsTeacherMode(true);
+    const ch = new ClassroomRealtimeChannel(
+      roomCode,
+      () => {},
+      (connected) => {
+        setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
+        if (connected) {
+          // Immediately broadcast initial state once connected
+          ch.broadcast({
+            lessonId: currentLessonId,
+            parts: partsRef.current,
+            wires: wiresRef.current,
+            code,
+            soilMoisturePercent: soilMoistureRef.current,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+    );
+    channelRef.current = ch;
+    setClassroomSession({
+      role: 'teacher',
+      roomCode,
+      studentId: '',
+      studentName: '선생님',
+      isConnected: false,
+    });
+    ch.connect();
+  };
+
+  const handleJoinStudentRoom = (roomCode: string, studentId: string, studentName: string) => {
+    disconnectChannel();
+    setIsTeacherMode(false);
+    setFollowTeacherLive(true);
+    const ch = new ClassroomRealtimeChannel(
+      roomCode,
+      (payload) => {
+        setLatestTeacherBroadcast(payload);
+      },
+      (connected) => {
+        setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
+      }
+    );
+    channelRef.current = ch;
+    setClassroomSession({
+      role: 'student',
+      roomCode,
+      studentId,
+      studentName,
+      isConnected: false,
+    });
+    ch.connect();
+  };
+
+  const handleLeaveRoom = () => {
+    disconnectChannel();
+    setLatestTeacherBroadcast(null);
+    setClassroomSession({
+      role: 'none',
+      roomCode: '',
+      studentId: '',
+      studentName: '',
+      isConnected: false,
+    });
+  };
+
+  const handleSubmitStudentWork = async (reflection: string) => {
+    const quizList = currentLesson.quiz || [];
+    const quizTotal = quizList.length;
+    const quizCorrect = quizList.filter((q) => quizAnswers[q.id] === q.answerIndex).length;
+    const quizScore = quizTotal > 0 ? Math.round((quizCorrect / quizTotal) * 100) : 100;
+
+    // Combined rubric level: 상 (>=85 avg & no short), 중 (>=50 avg), 하 (<50)
+    const combinedAvg =
+      quizTotal > 0 ? Math.round((validation.score + quizScore) / 2) : validation.score;
+    const rubricLevel: '상' | '중' | '하' =
+      !validation.hasShortCircuit && combinedAvg >= 85
+        ? '상'
+        : combinedAvg >= 50
+        ? '중'
+        : '하';
+
+    // Auto-generated 세특 draft reference summary for Korean teachers
+    const summaryParts = [
+      `[${currentLesson.title}] 회로 완성도 ${validation.score}%(${validation.passedRules}/${validation.totalRules})`,
+      quizTotal > 0 ? `형성평가 퀴즈 ${quizCorrect}/${quizTotal}(${quizScore}%)` : null,
+      `시뮬레이션 ${simRunsRef.current}회 검증`,
+      `종합 성취 수준 '${rubricLevel}'.`,
+      reflection.trim() ? `학생 성찰: "${reflection.trim()}"` : null,
+    ].filter(Boolean);
+
+    return await submitStudentRecord({
+      room_code: classroomSession.roomCode || 'DEFAULT',
+      student_id: classroomSession.studentId || '00000',
+      student_name: classroomSession.studentName || '미입력',
+      lesson_id: currentLesson.id,
+      lesson_title: currentLesson.title,
+      score: validation.score,
+      passed_rules: validation.passedRules,
+      total_rules: validation.totalRules,
+      has_short_circuit: validation.hasShortCircuit,
+      sim_runs: simRunsRef.current,
+      quiz_score: quizScore,
+      quiz_correct: quizCorrect,
+      quiz_total: quizTotal,
+      rubric_level: rubricLevel,
+      rubric_summary: summaryParts.join(' '),
+      reflection: reflection.trim(),
+      code,
+      parts_json: parts,
+      wires_json: wires,
+    });
+  };
+
+  const handleInspectStudentCircuit = (record: StudentSubmissionRecord) => {
+    stopSimulation();
+    if (lessons.some((l) => l.id === record.lesson_id)) {
+      setCurrentLessonId(record.lesson_id);
+    }
+    if (Array.isArray(record.parts_json)) setParts(record.parts_json);
+    if (Array.isArray(record.wires_json)) setWires(record.wires_json);
+    if (typeof record.code === 'string') setCode(record.code);
+  };
+
+  const handleActivateSchedule = (schedule: ClassSchedule) => {
+    setActiveScheduleId(schedule.id);
+    const firstId = schedule.lessonIds[0];
+    if (firstId) {
+      const firstLesson = lessons.find((l) => l.id === firstId);
+      if (firstLesson) {
+        stopSimulation();
+        setCurrentLessonId(firstLesson.id);
+        setParts(firstLesson.initialParts.map((p) => ({ ...p })));
+        setWires((firstLesson.initialWires || []).map((w) => ({ ...w })));
+        setCode(firstLesson.exampleCode);
+      }
+    }
+    // Also start the teacher broadcast room with this school/date's dedicated room code!
+    handleStartTeacherRoom(schedule.roomCode);
+  };
+
+  useEffect(() => {
+    return () => disconnectChannel();
+  }, [disconnectChannel]);
 
   // Switch lesson: when advancing to a later stage, preserve existing parts & wires and ONLY add new parts!
   const handleSelectLesson = (lessonId: string) => {
@@ -237,6 +577,7 @@ export default function App() {
 
   const startSimulation = () => {
     stopSimulation();
+    simRunsRef.current += 1;
 
     if (validation.hasShortCircuit) {
       setSim((prev) => ({
@@ -618,22 +959,88 @@ export default function App() {
     }
   };
 
+  if (viewMode === 'student-landing') {
+    return (
+      <StudentLandingPage
+        initialRoomCode={initialRoomFromUrl}
+        onJoinStudent={(rCode, sId, sName) => {
+          handleJoinStudentRoom(rCode, sId, sName);
+          navigateTo('workspace');
+        }}
+        onGoToTeacherPage={() => navigateTo('teacher-landing')}
+      />
+    );
+  }
+
+  if (viewMode === 'teacher-landing') {
+    return (
+      <>
+        <LandingPage
+          lessons={lessons}
+          schedules={schedules}
+          onStartTeacherSimulator={() => {
+            setIsTeacherMode(true);
+            navigateTo('workspace');
+          }}
+          onOpenLessonStudio={() => {
+            setIsTeacherMode(true);
+            setLessonStudioOpen(true);
+          }}
+          onActivateSchedule={(sched) => {
+            handleActivateSchedule(sched);
+            navigateTo('workspace');
+          }}
+          onGoToStudentPage={() => navigateTo('student-landing')}
+        />
+        <LessonStudioModal
+          isOpen={lessonStudioOpen}
+          onClose={() => setLessonStudioOpen(false)}
+          lessons={lessons}
+          schedules={schedules}
+          activeScheduleId={activeScheduleId}
+          currentLessonId={currentLesson.id}
+          onSelectLesson={handleSelectLesson}
+          onUpdateLessons={setLessons}
+          onUpdateSchedules={setSchedules}
+          onActivateSchedule={(sched) => {
+            handleActivateSchedule(sched);
+            navigateTo('workspace');
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
       {/* Top Navigation Bar */}
       <header className="h-14 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0 z-30">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center">
-            <Sprout className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <h1 className="text-sm font-bold text-white leading-tight">
-              아두이노 스마트팜 회로 시뮬레이터
-            </h1>
-            <p className="text-[11px] text-slate-400">
-              Fritzing 부품 호환 · 펀키트랩 식물 물주기 키트
-            </p>
-          </div>
+          <button
+            onClick={() =>
+              navigateTo(
+                isTeacherMode || classroomSession.role === 'teacher'
+                  ? 'teacher-landing'
+                  : 'student-landing'
+              )
+            }
+            title="홈(랜딩 페이지)으로 이동"
+            className="flex items-center gap-2.5 text-left hover:opacity-90 transition-opacity"
+          >
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow">
+              <Sprout className="w-5 h-5 text-slate-950" />
+            </div>
+            <div>
+              <h1 className="text-sm font-extrabold text-white leading-tight">
+                피코 클래스
+              </h1>
+              <p className="text-[10px] text-slate-400">
+                {activeSchedule
+                  ? `${activeSchedule.schoolName} · ${activeSchedule.date}`
+                  : 'Physical Coding Class'}
+              </p>
+            </div>
+          </button>
 
           <div className="h-6 w-px bg-slate-700 mx-1" />
 
@@ -645,9 +1052,11 @@ export default function App() {
               onChange={(e) => handleSelectLesson(e.target.value)}
               className="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
             >
-              {lessons.map((l) => (
+              {(isTeacherMode ? lessons : activeFlowLessons).map((l) => (
                 <option key={l.id} value={l.id}>
+                  {l.courseName ? `[${l.courseName}] ` : ''}
                   {l.title}
+                  {l.enabledInFlow === false ? ' (숨김)' : ''}
                 </option>
               ))}
             </select>
@@ -685,16 +1094,40 @@ export default function App() {
           )}
 
           <button
-            onClick={() => setIsTeacherMode((v) => !v)}
+            onClick={() => setClassroomModalOpen(true)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
-              isTeacherMode
-                ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              classroomSession.role === 'teacher'
+                ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 hover:bg-rose-500/30'
+                : classroomSession.role === 'student'
+                ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 hover:bg-sky-500/30'
+                : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
             }`}
           >
-            <GraduationCap className="w-4 h-4" />
-            {isTeacherMode ? '선생님 모드 ON' : '학생 모드'}
+            <Radio
+              className={`w-3.5 h-3.5 ${
+                classroomSession.isConnected ? 'text-emerald-400 animate-pulse' : ''
+              }`}
+            />
+            {classroomSession.role === 'teacher'
+              ? `방송 중 (${classroomSession.roomCode})`
+              : classroomSession.role === 'student'
+              ? `${classroomSession.studentName} · 제출`
+              : '실시간 수업 · 기록'}
           </button>
+
+          {classroomSession.role !== 'student' && (
+            <button
+              onClick={() => setIsTeacherMode((v) => !v)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                isTeacherMode
+                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              {isTeacherMode ? '선생님 모드 ON' : '학생 모드'}
+            </button>
+          )}
 
           <button
             onClick={() => setShowRightPanel((v) => !v)}
@@ -719,6 +1152,48 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Student Live Broadcast Follow Banner */}
+      {classroomSession.role === 'student' && (
+        <div className="px-4 py-1.5 bg-sky-950/90 border-b border-sky-500/40 flex items-center justify-between text-xs shrink-0">
+          <div className="flex items-center gap-2 text-sky-200">
+            <span className="font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">
+              방 {classroomSession.roomCode}
+            </span>
+            <span>
+              {followTeacherLive
+                ? '👀 선생님 시범 화면을 실시간으로 보고 있습니다.'
+                : '🛠️ 내 회로 실습 모드입니다. 자유롭게 수정 후 [제출]을 누르세요.'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setFollowTeacherLive((v) => !v)}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                followTeacherLive
+                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                  : 'bg-sky-500/25 text-sky-200 border border-sky-400/50 hover:bg-sky-500/35'
+              }`}
+            >
+              {followTeacherLive ? (
+                <>
+                  <Wrench className="w-3.5 h-3.5" />내 회로로 복사해 실습하기
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5" />선생님 실시간 화면 다시 보기
+                </>
+              )}
+            </button>
+            <button
+              onClick={() => setClassroomModalOpen(true)}
+              className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold"
+            >
+              📤 과제 제출 (생기부)
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Workspace */}
       <div className="relative flex flex-1 overflow-hidden">
@@ -776,8 +1251,13 @@ export default function App() {
             onClearLogs={() => setSim((prev) => ({ ...prev, serialLogs: [] }))}
             onCaptureAnswerCircuit={handleCaptureAnswerCircuit}
             onCopyShareLink={handleCopyShareLink}
+            onOpenLessonStudio={() => setLessonStudioOpen(true)}
             onExportLessonJson={handleExportLessonJson}
             onImportLessonJson={handleImportLessonJson}
+            quizAnswers={quizAnswers}
+            onSelectQuizAnswer={(qId, optIdx) =>
+              setQuizAnswers((prev) => ({ ...prev, [qId]: optIdx }))
+            }
           />
         ) : (
           <button
@@ -791,6 +1271,32 @@ export default function App() {
           </button>
         )}
       </div>
+
+      <ClassroomModal
+        isOpen={classroomModalOpen}
+        onClose={() => setClassroomModalOpen(false)}
+        session={classroomSession}
+        onStartTeacherRoom={handleStartTeacherRoom}
+        onJoinStudentRoom={handleJoinStudentRoom}
+        onLeaveRoom={handleLeaveRoom}
+        onSubmitWork={handleSubmitStudentWork}
+        onInspectStudentCircuit={handleInspectStudentCircuit}
+        currentScore={validation.score}
+        currentLessonTitle={currentLesson.title}
+      />
+
+      <LessonStudioModal
+        isOpen={lessonStudioOpen}
+        onClose={() => setLessonStudioOpen(false)}
+        lessons={lessons}
+        schedules={schedules}
+        activeScheduleId={activeScheduleId}
+        currentLessonId={currentLesson.id}
+        onSelectLesson={handleSelectLesson}
+        onUpdateLessons={setLessons}
+        onUpdateSchedules={setSchedules}
+        onActivateSchedule={handleActivateSchedule}
+      />
     </div>
   );
 }

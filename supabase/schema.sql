@@ -1,0 +1,44 @@
+-- Supabase SQL Editor에 그대로 복사해서 실행하세요.
+-- 아두이노 스마트팜 회로 시뮬레이터: 학생 실습 및 생기부 기록용 테이블
+
+create table if not exists public.student_submissions (
+  id uuid default gen_random_uuid() primary key,
+  room_code text not null,
+  student_id text not null,
+  student_name text not null,
+  lesson_id text not null,
+  lesson_title text not null,
+  score integer not null default 0,
+  passed_rules integer not null default 0,
+  total_rules integer not null default 0,
+  has_short_circuit boolean not null default false,
+  sim_runs integer not null default 0,
+  quiz_score integer not null default 0,
+  quiz_correct integer not null default 0,
+  quiz_total integer not null default 0,
+  rubric_level text not null default '중',
+  rubric_summary text default '',
+  reflection text default '',
+  code text not null,
+  parts_json jsonb not null,
+  wires_json jsonb not null,
+  created_at timestamptz default now() not null
+);
+
+create index if not exists idx_submissions_room_code
+  on public.student_submissions (room_code, created_at desc);
+
+-- 로그인 없는 교실 수업용 RLS 정책 (anon 키로 제출 및 교실별 조회 허용)
+alter table public.student_submissions enable row level security;
+
+create policy "Allow public insert for classroom submissions"
+  on public.student_submissions
+  for insert
+  to anon
+  with check (true);
+
+create policy "Allow public read by room_code"
+  on public.student_submissions
+  for select
+  to anon
+  using (true);

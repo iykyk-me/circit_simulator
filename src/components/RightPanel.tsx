@@ -12,8 +12,15 @@ import {
   Copy,
   Check,
   Share2,
+  BookOpen,
+  HelpCircle,
+  Award,
+  FolderKanban,
+  ExternalLink,
+  Presentation,
 } from 'lucide-react';
 import { Lesson, SimulationState, ValidationResult } from '../types/circuit';
+import { toEmbedUrl } from '../engine/excelTemplate';
 
 interface RightPanelProps {
   lesson: Lesson;
@@ -26,8 +33,11 @@ interface RightPanelProps {
   onClearLogs: () => void;
   onCaptureAnswerCircuit: () => void;
   onCopyShareLink: () => void;
+  onOpenLessonStudio: () => void;
   onExportLessonJson: () => void;
   onImportLessonJson: (jsonText: string) => void;
+  quizAnswers: Record<string, number>;
+  onSelectQuizAnswer: (questionId: string, optionIndex: number) => void;
 }
 
 export const RightPanel: React.FC<RightPanelProps> = ({
@@ -41,11 +51,17 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onClearLogs,
   onCaptureAnswerCircuit,
   onCopyShareLink,
+  onOpenLessonStudio,
   onExportLessonJson,
   onImportLessonJson,
+  quizAnswers,
+  onSelectQuizAnswer,
 }) => {
-  const [activeTab, setActiveTab] = useState<'check' | 'code' | 'serial'>('check');
+  const [activeTab, setActiveTab] = useState<'theory' | 'check' | 'code' | 'quiz' | 'serial'>('check');
   const [copied, setCopied] = useState(false);
+
+  const quizList = lesson.quiz || [];
+  const quizCorrectCount = quizList.filter((q) => quizAnswers[q.id] === q.answerIndex).length;
 
   const handleCopyCode = async () => {
     try {
@@ -137,44 +153,251 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-800 text-xs font-medium">
+      <div className="grid grid-cols-5 border-b border-slate-800 text-[11px] font-medium">
+        <button
+          onClick={() => setActiveTab('theory')}
+          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
+            activeTab === 'theory'
+              ? 'border-sky-400 text-sky-300 bg-slate-800/40'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          이론
+        </button>
         <button
           onClick={() => setActiveTab('check')}
-          className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
             activeTab === 'check'
               ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
           <CheckCircle2 className="w-3.5 h-3.5" />
-          회로 판별 ({validation.passedRules}/{validation.totalRules})
+          판별
         </button>
         <button
           onClick={() => setActiveTab('code')}
-          className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
             activeTab === 'code'
               ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
           <Code2 className="w-3.5 h-3.5" />
-          예제 코드
+          코드
+        </button>
+        <button
+          onClick={() => setActiveTab('quiz')}
+          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
+            activeTab === 'quiz'
+              ? 'border-amber-400 text-amber-300 bg-slate-800/40'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <HelpCircle className="w-3.5 h-3.5" />
+          퀴즈{quizList.length > 0 ? `(${quizCorrectCount}/${quizList.length})` : ''}
         </button>
         <button
           onClick={() => setActiveTab('serial')}
-          className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
             activeTab === 'serial'
               ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
           <Terminal className="w-3.5 h-3.5" />
-          시리얼 모니터
+          시리얼
         </button>
       </div>
 
       {/* Tab Content */}
       <div className="flex-1 overflow-y-auto p-3.5">
+        {activeTab === 'theory' && (
+          <div className="space-y-3 text-xs">
+            <div className="p-3 rounded-xl bg-sky-950/40 border border-sky-500/40">
+              <div className="text-[10px] font-bold text-sky-400">{lesson.courseName || '피지컬 코딩 수업'}</div>
+              <div className="text-sm font-bold text-white mt-0.5">{lesson.title}</div>
+              <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">{lesson.description}</p>
+            </div>
+
+            {/* Embedded PDF / PPTX / Google Slides / YouTube / Video Viewer */}
+            {(lesson.theoryMedia || []).map((media) => {
+              const embedSrc = toEmbedUrl(media.kind, media.url);
+              const kindBadge =
+                media.kind === 'google-slides'
+                  ? 'Google Slides'
+                  : media.kind === 'pdf'
+                  ? 'PDF 문서'
+                  : media.kind === 'youtube'
+                  ? 'YouTube 영상'
+                  : media.kind === 'video'
+                  ? '동영상'
+                  : 'PPTX 슬라이드';
+              return (
+                <div
+                  key={media.id}
+                  className="rounded-xl bg-slate-950 border border-slate-700 overflow-hidden"
+                >
+                  <div className="px-3 py-2 bg-slate-800/80 border-b border-slate-700 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Presentation className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <span className="font-semibold text-white truncate">{media.title}</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 shrink-0">
+                        {kindBadge}
+                      </span>
+                    </div>
+                    {!media.url.startsWith('blob:') && (
+                      <a
+                        href={media.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1 text-[10px] text-sky-300 hover:text-sky-200 shrink-0"
+                      >
+                        크게 보기
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                  {media.kind === 'video' ? (
+                    <video
+                      src={media.url}
+                      controls
+                      className="w-full max-h-60 bg-black"
+                    />
+                  ) : (
+                    <iframe
+                      src={embedSrc}
+                      title={media.title}
+                      className={`w-full ${media.kind === 'youtube' ? 'aspect-video' : 'h-56 bg-white'}`}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  )}
+                </div>
+              );
+            })}
+
+            {(lesson.theory || []).length === 0 && (lesson.theoryMedia || []).length === 0 ? (
+              <p className="text-slate-500 text-center py-6">등록된 수업 이론이 없습니다.</p>
+            ) : (
+              (lesson.theory || []).map((sec) => (
+                <div
+                  key={sec.id}
+                  className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/80 space-y-1.5"
+                >
+                  <h4 className="font-bold text-sky-300">{sec.title}</h4>
+                  <p className="text-slate-200 leading-relaxed whitespace-pre-line">{sec.body}</p>
+                  {sec.tip && (
+                    <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+                      💡 {sec.tip}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+
+            {(lesson.rubricCriteria || []).length > 0 && (
+              <div className="space-y-2 pt-2">
+                <h4 className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5" />
+                  이 차시의 루브릭 평가 기준 (생기부 연계)
+                </h4>
+                {(lesson.rubricCriteria || []).map((r) => (
+                  <div
+                    key={r.id}
+                    className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1 text-[11px]"
+                  >
+                    <div className="font-bold text-amber-200">{r.domain}</div>
+                    <div className="text-emerald-300">• 상: {r.high}</div>
+                    <div className="text-slate-300">• 중: {r.mid}</div>
+                    <div className="text-slate-400">• 하: {r.low}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'quiz' && (
+          <div className="space-y-3 text-xs">
+            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 flex items-center justify-between">
+              <div>
+                <div className="font-bold text-amber-200">루브릭 형성평가 퀴즈</div>
+                <div className="text-[11px] text-slate-300 mt-0.5">
+                  문제를 풀면 생기부 제출 기록에 자동 반영됩니다.
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-lg font-extrabold text-amber-300">
+                  {quizCorrectCount}/{quizList.length}
+                </div>
+                <div className="text-[10px] text-slate-400">정답</div>
+              </div>
+            </div>
+
+            {quizList.length === 0 ? (
+              <p className="text-slate-500 text-center py-6">등록된 퀴즈 문항이 없습니다.</p>
+            ) : (
+              quizList.map((q, qi) => {
+                const chosen = quizAnswers[q.id];
+                const answered = chosen !== undefined;
+                const isCorrect = chosen === q.answerIndex;
+
+                return (
+                  <div
+                    key={q.id}
+                    className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/80 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                        {q.rubricDomain}
+                      </span>
+                      {answered && (
+                        <span
+                          className={`text-[11px] font-bold ${
+                            isCorrect ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {isCorrect ? '정답 ✓' : '다시 확인해 보세요'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="font-semibold text-white leading-snug">
+                      Q{qi + 1}. {q.question}
+                    </p>
+                    <div className="space-y-1.5">
+                      {q.options.map((opt, oi) => {
+                        const selected = chosen === oi;
+                        const showCorrect = answered && oi === q.answerIndex;
+                        return (
+                          <button
+                            key={oi}
+                            onClick={() => onSelectQuizAnswer(q.id, oi)}
+                            className={`w-full text-left px-2.5 py-2 rounded-lg border text-[11px] transition-colors ${
+                              showCorrect
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100 font-semibold'
+                                : selected
+                                ? 'bg-rose-500/20 border-rose-400 text-rose-100'
+                                : 'bg-slate-900/80 border-slate-700 text-slate-200 hover:border-slate-500'
+                            }`}
+                          >
+                            {oi + 1}. {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {answered && (
+                      <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-700 text-[11px] text-slate-300 leading-relaxed">
+                        💡 {q.explanation}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
         {activeTab === 'check' && (
           <div className="space-y-3">
             {/* Score Banner */}
@@ -355,6 +578,14 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             👩‍🏫 선생님 수업 관리 도구
           </div>
           <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={onOpenLessonStudio}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-semibold"
+              title="여러 수업의 이론·루브릭·퀴즈를 미리 만들고 관리합니다"
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              수업 컨텐츠 스튜디오
+            </button>
             <button
               onClick={onCopyShareLink}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 text-xs font-semibold"
