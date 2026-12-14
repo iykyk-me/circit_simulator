@@ -13,7 +13,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { DEFAULT_LESSONS } from './data/lessons';
-import { ClassSchedule, Lesson, PartDefinition, PlacedPart, SimulationState, Wire } from './types/circuit';
+import { ClassSchedule, CropProfile, Lesson, PartDefinition, PlacedPart, SimulationState, Wire } from './types/circuit';
+import { CROP_PRESETS } from './data/crops';
 import { getPartDefinition } from './parts/catalog';
 import {
   buildNetlist,
@@ -217,6 +218,9 @@ export default function App() {
   const [classroomModalOpen, setClassroomModalOpen] = useState<boolean>(false);
   const [lessonStudioOpen, setLessonStudioOpen] = useState<boolean>(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [cropProfile, setCropProfile] = useState<CropProfile>(CROP_PRESETS[0]);
+  const [cropGrowth, setCropGrowth] = useState<number>(20);
+  const [autoEvaporate, setAutoEvaporate] = useState<boolean>(false);
   const [classroomSession, setClassroomSession] = useState<ClassroomSession>({
     role: 'none',
     roomCode: '',
@@ -418,6 +422,28 @@ export default function App() {
     });
   };
 
+  // Auto-evaporation & crop growth loop when simulation or evaporation test is active
+  useEffect(() => {
+    if (!sim.isRunning && !autoEvaporate) return;
+    const timer = window.setInterval(() => {
+      if (autoEvaporate && !sim.pumpRunning) {
+        const nextM = Math.max(0, soilMoistureRef.current - 2);
+        soilMoistureRef.current = nextM;
+        setSim((prev) => ({
+          ...prev,
+          soilMoisturePercent: nextM,
+          soilAnalogRaw: moistureToAnalog(nextM),
+        }));
+      }
+
+      // Update plant growth based on whether current soil moisture is inside the crop's optimal range
+      const curr = soilMoistureRef.current;
+      const inRange = curr >= cropProfile.soilMoistureMin && curr <= cropProfile.soilMoistureMax;
+      setCropGrowth((g) => (inRange ? Math.min(100, g + 5) : Math.max(0, g - 2)));
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [sim.isRunning, sim.pumpRunning, autoEvaporate, cropProfile.soilMoistureMin, cropProfile.soilMoistureMax]);
+
   const handleSubmitStudentWork = async (reflection: string) => {
     const quizList = currentLesson.quiz || [];
     const quizTotal = quizList.length;
@@ -434,12 +460,12 @@ export default function App() {
         ? '중'
         : '하';
 
-    // Auto-generated 세특 draft reference summary for Korean teachers
+    // Auto-generated 세특 draft reference summary (including crop research!)
     const summaryParts = [
       `[${currentLesson.title}] 회로 완성도 ${validation.score}%(${validation.passedRules}/${validation.totalRules})`,
       quizTotal > 0 ? `형성평가 퀴즈 ${quizCorrect}/${quizTotal}(${quizScore}%)` : null,
-      `시뮬레이션 ${simRunsRef.current}회 검증`,
-      `종합 성취 수준 '${rubricLevel}'.`,
+      `선정 작물 '${cropProfile.name}'(적정 토양 수분 ${cropProfile.soilMoistureMin}~${cropProfile.soilMoistureMax}%, 온도 ${cropProfile.tempMinC}~${cropProfile.tempMaxC}°C, ${cropProfile.lightPreference}) 재배 환경 맞춤 급수 검증(성장도 ${cropGrowth}%)`,
+      `시뮬레이션 ${simRunsRef.current}회 수행, 종합 성취 '${rubricLevel}'.`,
       reflection.trim() ? `학생 성찰: "${reflection.trim()}"` : null,
     ].filter(Boolean);
 
@@ -1258,6 +1284,13 @@ export default function App() {
             onSelectQuizAnswer={(qId, optIdx) =>
               setQuizAnswers((prev) => ({ ...prev, [qId]: optIdx }))
             }
+            crop={cropProfile}
+            onCropChange={setCropProfile}
+            cropGrowth={cropGrowth}
+            onResetCropGrowth={() => setCropGrowth(20)}
+            autoEvaporate={autoEvaporate}
+            onToggleAutoEvaporate={() => setAutoEvaporate((v) => !v)}
+            enabledModules={activeSchedule?.enabledModules}
           />
         ) : (
           <button

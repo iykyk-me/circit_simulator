@@ -18,9 +18,13 @@ import {
   FolderKanban,
   ExternalLink,
   Presentation,
+  Sprout,
+  Sun,
+  Thermometer,
 } from 'lucide-react';
-import { Lesson, SimulationState, ValidationResult } from '../types/circuit';
+import { CropProfile, Lesson, SimulationState, StudioModuleKey, ValidationResult } from '../types/circuit';
 import { toEmbedUrl } from '../engine/excelTemplate';
+import { CROP_PRESETS, moisturePercentToAnalogHint } from '../data/crops';
 
 interface RightPanelProps {
   lesson: Lesson;
@@ -38,6 +42,13 @@ interface RightPanelProps {
   onImportLessonJson: (jsonText: string) => void;
   quizAnswers: Record<string, number>;
   onSelectQuizAnswer: (questionId: string, optionIndex: number) => void;
+  crop: CropProfile;
+  onCropChange: (crop: CropProfile) => void;
+  cropGrowth: number;
+  onResetCropGrowth: () => void;
+  autoEvaporate: boolean;
+  onToggleAutoEvaporate: () => void;
+  enabledModules?: StudioModuleKey[];
 }
 
 export const RightPanel: React.FC<RightPanelProps> = ({
@@ -56,8 +67,20 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onImportLessonJson,
   quizAnswers,
   onSelectQuizAnswer,
+  crop,
+  onCropChange,
+  cropGrowth,
+  onResetCropGrowth,
+  autoEvaporate,
+  onToggleAutoEvaporate,
+  enabledModules,
 }) => {
-  const [activeTab, setActiveTab] = useState<'theory' | 'check' | 'code' | 'quiz' | 'serial'>('check');
+  const allowedTabs: StudioModuleKey[] =
+    enabledModules && enabledModules.length > 0
+      ? enabledModules
+      : ['theory', 'check', 'code', 'crop', 'quiz', 'serial'];
+  const [activeTab, setActiveTab] = useState<StudioModuleKey>('check');
+  const effectiveTab = allowedTabs.includes(activeTab) ? activeTab : allowedTabs[0];
   const [copied, setCopied] = useState(false);
 
   const quizList = lesson.quiz || [];
@@ -152,68 +175,94 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="grid grid-cols-5 border-b border-slate-800 text-[11px] font-medium">
-        <button
-          onClick={() => setActiveTab('theory')}
-          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
-            activeTab === 'theory'
-              ? 'border-sky-400 text-sky-300 bg-slate-800/40'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          이론
-        </button>
-        <button
-          onClick={() => setActiveTab('check')}
-          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
-            activeTab === 'check'
-              ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          판별
-        </button>
-        <button
-          onClick={() => setActiveTab('code')}
-          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
-            activeTab === 'code'
-              ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Code2 className="w-3.5 h-3.5" />
-          코드
-        </button>
-        <button
-          onClick={() => setActiveTab('quiz')}
-          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
-            activeTab === 'quiz'
-              ? 'border-amber-400 text-amber-300 bg-slate-800/40'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <HelpCircle className="w-3.5 h-3.5" />
-          퀴즈{quizList.length > 0 ? `(${quizCorrectCount}/${quizList.length})` : ''}
-        </button>
-        <button
-          onClick={() => setActiveTab('serial')}
-          className={`py-2.5 flex items-center justify-center gap-1 border-b-2 transition-colors ${
-            activeTab === 'serial'
-              ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Terminal className="w-3.5 h-3.5" />
-          시리얼
-        </button>
+      {/* Tabs (filtered by instructor's assembled modular blocks!) */}
+      <div
+        className="grid border-b border-slate-800 text-[10.5px] font-medium"
+        style={{ gridTemplateColumns: `repeat(${allowedTabs.length}, minmax(0, 1fr))` }}
+      >
+        {allowedTabs.includes('theory') && (
+          <button
+            onClick={() => setActiveTab('theory')}
+            className={`py-2.5 flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
+              effectiveTab === 'theory'
+                ? 'border-sky-400 text-sky-300 bg-slate-800/40'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <BookOpen className="w-3 h-3" />
+            이론
+          </button>
+        )}
+        {allowedTabs.includes('check') && (
+          <button
+            onClick={() => setActiveTab('check')}
+            className={`py-2.5 flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
+              effectiveTab === 'check'
+                ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <CheckCircle2 className="w-3 h-3" />
+            판별
+          </button>
+        )}
+        {allowedTabs.includes('code') && (
+          <button
+            onClick={() => setActiveTab('code')}
+            className={`py-2.5 flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
+              effectiveTab === 'code'
+                ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Code2 className="w-3 h-3" />
+            코드
+          </button>
+        )}
+        {allowedTabs.includes('crop') && (
+          <button
+            onClick={() => setActiveTab('crop')}
+            className={`py-2.5 flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
+              effectiveTab === 'crop'
+                ? 'border-lime-400 text-lime-300 bg-slate-800/40'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sprout className="w-3 h-3" />
+            작물
+          </button>
+        )}
+        {allowedTabs.includes('quiz') && (
+          <button
+            onClick={() => setActiveTab('quiz')}
+            className={`py-2.5 flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
+              effectiveTab === 'quiz'
+                ? 'border-amber-400 text-amber-300 bg-slate-800/40'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <HelpCircle className="w-3 h-3" />
+            퀴즈
+          </button>
+        )}
+        {allowedTabs.includes('serial') && (
+          <button
+            onClick={() => setActiveTab('serial')}
+            className={`py-2.5 flex items-center justify-center gap-0.5 border-b-2 transition-colors ${
+              effectiveTab === 'serial'
+                ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Terminal className="w-3 h-3" />
+            시리얼
+          </button>
+        )}
       </div>
 
       {/* Tab Content */}
       <div className="flex-1 overflow-y-auto p-3.5">
-        {activeTab === 'theory' && (
+        {effectiveTab === 'theory' && (
           <div className="space-y-3 text-xs">
             <div className="p-3 rounded-xl bg-sky-950/40 border border-sky-500/40">
               <div className="text-[10px] font-bold text-sky-400">{lesson.courseName || '피지컬 코딩 수업'}</div>
@@ -319,7 +368,227 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           </div>
         )}
 
-        {activeTab === 'quiz' && (
+        {effectiveTab === 'crop' && (() => {
+          const isDry = sim.soilMoisturePercent < crop.soilMoistureMin;
+          const isOverwet = sim.soilMoisturePercent > crop.soilMoistureMax;
+          const isOptimal = !isDry && !isOverwet;
+          const stageLabel =
+            cropGrowth >= 100
+              ? `🏆 ${crop.name} 수확 성공!`
+              : cropGrowth >= 65
+              ? '🌸 꽃/열매 단계'
+              : cropGrowth >= 30
+              ? '🌿 잎 성장 단계'
+              : '🌱 새싹 단계';
+          const recommendedThreshold = moisturePercentToAnalogHint(crop.soilMoistureMin);
+
+          return (
+            <div className="space-y-3 text-xs">
+              {/* Live Plant Growth & Environment Status Card */}
+              <div
+                className={`p-3.5 rounded-xl border space-y-2.5 ${
+                  isOptimal
+                    ? 'bg-emerald-950/40 border-emerald-500/50'
+                    : isDry
+                    ? 'bg-amber-950/40 border-amber-500/50'
+                    : 'bg-sky-950/40 border-sky-500/50'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">{crop.emoji}</span>
+                    <div>
+                      <div className="font-bold text-white text-sm">{crop.name}</div>
+                      <div className="text-[11px] text-slate-300">{stageLabel}</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div
+                      className={`text-xs font-bold ${
+                        isOptimal ? 'text-emerald-300' : isDry ? 'text-amber-300' : 'text-sky-300'
+                      }`}
+                    >
+                      {isOptimal
+                        ? '✨ 적정 수분 유지 중'
+                        : isDry
+                        ? '🏜️ 건조! 급수 필요'
+                        : '🌊 과습 주의!'}
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      성장도 {cropGrowth}%
+                    </div>
+                  </div>
+                </div>
+
+                {/* Growth Progress Bar */}
+                <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+                  <div
+                    className="h-full bg-gradient-to-r from-lime-400 to-emerald-400 transition-all duration-300"
+                    style={{ width: `${cropGrowth}%` }}
+                  />
+                </div>
+
+                {/* Evaporation Test Toggle */}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    onClick={onToggleAutoEvaporate}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg border font-semibold transition-colors ${
+                      autoEvaporate
+                        ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                        : 'bg-slate-900/80 border-slate-700 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Sun className={`w-3.5 h-3.5 ${autoEvaporate ? 'animate-spin' : ''}`} />
+                    {autoEvaporate ? '☀️ 자동 증발 테스트 ON' : '☀️ 자동 증발 테스트 켜기'}
+                  </button>
+                  <button
+                    onClick={onResetCropGrowth}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-slate-400"
+                  >
+                    초기화
+                  </button>
+                </div>
+              </div>
+
+              {/* Crop Selector */}
+              <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-700/80 space-y-2.5">
+                <div className="font-bold text-lime-300">1. 재배할 나만의 작물 선택</div>
+                <select
+                  value={crop.id}
+                  onChange={(e) => {
+                    const preset = CROP_PRESETS.find((p) => p.id === e.target.value);
+                    if (preset) onCropChange({ ...preset });
+                  }}
+                  className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold"
+                >
+                  {CROP_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.emoji} {p.name} (적정 수분 {p.soilMoistureMin}~{p.soilMoistureMax}%)
+                    </option>
+                  ))}
+                </select>
+                {crop.id === 'custom' && (
+                  <input
+                    value={crop.name}
+                    onChange={(e) => onCropChange({ ...crop, name: e.target.value })}
+                    placeholder="직접 조사한 작물 이름을 입력하세요 (예: 로즈마리)"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
+                )}
+
+                {/* Extensible Multi-Sensor Cultivation Environment Inputs */}
+                <div className="font-bold text-sky-300 pt-1">
+                  2. 조사한 재배 환경 조건 (센서 확장 지원)
+                </div>
+
+                {/* Soil Moisture Range (Active now!) */}
+                <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-sky-300 flex items-center gap-1">
+                      <Droplets className="w-3.5 h-3.5" />
+                      적정 토양 수분 범위 (%) — 현재 연동됨
+                    </span>
+                    <span className="font-mono text-amber-300">
+                      추천 dryThreshold ≈ {recommendedThreshold}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-400">최소 수분 (% 이하 급수)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={90}
+                        value={crop.soilMoistureMin}
+                        onChange={(e) =>
+                          onCropChange({ ...crop, soilMoistureMin: Number(e.target.value) || 0 })
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-400">최대 수분 (% 이상 과습)</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={100}
+                        value={crop.soilMoistureMax}
+                        onChange={(e) =>
+                          onCropChange({ ...crop, soilMoistureMax: Number(e.target.value) || 100 })
+                        }
+                        className="w-full mt-0.5 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Future Expansion Sensors: Temperature & Light */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2 rounded-lg bg-slate-950/50 border border-slate-800/80 space-y-1">
+                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                      <Thermometer className="w-3 h-3 text-rose-400" />
+                      적정 온도 (°C · 확장)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        value={crop.tempMinC}
+                        onChange={(e) =>
+                          onCropChange({ ...crop, tempMinC: Number(e.target.value) || 0 })
+                        }
+                        className="w-12 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-[11px]"
+                      />
+                      <span className="text-slate-500">~</span>
+                      <input
+                        type="number"
+                        value={crop.tempMaxC}
+                        onChange={(e) =>
+                          onCropChange({ ...crop, tempMaxC: Number(e.target.value) || 30 })
+                        }
+                        className="w-12 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950/50 border border-slate-800/80 space-y-1">
+                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                      <Sun className="w-3 h-3 text-amber-400" />
+                      적정 일조량 (확장)
+                    </span>
+                    <select
+                      value={crop.lightPreference}
+                      onChange={(e) =>
+                        onCropChange({
+                          ...crop,
+                          lightPreference: e.target.value as CropProfile['lightPreference'],
+                        })
+                      }
+                      className="w-full px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-white text-[11px]"
+                    >
+                      <option value="양지(강광)">양지(강광)</option>
+                      <option value="반양지(중광)">반양지(중광)</option>
+                      <option value="반음지(약광)">반음지(약광)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-slate-400">
+                    재배 환경 조사 내용 (생기부 세특 기록에 자동 포함)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={crop.researchNotes}
+                    onChange={(e) => onCropChange({ ...crop, researchNotes: e.target.value })}
+                    placeholder="조사한 작물의 생육 특징과 급수 조건을 적어주세요."
+                    className="w-full mt-1 p-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 resize-none"
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {effectiveTab === 'quiz' && (
           <div className="space-y-3 text-xs">
             <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 flex items-center justify-between">
               <div>
@@ -398,7 +667,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             )}
           </div>
         )}
-        {activeTab === 'check' && (
+        {effectiveTab === 'check' && (
           <div className="space-y-3">
             {/* Score Banner */}
             <div
@@ -494,7 +763,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           </div>
         )}
 
-        {activeTab === 'code' && (
+        {effectiveTab === 'code' && (
           <div className="flex flex-col h-full">
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-xs text-slate-300 font-medium truncate">
@@ -542,7 +811,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
           </div>
         )}
 
-        {activeTab === 'serial' && (
+        {effectiveTab === 'serial' && (
           <div className="flex flex-col h-full">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-slate-300 font-medium">Serial Monitor (9600 baud)</span>

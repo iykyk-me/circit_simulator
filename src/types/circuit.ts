@@ -152,7 +152,9 @@ export interface Lesson {
   exampleCode: string;
 }
 
-/** A specific class session organized by school and date, assembling lessons from the Content Library */
+export type StudioModuleKey = 'theory' | 'check' | 'code' | 'crop' | 'quiz' | 'serial';
+
+/** A specific class session organized by school and date, assembling lessons & activity modules */
 export interface ClassSchedule {
   id: string;
   schoolName: string;
@@ -162,6 +164,21 @@ export interface ClassSchedule {
   memo?: string;
   /** Ordered list of Lesson IDs from the Content Library */
   lessonIds: string[];
+  /** Modular activity blocks enabled for this specific class session */
+  enabledModules?: StudioModuleKey[];
+}
+
+/** Extensible crop cultivation environment profile (ready for future temp/humidity/light sensors) */
+export interface CropProfile {
+  id: string;
+  name: string;
+  emoji: string;
+  soilMoistureMin: number; // %
+  soilMoistureMax: number; // %
+  tempMinC: number;        // °C (future DHT11 expansion)
+  tempMaxC: number;        // °C
+  lightPreference: '양지(강광)' | '반양지(중광)' | '반음지(약광)'; // future CdS/Grow-LED expansion
+  researchNotes: string;
 }
 
 export interface SimulationState {

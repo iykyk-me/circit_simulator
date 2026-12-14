@@ -22,7 +22,7 @@ export const DEFAULT_LESSONS: Lesson[] = [
   // =========================================================================
   {
     id: 'step1-led-resistor',
-    courseName: '아두이노 스마트팜',
+    courseName: '아두이노 공통 기초',
     title: '1단계. LED 확장 미션 (노랑·초록 LED 추가)',
     subtitle: '빨강 LED(D13) 기본 연결 제공 · 노랑(D12)·초록(D11) LED 추가 & 코드 수정',
     description:

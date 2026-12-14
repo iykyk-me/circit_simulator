@@ -26,9 +26,19 @@ import {
   Lesson,
   QuizQuestion,
   RubricCriterion,
+  StudioModuleKey,
   TheoryMedia,
   TheorySection,
 } from '../types/circuit';
+
+const ALL_MODULES: Array<{ key: StudioModuleKey; label: string }> = [
+  { key: 'theory', label: '📖 수업 이론(영상·슬라이드)' },
+  { key: 'check', label: '✅ 회로 배선 판별' },
+  { key: 'code', label: '💻 아두이노 코드·실행' },
+  { key: 'crop', label: '🌱 나만의 작물 재배' },
+  { key: 'quiz', label: '📝 루브릭 퀴즈' },
+  { key: 'serial', label: '📟 시리얼 모니터' },
+];
 import {
   downloadLessonExcelTemplate,
   extractPptxSlidesToTheory,
@@ -664,6 +674,40 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           })}
                         </div>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Modular Activity Blocks Toggle for THIS Class Session */}
+                  <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+                    <h4 className="font-bold text-amber-300">
+                      3. 이 수업에서 학생에게 열 활동 블록 조립 (필요한 블록만 ON)
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {ALL_MODULES.map((m) => {
+                        const currentMods =
+                          targetSchedule.enabledModules || ALL_MODULES.map((x) => x.key);
+                        const isOn = currentMods.includes(m.key);
+                        return (
+                          <button
+                            key={m.key}
+                            onClick={() => {
+                              const nextMods = isOn
+                                ? currentMods.filter((k) => k !== m.key)
+                                : [...currentMods, m.key];
+                              if (nextMods.length === 0) return;
+                              patchSchedule({ enabledModules: nextMods });
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                              isOn
+                                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                                : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-300'
+                            }`}
+                          >
+                            {isOn ? '✓ ' : '+ '}
+                            {m.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
