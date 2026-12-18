@@ -4,3 +4,5 @@ dist/
 *.local
 .vscode/*
 !.vscode/extensions.json
+AGENTS.md
+reports/
