@@ -484,7 +484,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   onClick={() => handleColorPick(c.hex)}
                   className={`w-5 h-5 rounded-full border-2 transition-transform ${
                     isActive
-                      ? 'scale-125 border-slate-900 ring-2 ring-emerald-400'
+                      ? 'scale-125 border-slate-900 ring-2 ring-[#02A2EC]'
                       : 'border-slate-300 hover:scale-110'
                   }`}
                   style={{ backgroundColor: c.hex }}
@@ -580,10 +580,54 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             </div>
           )}
 
-          {/* Selected Part Controls (Rotate + Scale + Delete) */}
+          {/* Selected Part Controls (Rotate + Scale + Resistor Value + Delete) */}
           {selectedPart && (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-900">
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E0F5FE] border border-[#02A2EC]/40 text-[#0F172A]">
               <span className="font-semibold max-w-[100px] truncate">{selectedPart.label}</span>
+              {selectedPart.type === 'resistor-220' && (() => {
+                const currentOhms = selectedPart.resistanceOhms ?? 220;
+                const isKilo = currentOhms >= 1000;
+                const displayVal = isKilo
+                  ? Number((currentOhms / 1000).toFixed(2))
+                  : Number(currentOhms.toFixed(1));
+                const applyOhms = (nextOhms: number) => {
+                  const safe = Math.max(1, nextOhms);
+                  const lbl =
+                    safe >= 1000
+                      ? `저항 ${Number((safe / 1000).toFixed(2))}kΩ`
+                      : `저항 ${Number(safe.toFixed(1))}Ω`;
+                  onUpdatePart(selectedPart.id, { resistanceOhms: safe, label: lbl });
+                };
+                return (
+                  <div className="flex items-center gap-1 rounded bg-white border border-[#02A2EC]/40 px-1 py-0.5">
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={displayVal}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (!Number.isFinite(v) || v <= 0) return;
+                        applyOhms(isKilo ? v * 1000 : v);
+                      }}
+                      title="저항값 숫자 입력"
+                      className="w-14 px-1 text-[11px] font-mono font-bold text-[#0F172A] focus:outline-none"
+                    />
+                    <select
+                      value={isKilo ? 'kohm' : 'ohm'}
+                      onChange={(e) => {
+                        const nextUnit = e.target.value as 'ohm' | 'kohm';
+                        applyOhms(nextUnit === 'kohm' ? displayVal * 1000 : displayVal);
+                      }}
+                      title="저항 단위 선택 (Ω / kΩ)"
+                      className="text-[11px] font-mono font-bold text-[#0284C7] bg-[#F0F9FF] rounded px-1 py-0.5 focus:outline-none cursor-pointer"
+                    >
+                      <option value="ohm">Ω</option>
+                      <option value="kohm">kΩ</option>
+                    </select>
+                  </div>
+                );
+              })()}
               <button
                 onClick={() =>
                   onUpdatePart(selectedPart.id, {
@@ -591,7 +635,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   })
                 }
                 title="부품 90° 회전 (단축키 R)"
-                className="flex items-center gap-1 px-1.5 py-1 rounded bg-white hover:bg-emerald-100 border border-emerald-200 font-medium"
+                className="flex items-center gap-1 px-1.5 py-1 rounded bg-white hover:bg-sky-50 border border-[#02A2EC]/30 font-medium"
               >
                 <RotateCw className="w-3.5 h-3.5" />
                 {selectedPart.rotation ?? 0}°
@@ -605,14 +649,14 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                 title="부품 좌우 반전 — 핀 위치 좌우 바꾸기 (단축키 F)"
                 className={`flex items-center gap-1 px-1.5 py-1 rounded border font-medium transition-colors ${
                   selectedPart.flipX
-                    ? 'bg-emerald-600 text-white border-emerald-700'
-                    : 'bg-white hover:bg-emerald-100 border-emerald-200'
+                    ? 'bg-[#02A2EC] text-white border-[#0284C7]'
+                    : 'bg-white hover:bg-sky-50 border-[#02A2EC]/30'
                 }`}
               >
                 <FlipHorizontal2 className="w-3.5 h-3.5" />
                 반전
               </button>
-              <div className="flex items-center rounded bg-white border border-emerald-200 overflow-hidden">
+              <div className="flex items-center rounded bg-white border border-[#02A2EC]/30 overflow-hidden">
                 <button
                   onClick={() =>
                     onUpdatePart(selectedPart.id, {
@@ -620,14 +664,14 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                     })
                   }
                   title="선택한 부품 축소"
-                  className="p-1 hover:bg-emerald-100"
+                  className="p-1 hover:bg-sky-50"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
                 <button
                   onClick={() => onUpdatePart(selectedPart.id, { scale: 1 })}
                   title="부품 크기 100% 초기화"
-                  className="px-1.5 py-0.5 text-[11px] font-mono font-semibold hover:bg-emerald-100 border-x border-emerald-200"
+                  className="px-1.5 py-0.5 text-[11px] font-mono font-semibold hover:bg-sky-50 border-x border-[#02A2EC]/30"
                 >
                   {Math.round((selectedPart.scale ?? 1) * 100)}%
                 </button>
@@ -638,7 +682,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                     })
                   }
                   title="선택한 부품 확대"
-                  className="p-1 hover:bg-emerald-100"
+                  className="p-1 hover:bg-sky-50"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -659,7 +703,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
           {showAutoWire && onAutoWireAnswer && (
             <button
               onClick={onAutoWireAnswer}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 font-medium"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-[#FBBF24]/60 hover:bg-amber-100 font-medium whitespace-nowrap"
               title="정답 회로 배선을 자동으로 연결합니다"
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -668,7 +712,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
           )}
           <button
             onClick={() => exportCircuitToPng(parts, wires, customParts)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-medium"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-medium whitespace-nowrap"
             title="현재 회로도를 고화질 PNG 이미지로 저장합니다"
           >
             <ImageDown className="w-3.5 h-3.5" />
@@ -680,7 +724,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               setSelectedWireId(null);
               onClearWires();
             }}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium whitespace-nowrap"
           >
             <Undo2 className="w-3.5 h-3.5" />
             배선 초기화
@@ -696,6 +740,11 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
         }`}
         onWheel={handleWheel}
         onMouseDown={(e) => {
+          // Clicking empty canvas clears active selection/wire immediately on mousedown
+          // (avoids accidental deselection when toolbar height shifts between mousedown & mouseup)
+          setPendingWire(null);
+          setSelectedWireId(null);
+          setSelectedPartId(null);
           if ((e.button === 0 || e.button === 1) && containerRef.current) {
             setPanning({
               startX: e.clientX,
@@ -708,11 +757,6 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        onClick={() => {
-          setPendingWire(null);
-          setSelectedWireId(null);
-          setSelectedPartId(null);
-        }}
       >
         {/* Outer scroll-size wrapper scaled to zoom */}
         <div
@@ -785,7 +829,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   }}
                   onClick={(e) => e.stopPropagation()}
                   className={`absolute cursor-grab active:cursor-grabbing rounded-lg transition-shadow ${
-                    isSelected ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-slate-100' : ''
+                    isSelected ? 'ring-2 ring-[#02A2EC] ring-offset-2 ring-offset-slate-100' : ''
                   }`}
                 >
                   {/* Part Caption Tag (hidden once connected to a wire OR plugged into the breadboard!) */}
@@ -799,7 +843,12 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   )}
 
                   {/* Fritzing Vector Graphic */}
-                  <FritzingPartSvg partId={part.id} def={def} sim={sim} />
+                  <FritzingPartSvg
+                    partId={part.id}
+                    def={def}
+                    sim={sim}
+                    resistanceOhms={part.resistanceOhms}
+                  />
                 </div>
               );
             })}
@@ -864,7 +913,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       <path
                         d={d}
                         fill="none"
-                        stroke="#10B981"
+                        stroke="#02A2EC"
                         strokeWidth="10"
                         strokeLinecap="round"
                         opacity="0.45"

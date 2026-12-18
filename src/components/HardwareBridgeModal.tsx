@@ -85,6 +85,33 @@ void loop() {
 }
 `;
 
+function formatHardwareError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const lower = raw.toLowerCase();
+  if (lower.includes('no port selected') || lower.includes('notfounderror')) {
+    return '포트 선택이 취소되었습니다. USB 케이블이 꽂혀 있는지 확인한 뒤 다시 [USB 보드 연결]을 눌러주세요.';
+  }
+  if (
+    lower.includes('failed to open') ||
+    lower.includes('networkerror') ||
+    lower.includes('already open') ||
+    lower.includes('busy') ||
+    lower.includes('access denied')
+  ) {
+    return '시리얼 포트를 열 수 없습니다. Arduino IDE(시리얼 모니터)나 다른 브라우저 탭에서 포트를 사용 중이라면 닫고 다시 시도해 주세요.';
+  }
+  if (
+    lower.includes('sync') ||
+    lower.includes('stk500') ||
+    lower.includes('timeout') ||
+    lower.includes('bootloader') ||
+    lower.includes('응답')
+  ) {
+    return `부트로더 응답 실패 (${raw}). ① 데이터 전송용 USB 케이블인지 확인 ② CH340 드라이버 설치 여부 확인 ③ 보드의 D0/D1 핀에 선이 꽂혀 있다면 잠시 빼고 다시 시도해 주세요.`;
+  }
+  return raw || fallback;
+}
+
 export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   isOpen,
   onClose,
@@ -107,9 +134,18 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   // Check if a pre-compiled public/firmware/pico_bridge_uno.hex exists on the server
   useEffect(() => {
     if (!isOpen) return;
-    fetch('/firmware/pico_bridge_uno.hex', { method: 'HEAD' })
-      .then((res) => setHasBuiltinHex(res.ok))
-      .catch(() => setHasBuiltinHex(false));
+    const controller = new AbortController();
+    fetch('/firmware/pico_bridge_uno.hex', { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const text = await res.text();
+        return text.trimStart().startsWith(':');
+      })
+      .then((ok) => setHasBuiltinHex(ok))
+      .catch(() => {
+        if (!controller.signal.aborted) setHasBuiltinHex(false);
+      });
+    return () => controller.abort();
   }, [isOpen]);
 
   // Live A0 polling when enabled
@@ -132,7 +168,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
     try {
       await bridge.connect();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'USB 연결에 실패했습니다.');
+      setError(formatHardwareError(err, 'USB 연결에 실패했습니다.'));
     } finally {
       setBusy(false);
     }
@@ -172,7 +208,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
         }
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : '펌웨어 업로드 실패');
+      setError(formatHardwareError(err, '펌웨어 업로드에 실패했습니다.'));
     } finally {
       setBusy(false);
     }
@@ -200,78 +236,93 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
     await bridge.digitalWrite(pin, next);
   };
 
+  const turnOffAllPins = async () => {
+    const nextStates: Record<number, boolean> = {};
+    for (let p = 2; p <= 13; p++) {
+      nextStates[p] = false;
+    }
+    setPinStates(nextStates);
+    for (let p = 2; p <= 13; p++) {
+      if (pinStates[p]) {
+        await bridge.digitalWrite(p, false);
+      }
+    }
+  };
+
   const readAnalogPin = async (idx: number) => {
     const v = await bridge.analogRead(idx);
     setAnalogValues((prev) => ({ ...prev, [idx]: v }));
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] text-[#0F172A]">
         {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-white border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Usb
-              className={`w-5 h-5 ${
-                status === 'connected-bridge'
-                  ? 'text-emerald-400'
-                  : status === 'connected-no-bridge'
-                  ? 'text-amber-400'
-                  : 'text-sky-400'
-              }`}
-            />
+            <div className="w-8 h-8 rounded-xl bg-[#E0F5FE] flex items-center justify-center">
+              <Usb
+                className={`w-4 h-4 ${
+                  status === 'connected-bridge'
+                    ? 'text-emerald-600'
+                    : status === 'connected-no-bridge'
+                    ? 'text-amber-600'
+                    : 'text-[#02A2EC]'
+                }`}
+              />
+            </div>
             <div>
-              <h2 className="text-sm font-bold text-white">
-                🔌 실물 아두이노 연결 & 3초 컷 핀 테스트 (PiCo Bridge)
+              <h2 className="text-sm font-bold text-[#0F172A]">
+                실물 하드웨어 연결 · 핀 테스트 (PiCo Bridge)
               </h2>
-              <p className="text-[11px] text-slate-400">
-                Arduino IDE 없이 웹에서 바로 실물 LED·센서·부저·워터펌프 연결 상태를 확인합니다.
+              <p className="text-[11px] text-slate-500">
+                코딩 전 웹에서 바로 실물 하드웨어와 핀 연결 상태를 확인합니다.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="p-5 overflow-y-auto space-y-4 text-xs bg-slate-50/40">
           {!supported && (
-            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/50 text-rose-200">
-              ⚠️ 현재 브라우저는 Web Serial API를 지원하지 않습니다. <strong>Chrome</strong> 또는{' '}
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">
+              현재 브라우저는 Web Serial API를 지원하지 않습니다. <strong>Chrome</strong> 또는{' '}
               <strong>Edge</strong> 브라우저에서 열어주세요.
             </div>
           )}
 
           {/* Step 1: USB Connection Bar */}
-          <div className="p-4 rounded-xl bg-slate-800/70 border border-slate-700 flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span
                   className={`w-2.5 h-2.5 rounded-full ${
                     status === 'connected-bridge'
-                      ? 'bg-emerald-400 animate-pulse'
+                      ? 'bg-[#2DD48F] animate-pulse'
                       : status === 'connected-no-bridge'
-                      ? 'bg-amber-400'
+                      ? 'bg-[#FBBF24]'
                       : status === 'flashing'
-                      ? 'bg-sky-400 animate-ping'
-                      : 'bg-slate-600'
+                      ? 'bg-[#02A2EC] animate-ping'
+                      : 'bg-slate-300'
                   }`}
                 />
-                <span className="font-bold text-white">
+                <span className="font-bold text-[#0F172A]">
                   {status === 'connected-bridge'
-                    ? '🟢 실물 아두이노 (피코 브릿지) 연결됨'
+                    ? '실물 하드웨어 (피코 브릿지) 연결됨'
                     : status === 'connected-no-bridge'
-                    ? '🟡 USB 연결됨 (피코 브릿지 미설치)'
+                    ? 'USB 연결됨 (피코 브릿지 미설치)'
                     : status === 'flashing'
-                    ? '⚡ 피코 브릿지 펌웨어 설치 중...'
-                    : '⚪ 실물 아두이노 미연결'}
+                    ? '피코 브릿지 펌웨어 설치 중...'
+                    : '실물 하드웨어 미연결'}
                 </span>
               </div>
-              {statusMessage && <p className="text-[11px] text-slate-300">{statusMessage}</p>}
+              {statusMessage && <p className="text-[11px] text-slate-500">{statusMessage}</p>}
             </div>
 
             <div className="flex items-center gap-2">
@@ -279,16 +330,16 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
                 <button
                   onClick={handleConnect}
                   disabled={!supported || busy}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold disabled:opacity-50 transition-colors"
                 >
                   <Usb className="w-4 h-4" />
-                  {busy ? '연결 확인 중...' : 'USB 아두이노 연결'}
+                  {busy ? '연결 확인 중...' : 'USB 연결'}
                 </button>
               ) : (
                 <button
                   onClick={handleDisconnect}
                   disabled={busy}
-                  className="px-3.5 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 font-semibold"
+                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold"
                 >
                   연결 해제
                 </button>
@@ -297,29 +348,28 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-rose-950/70 border border-rose-500/50 text-rose-200 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Step 2: PiCo Bridge (.hex) Upload / Install Box */}
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-xl bg-white border border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
-                <div className="font-bold text-amber-300 flex items-center gap-1.5">
-                  <Zap className="w-4 h-4" />
-                  피코 브릿지 펌웨어(.hex) 넣기
+                <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Zap className="w-4 h-4 text-[#FBBF24]" />
+                  피코 브릿지 펌웨어(.hex) 설치
                 </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  아두이노 Uno에 <code>pico_bridge</code>가 없을 때, 컴파일된 <code>.hex</code> 파일을
-                  선택하면 브라우저에서 바로 보드에 설치합니다.
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  보드에 <code>pico_bridge</code>가 없을 때, <code>.hex</code> 파일을 선택하면 브라우저에서 바로 설치합니다.
                 </p>
               </div>
               <button
                 onClick={handleDownloadIno}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium"
-                title="Arduino IDE에서 컴파일된 바이너리(.hex)를 만들 수 있는 pico_bridge.ino 원본 다운로드"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-medium"
+                title="pico_bridge.ino 원본 다운로드"
               >
                 <Download className="w-3.5 h-3.5" />
                 pico_bridge.ino 받기
@@ -331,7 +381,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
                 <button
                   onClick={handleFlashBuiltin}
                   disabled={status === 'disconnected' || busy}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold disabled:opacity-40"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FBBF24] hover:bg-amber-400 text-[#0F172A] font-bold disabled:opacity-40 transition-colors"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   내장 피코 브릿지 자동 설치 (3초)
@@ -339,14 +389,14 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
               )}
 
               <label
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg border font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border font-semibold transition-colors ${
                   status === 'disconnected' || busy
-                    ? 'bg-slate-800/50 border-slate-700 text-slate-500 cursor-not-allowed'
-                    : 'bg-sky-500/20 hover:bg-sky-500/30 border-sky-400/50 text-sky-200 cursor-pointer'
+                    ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-[#E0F5FE] hover:bg-[#BAE6FD] border-[#02A2EC]/40 text-[#0284C7] cursor-pointer'
                 }`}
               >
                 <Upload className="w-3.5 h-3.5" />
-                브릿지 파일(.hex) 선택해서 아두이노에 설치
+                브릿지 파일(.hex) 선택해 설치
                 <input
                   type="file"
                   accept=".hex"
@@ -363,13 +413,13 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
 
             {status === 'flashing' && (
               <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-sky-300">
+                <div className="flex justify-between text-[11px] text-[#0284C7] font-medium">
                   <span>{flashStage}</span>
                   <span className="font-mono font-bold">{flashPct}%</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all"
+                    className="h-full bg-[#02A2EC] transition-all"
                     style={{ width: `${flashPct}%` }}
                   />
                 </div>
@@ -377,7 +427,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
             )}
 
             {flashLogs.length > 0 && (
-              <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 font-mono text-[10px] text-slate-400 max-h-28 overflow-y-auto space-y-0.5">
+              <div className="p-2.5 rounded-lg bg-[#0F172A] border border-slate-800 font-mono text-[10px] text-slate-300 max-h-28 overflow-y-auto space-y-0.5">
                 {flashLogs.map((line, i) => (
                   <div key={i} className="leading-snug break-all">
                     {line}
@@ -391,40 +441,50 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
           <div
             className={`p-4 rounded-xl border space-y-3.5 transition-opacity ${
               status === 'connected-bridge'
-                ? 'bg-emerald-950/25 border-emerald-500/40'
-                : 'bg-slate-950/40 border-slate-800 opacity-50 pointer-events-none'
+                ? 'bg-emerald-50/60 border-[#2DD48F]/60'
+                : 'bg-white border-slate-200/80 opacity-50 pointer-events-none'
             }`}
           >
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="font-bold text-emerald-300 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4" />
-                실물 아두이노 핀 테스트
+              <div className="font-bold text-emerald-700 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-[#2DD48F]" />
+                실물 핀 테스트
               </div>
-              <label className="flex items-center gap-1.5 text-[11px] text-emerald-200 cursor-pointer">
+              <label className="flex items-center gap-1.5 text-[11px] text-slate-700 font-medium cursor-pointer">
                 <input
                   type="checkbox"
                   checked={syncWithWebCode}
                   onChange={(e) => onToggleSyncWithWebCode(e.target.checked)}
-                  className="accent-emerald-400"
+                  className="accent-[#02A2EC]"
                 />
-                웹 [코드 실행] 시 실물 아두이노도 동시 실행
+                웹 [코드 실행] 시 실물 하드웨어도 동시 실행
               </label>
             </div>
 
             {/* Free Digital Pin Toggles (D2 ~ D13) */}
             <div className="space-y-1.5">
-              <div className="text-[11px] text-slate-400">
-                자유 디지털 핀 ON/OFF (학생이 원하는 핀 어디든 클릭해 바로 테스트):
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  디지털 핀 ON/OFF (원하는 핀을 클릭해 바로 테스트):
+                </span>
+                <button
+                  type="button"
+                  onClick={turnOffAllPins}
+                  disabled={!Object.values(pinStates).some(Boolean)}
+                  className="px-2 py-0.5 rounded-md bg-white hover:bg-slate-50 border border-slate-200 text-[10px] font-semibold text-slate-600 disabled:opacity-40 transition-colors"
+                >
+                  모든 핀 OFF
+                </button>
               </div>
               <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
                 {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((p) => (
                   <button
                     key={p}
                     onClick={() => togglePin(p)}
-                    className={`py-1.5 rounded-md font-mono font-bold text-[11px] border transition-colors ${
+                    className={`py-1.5 rounded-lg font-mono font-bold text-[11px] border transition-colors ${
                       pinStates[p]
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-400'
+                        ? 'bg-[#2DD48F] text-[#0F172A] border-emerald-400'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-[#02A2EC]'
                     }`}
                   >
                     D{p}
@@ -436,16 +496,16 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
             {/* Free Analog Pin Reader (A0 ~ A5) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Droplets className="w-3.5 h-3.5 text-sky-400" />
+                <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                  <Droplets className="w-3.5 h-3.5 text-[#02A2EC]" />
                   아날로그 센서 실시간 읽기 (A0~A5):
                 </span>
                 <button
                   onClick={() => setPollingA0((v) => !v)}
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
                     pollingA0
-                      ? 'bg-sky-500 text-slate-950'
-                      : 'bg-slate-800 text-sky-300 hover:bg-slate-700'
+                      ? 'bg-[#02A2EC] text-white'
+                      : 'bg-white border border-slate-200 text-[#0284C7] hover:bg-slate-50'
                   }`}
                 >
                   <RefreshCw className={`w-3 h-3 ${pollingA0 ? 'animate-spin' : ''}`} />
@@ -457,10 +517,10 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
                   <button
                     key={idx}
                     onClick={() => readAnalogPin(idx)}
-                    className="py-1.5 px-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-center"
+                    className="py-1.5 px-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-center"
                   >
                     <div className="font-mono text-[10px] text-slate-400">A{idx}</div>
-                    <div className="font-mono font-bold text-sky-300 text-xs">
+                    <div className="font-mono font-bold text-[#0284C7] text-xs">
                       {analogValues[idx] !== undefined && analogValues[idx] !== null
                         ? analogValues[idx]
                         : '-'}

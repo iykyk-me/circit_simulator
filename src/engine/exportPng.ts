@@ -1,5 +1,6 @@
 import { PartDefinition, PlacedPart, Wire } from '../types/circuit';
 import { getPartDefinition, LED_PART_TYPES } from '../parts/catalog';
+import { getResistor4BandColors } from '../parts/FritzingPartSvg';
 import { getTransformedPinPos } from './geometry';
 
 const PART_SVG_URLS: Record<string, string> = {
@@ -196,7 +197,60 @@ export async function exportCircuitToPng(
       }
     }
 
-    if (img) {
+    if (part.type === 'resistor-220') {
+      // Draw dynamic 4-band color code resistor matching FritzingPartSvg
+      const ohms = part.resistanceOhms ?? 220;
+      const [b1, b2, b3, b4] = getResistor4BandColors(ohms);
+      const sx = def.width / 100;
+      const sy = def.height / 30;
+      ctx.save();
+      ctx.scale(sx, sy);
+
+      // Metal Leads
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 15);
+      ctx.lineTo(22, 15);
+      ctx.moveTo(78, 15);
+      ctx.lineTo(100, 15);
+      ctx.stroke();
+
+      // Ceramic Body (rounded rect x=20, y=5, w=60, h=20, r=6)
+      ctx.fillStyle = '#E6C79C';
+      ctx.strokeStyle = '#B08D57';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(26, 5);
+      ctx.lineTo(74, 5);
+      ctx.quadraticCurveTo(80, 5, 80, 11);
+      ctx.lineTo(80, 19);
+      ctx.quadraticCurveTo(80, 25, 74, 25);
+      ctx.lineTo(26, 25);
+      ctx.quadraticCurveTo(20, 25, 20, 19);
+      ctx.lineTo(20, 11);
+      ctx.quadraticCurveTo(20, 5, 26, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Top Gloss Highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(23, 7, 54, 4);
+
+      // 4-Band Color Code
+      ctx.fillStyle = b1;
+      ctx.fillRect(29, 5.5, 5.5, 19);
+      ctx.fillStyle = b2;
+      ctx.fillRect(39.5, 5.5, 5.5, 19);
+      ctx.fillStyle = b3;
+      ctx.fillRect(50, 5.5, 5.5, 19);
+      ctx.fillStyle = b4;
+      ctx.fillRect(65, 5.5, 5, 19);
+
+      ctx.restore();
+    } else if (img) {
       if (LED_CANVAS_FILTER[def.type]) {
         ctx.filter = LED_CANVAS_FILTER[def.type];
       }

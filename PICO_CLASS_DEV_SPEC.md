@@ -42,7 +42,11 @@ Circuit_Simulator/
 ├── .env.example                      # VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
 ├── supabase/
 │   └── schema.sql                    # student_submissions 테이블 및 RLS 정책 SQL
+├── firmware/
+│   └── pico_bridge/pico_bridge.ino   # 아두이노 실물 연동용 PiCo Bridge 펌웨어 소스
 ├── public/
+│   ├── favicon.svg                   # 피코 클래스 SVG 파비콘
+│   ├── firmware/pico_bridge_uno.hex  # Arduino Uno용 사전 컴파일 브릿지 펌웨어
 │   └── fritzing/                     # 실제 Fritzing 공식/커뮤니티 브레드보드 SVG 에셋
 │       ├── arduino-uno.svg           # fritzing/fritzing-parts: arduino_Uno_Rev3_breadboard.svg
 │       ├── breadboard-400.svg        # fritzing/fritzing-parts: halfBreadboard.svg
@@ -65,19 +69,27 @@ Circuit_Simulator/
     │   └── fzpzImporter.ts           # 사용자 .fzpz 파일 실시간 ZIP/XML/SVG 파서
     ├── engine/
     │   ├── geometry.ts               # 회전/반전/스케일 핀 좌표 변환, 브레드보드 자석 스냅 & 꽂힘 탐지
-    │   ├── netlist.ts                # Union-Find 전기적 넷리스트, 합선 탐지, 220Ω 직렬 도통, 하드웨어 평가
+    │   ├── netlist.ts                # Union-Find 전기적 넷리스트, 합선 탐지, 가변 저항 직렬 도통·밝기, 하드웨어 평가
+    │   ├── codeCircuitMatcher.ts     # 웹 코드 핀 추출 ↔ 실시간 브레드보드 배선 대조 진단
     │   ├── arduinoRuntime.ts         # Arduino C++ -> async JS 트랜스파일러 (실제 await delay 지원)
-    │   ├── exportPng.ts              # Offscreen HTML5 Canvas 2D 2배 고화질 PNG 내보내기
+    │   ├── webSerialBridge.ts        # Chrome/Edge Web Serial 실물 아두이노 통신 브릿지
+    │   ├── stk500Uploader.ts         # 브라우저 내 STK500v1(.hex) 펌웨어 업로더
+    │   ├── exportPng.ts              # Offscreen HTML5 Canvas 2D 2배 고화질 PNG 내보내기 (가변 저항 4색 띠 포함)
     │   ├── excelTemplate.ts          # 엑셀 CSV 양식 생성/파싱, 구글 시트 CSV 연동, 슬라이드/유튜브/PPTX 처리
     │   └── supabaseClassroom.ts      # Native WebSocket Realtime Broadcast + REST 제출 + 세특 CSV 내보내기
     ├── data/
-    │   └── lessons.ts                # 4단계 누적 스마트팜 커리큘럼 (이론·루브릭·퀴즈·기본배선·예제코드)
+    │   ├── lessons.ts                # 4단계 누적 스마트팜 커리큘럼 (이론·루브릭·퀴즈·기본배선·예제코드)
+    │   └── crops.ts                  # 작물 재배 환경 프리셋 및 성장 시뮬레이션 데이터
     └── components/
+        ├── PicoLogo.tsx              # 피코 스카이(#02A2EC) 브랜드 SVG 로고
         ├── StudentLandingPage.tsx    # 학생 전용 입장 랜딩 (/)
         ├── LandingPage.tsx           # 강사 전용 포털 랜딩 (/teacher)
-        ├── PartsSidebar.tsx          # 좌측 Fritzing 부품함 (LED 5색 드롭다운 통합, .fzpz 업로드)
-        ├── CircuitCanvas.tsx         # 중앙 인터랙티브 캔버스 (확대/축소, 회전/반전, 전선 드래그, PNG 저장)
-        ├── RightPanel.tsx            # 우측 5탭 (이론/판별/코드/퀴즈/시리얼) + 토양 수분 슬라이더
+        ├── TeacherLoginModal.tsx     # 강사 인증 모달 (Supabase Auth / PIN)
+        ├── PartsSidebar.tsx          # 좌측 Fritzing 부품함 (LED 5색·가변 저항 값 선택, .fzpz 업로드)
+        ├── CircuitCanvas.tsx         # 중앙 인터랙티브 캔버스 (확대/축소, 회전/반전, 저항값 편집, 전선 드래그, PNG 저장)
+        ├── CodeEditor.tsx            # 줄 번호·문법 하이라이팅·자동 들여쓰기·커서 상태바 지원 코드 에디터
+        ├── RightPanel.tsx            # 우측 탭 (이론/판별/코드·시리얼/작물/퀴즈) + 코드↔핀 대조 배지
+        ├── HardwareBridgeModal.tsx   # 실물 USB 연결, .hex 펌웨어 업로드, 디지털/아날로그 핀 테스트 모달
         ├── ClassroomModal.tsx        # 실시간 수업 방송/입장/과제 제출/강사 생기부 대시보드 모달
         └── LessonStudioModal.tsx     # 강사 스튜디오 (학교·날짜별 편성 vs 학습 컨텐츠 라이브러리)
 ```
@@ -105,6 +117,7 @@ export interface PlacedPart {
   rotation?: number; // 0 | 90 | 180 | 270
   flipX?: boolean;   // 좌우 반전 (핀 좌우 스왑)
   scale?: number;    // 0.6 ~ 2.0
+  resistanceOhms?: number; // 저항 부품의 가변 저항값(Ω, 기본 220)
 }
 
 export interface Wire {
@@ -187,7 +200,7 @@ export interface ClassSchedule {
 | **브레드보드 400홀** | `halfBreadboard.svg` | 30열 × 10행(300홀) + 상하 전원 레일 25×4(100홀) = 400홀, 간격 `1 × BB_PITCH` |
 | **아두이노 Uno R3** | `arduino_Uno_Rev3_breadboard.svg` | `BB_PITCH / 7.2` 배율 (브레드보드와 1:1 물리 스케일), `GND1/2/3`은 `busId: 'uno_gnd'`로 내부 통합 |
 | **5mm LED (5색)** | `LED-5mm-red-leg.svg` | 두 다리 간격 = **정확히 `2 × BB_PITCH`** (`hue-rotate` CSS 필터로 빨·노·초·파·하양 구현) |
-| **막대저항 220Ω** | `resistor_220.svg` | 양쪽 다리 간격 = **정확히 `6 × BB_PITCH`** (가로/90° 세로 모두 양쪽 동시 스냅) |
+| **막대저항 (가변 Ω / kΩ)** | 동적 4색 띠 SVG (`FritzingPartSvg.tsx`) | 양쪽 다리 간격 = **정확히 `6 × BB_PITCH`**, `resistanceOhms`에 따라 4색 띠 자동 계산 (캔버스 & PNG 내보내기 공통) |
 | **피에조 부저 (능동형)** | `Buzzer.fzpz` 추출 SVG | 양쪽 핀 간격 = **정확히 `4 × BB_PITCH`** |
 | **토양 수분 센서 (FC-28)** | `fc28-module.svg` + `fc28-probe.svg` | 하단 4핀(`A0, D0, GND, VCC`) 간격 = **정확히 `1 × BB_PITCH`**; 옆에 2선 케이블 + YL-69 포크 프로브 함께 렌더링 |
 | **L9110S 모터 드라이버** | `Driver L9110.fzpz` 추출 SVG | 하단 6핀(`B-1A, B-1B, GND, VCC, A-1A, A-1B`) 간격 = **정확히 `1 × BB_PITCH`**, 상단 `MOTOR B/A` 4핀 |
@@ -244,11 +257,20 @@ absY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
 2. 모든 `Wire` 결합
 3. `findBreadboardPlugLinks`로 브레드보드에 꽂힌 핀 결합
 4. **합선 탐지 (`detectShortCircuits`)**: `5V / 3V3 / 9V+`가 어떤 `GND / 9V-`와도 직접 연결되면 즉시 경고하고 시뮬레이션 차단
-5. **220Ω 직렬 저항 도통 (`buildResistorBridgedNetlist`)**: `resistor-220`의 `P1-P2`를 신호 도통용 Union-Find에서 브릿지해 `D13 → 220Ω → LED(+) → LED(-) → GND` 회로를 정상 판별 및 점등
+5. **가변 직렬 저항 도통 및 LED 밝기 시뮬레이션 (`buildResistorBridgedNetlist`, `computeSeriesResistanceOhms`)**: 저항(`P1-P2`)을 신호 도통용 Union-Find에서 브릿지하고, LED 직렬 경로의 합산 저항값에 따라 밝기(`100Ω~1kΩ`: 100%, `1kΩ~10kΩ`: 45%, `10kΩ 초과`: 18%) 및 과전류 주의(`< 100Ω`)를 계산
 6. **하드웨어 실시간 평가 (`evaluateHardwareState`)**:
    - **토양 수분 센서**: `VCC/GND` 전원 인가 + `AO`가 아두이노 아날로그 핀에 연결된 경우에만 `analogRead`가 실제 수분값(`950 - percent * 7`) 반환
    - **L9110S + 워터펌프**: `VCC/GND` 전원 인가 + `MOTOR A`(또는 `B`)에 펌프 연결 + `digitalOutputs[A_IA] !== digitalOutputs[A_IB]`일 때 `pumpRunning = true` (D5+D6 2핀 방식과 D5+GND 1핀 방식 모두 지원!)
-   - **5mm LED**: 배치된 모든 색상의 LED를 `part.id`별 `ledStates[part.id]`로 개별 점등
+   - **5mm LED**: 배치된 모든 색상의 LED를 `part.id`별 `ledStates`, `ledBrightness`, `ledOvercurrent`로 개별 점등 및 밝기/주의 표시
+
+### 6.3 코드 ↔ 회로 핀 대조 & PiCo Bridge 실물 연동 (`codeCircuitMatcher.ts`, `webSerialBridge.ts`, `stk500Uploader.ts`)
+- **코드-회로 자동 대조**: 웹 코드 에디터(`CodeEditor.tsx`)의 `#define`/`const int`/`int` 핀 별칭을 해석해 실제 브레드보드 배선과 대조(`연결됨` / `미연결` / `GND 필요` / `핀 확인` + 상세 조치 안내)
+- **PiCo Bridge (Web Serial)**: Chrome/Edge 브라우저에서 USB로 Arduino Uno를 직접 연결해 `D2~D13` 디지털 출력, `A0~A5` 아날로그 센서 실시간 읽기, 웹 `[코드 실행]`과 실물 보드 동시 실행 지원
+- **브라우저 STK500v1 업로더**: 내장 `pico_bridge_uno.hex` 또는 사용자 `.hex` 파일을 별도 IDE 설치 없이 브라우저에서 즉시 플래싱하며, 포트 점유/CH340/부트로더 오류 시 한국어 해결 가이드 제공
+
+### 6.4 브랜드 & 라이트 UI 디자인 시스템
+- **피코 스카이 라이트 테마**: 상단 바 `#0294DC` / 액센트 `#02A2EC` / 실행 버튼 `#2DD48F` / 강사 강조 `#FBBF24` + 밝은 도트 캔버스(`.clean-dot-bg`) 및 `PicoLogo` SVG 아이덴티티 적용
+- **전용 코드 에디터 (`CodeEditor.tsx`)**: 줄 번호, 아두이노 C++/파이썬 문법 하이라이팅, `Tab`/`Shift+Tab` 들여쓰기, `}` 자동 내어쓰기, 현재 줄 하이라이트 및 `Ln/Col` 상태바 제공
 
 ### 6.2 아두이노 C++ 비동기 런타임 (`src/engine/arduinoRuntime.ts`)
 - `#include` 제거, `#define` → `const`, C++ 타입 선언(`const int`, `int`, `float`, `String`) → `const`/`let`, 함수 정의 → `async function`, `delay(...)` → `await delay(...)`로 트랜스파일

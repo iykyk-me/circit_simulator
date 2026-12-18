@@ -135,41 +135,43 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] text-[#0F172A]">
         {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-white border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Radio
-              className={`w-5 h-5 ${
-                session.isConnected ? 'text-emerald-400 animate-pulse' : 'text-sky-400'
-              }`}
-            />
+            <div className="w-8 h-8 rounded-xl bg-[#E0F5FE] flex items-center justify-center">
+              <Radio
+                className={`w-4 h-4 ${
+                  session.isConnected ? 'text-emerald-600 animate-pulse' : 'text-[#02A2EC]'
+                }`}
+              />
+            </div>
             <div>
-              <h2 className="text-sm font-bold text-white">실시간 수업 방 & 생기부 기록 관리</h2>
-              <p className="text-[11px] text-slate-400">
+              <h2 className="text-sm font-bold text-[#0F172A]">실시간 수업 방 & 평가 기록 관리</h2>
+              <p className="text-[11px] text-slate-500">
                 {cfg.isConfigured
-                  ? '🟢 Supabase 클라우드 실시간 동기화 + DB 기록 활성화'
-                  : '🟡 로컬 테스트 모드 (Supabase 키 입력 시 실시간 방송·클라우드 저장)'}
+                  ? 'Supabase 클라우드 실시간 동기화 + DB 기록 활성화'
+                  : '로컬 테스트 모드 (Supabase 키 입력 시 실시간 방송·클라우드 저장)'}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-800 text-xs font-semibold">
+        <div className="flex border-b border-slate-100 text-xs font-semibold bg-slate-50/70">
           <button
             onClick={() => setTab('student')}
-            className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
               tab === 'student'
-                ? 'border-sky-400 text-sky-300 bg-slate-800/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                : 'border-transparent text-slate-500 hover:text-[#0F172A]'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -177,21 +179,21 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
           </button>
           <button
             onClick={() => setTab('teacher')}
-            className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
               tab === 'teacher'
-                ? 'border-emerald-400 text-emerald-300 bg-slate-800/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                : 'border-transparent text-slate-500 hover:text-[#0F172A]'
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
-            선생님 방송 · 생기부 기록 ({records.length})
+            선생님 방송 · 기록 ({records.length})
           </button>
           <button
             onClick={() => setTab('settings')}
-            className={`px-4 py-2.5 flex items-center justify-center gap-1.5 border-b-2 ${
+            className={`px-4 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
               tab === 'settings'
-                ? 'border-amber-400 text-amber-300 bg-slate-800/50'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                : 'border-transparent text-slate-500 hover:text-[#0F172A]'
             }`}
           >
             <Settings className="w-3.5 h-3.5" />
@@ -200,86 +202,85 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="p-5 overflow-y-auto space-y-4 text-xs bg-slate-50/40">
           {tab === 'student' && (
             <div className="space-y-4">
               {session.role === 'student' ? (
-                <div className="p-4 rounded-xl bg-sky-950/40 border border-sky-500/40 space-y-3">
+                <div className="p-4 rounded-xl bg-[#E0F5FE]/60 border border-[#02A2EC]/30 space-y-3">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-sky-300 font-bold text-sm">
-                        👤 {session.studentId} {session.studentName}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[#0F172A] font-bold text-sm">
+                        {session.studentId} {session.studentName}
                       </span>
-                      <span className="ml-2 px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 font-mono">
-                        방 코드: {session.roomCode}
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#02A2EC]/30 text-[#0284C7] font-mono font-semibold">
+                        방 {session.roomCode}
                       </span>
                     </div>
                     <button
                       onClick={onLeaveRoom}
-                      className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300"
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-medium"
                     >
                       방 나가기
                     </button>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-slate-900/80 border border-slate-700 space-y-2">
-                    <div className="flex items-center justify-between text-slate-300">
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between text-slate-700">
                       <span className="font-semibold">현재 실습: {currentLessonTitle}</span>
-                      <span className="font-bold text-emerald-400">완성도 {currentScore}%</span>
+                      <span className="font-bold text-emerald-600">완성도 {currentScore}%</span>
                     </div>
                     <textarea
                       value={reflection}
                       onChange={(e) => setReflection(e.target.value)}
-                      placeholder="(선택) 오늘 배운 점이나 직접 수정한 코드·회로 내용을 한 줄로 적어주세요 (생기부 참고용)"
+                      placeholder="(선택) 오늘 배운 점이나 직접 수정한 코드·회로 내용을 한 줄로 적어주세요."
                       rows={2}
-                      className="w-full p-2.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400 resize-none"
+                      className="w-full p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[#02A2EC] focus:bg-white resize-none"
                     />
                     <button
                       onClick={handleStudentSubmit}
                       disabled={submitting}
-                      className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition-colors disabled:opacity-50"
+                      className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold transition-colors disabled:opacity-50"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      {submitting ? '제출 중...' : '현재 회로 + 코드 과제 제출 (생기부 기록)'}
+                      {submitting ? '제출 중...' : '현재 회로 + 코드 과제 제출'}
                     </button>
                     {submitStatus && (
-                      <p className="text-xs text-emerald-300 font-medium pt-1">{submitStatus}</p>
+                      <p className="text-xs text-emerald-700 font-medium pt-1">{submitStatus}</p>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <p className="text-slate-300 leading-relaxed">
-                    회원가입 없이 선생님이 알려준 <strong>방 코드(4자리)</strong>와{' '}
-                    <strong>학번·이름</strong>만 입력하면 실시간 선생님 시범 화면을 보고 과제 기록을
-                    제출할 수 있습니다.
+                <div className="space-y-3 bg-white p-4 rounded-xl border border-slate-200/80">
+                  <p className="text-slate-600 leading-relaxed">
+                    회원가입 없이 <strong className="text-[#0F172A]">방 코드(4자리)</strong>와{' '}
+                    <strong className="text-[#0F172A]">학번·이름</strong>을 입력하면 실시간 시범 화면을 보고 과제를 제출할 수 있습니다.
                   </p>
                   <div className="grid grid-cols-3 gap-2.5">
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">방 코드 (4자리)</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">방 코드 (4자리)</label>
                       <input
                         value={roomInput}
                         onChange={(e) => setRoomInput(e.target.value.trim())}
                         placeholder="예: 4821"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-sky-400"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">학번</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">학번</label>
                       <input
                         value={studentIdInput}
                         onChange={(e) => setStudentIdInput(e.target.value)}
                         placeholder="예: 20315"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-400"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">이름</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">이름</label>
                       <input
                         value={studentNameInput}
                         onChange={(e) => setStudentNameInput(e.target.value)}
                         placeholder="예: 김민준"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-sky-400"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                   </div>
@@ -291,7 +292,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                       }
                       onJoinStudentRoom(roomInput, studentIdInput.trim(), studentNameInput.trim());
                     }}
-                    className="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold transition-colors"
+                    className="w-full py-2.5 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold transition-colors"
                   >
                     수업 방 입장하기
                   </button>
@@ -303,28 +304,28 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
           {tab === 'teacher' && (
             <div className="space-y-4">
               {/* Broadcast Control */}
-              <div className="p-3.5 rounded-xl bg-slate-800/70 border border-slate-700 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-300 font-semibold">수업 방 코드:</span>
+                  <span className="text-slate-700 font-semibold">수업 방 코드:</span>
                   <input
                     value={session.role === 'teacher' ? session.roomCode : teacherRoomInput}
                     disabled={session.role === 'teacher'}
                     onChange={(e) => setTeacherRoomInput(e.target.value.trim())}
-                    className="w-24 px-2.5 py-1.5 rounded-md bg-slate-950 border border-slate-600 text-emerald-300 font-mono font-bold text-center"
+                    className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[#0284C7] font-mono font-bold text-center focus:outline-none focus:border-[#02A2EC]"
                   />
                   <button
                     onClick={handleCopyInviteLink}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-100 font-medium"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-medium"
                   >
-                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedLink ? '입장 링크 복사됨' : '학생 입장 링크 복사'}
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedLink ? '복사됨' : '입장 링크 복사'}
                   </button>
                 </div>
 
                 {session.role === 'teacher' ? (
                   <button
                     onClick={onLeaveRoom}
-                    className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold"
                   >
                     실시간 방송 종료
                   </button>
@@ -334,9 +335,9 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                       if (!teacherRoomInput) return;
                       onStartTeacherRoom(teacherRoomInput);
                     }}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+                    className="px-3.5 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
                   >
-                    🔴 실시간 수업 방송 시작
+                    실시간 방송 시작
                   </button>
                 )}
               </div>
@@ -345,8 +346,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-slate-100">학생 제출 기록 (생기부 근거 자료)</h3>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                    <h3 className="font-bold text-[#0F172A]">학생 제출 기록</h3>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600 font-medium">
                       {recordsMode === 'supabase' ? 'Supabase DB' : '로컬 테스트'}
                     </span>
                   </div>
@@ -355,7 +356,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                       onClick={() =>
                         loadRecords(session.role === 'teacher' ? session.roomCode : teacherRoomInput)
                       }
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingRecords ? 'animate-spin' : ''}`} />
                       새로고침
@@ -368,22 +369,22 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                         )
                       }
                       disabled={records.length === 0}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600/30 hover:bg-emerald-600/45 border border-emerald-500/50 text-emerald-200 font-semibold disabled:opacity-40"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 font-semibold disabled:opacity-40"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      생기부 엑셀(CSV) 다운로드
+                      CSV 다운로드
                     </button>
                   </div>
                 </div>
 
                 {records.length === 0 ? (
-                  <div className="p-6 text-center rounded-xl bg-slate-950/60 border border-slate-800 text-slate-500">
+                  <div className="p-6 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400">
                     아직 제출된 학생 기록이 없습니다. 학생이 [과제 제출]을 누르면 이곳에 자동으로 기록됩니다.
                   </div>
                 ) : (
-                  <div className="border border-slate-800 rounded-xl overflow-hidden">
+                  <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
                     <table className="w-full text-left border-collapse">
-                      <thead className="bg-slate-800/80 text-slate-300 text-[11px]">
+                      <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
                         <tr>
                           <th className="px-3 py-2">학번/이름</th>
                           <th className="px-3 py-2">단계</th>
@@ -392,28 +393,28 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                           <th className="px-3 py-2 text-right">회로 보기</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800 bg-slate-950/50">
+                      <tbody className="divide-y divide-slate-100">
                         {records.map((rec) => (
-                          <tr key={rec.id} className="hover:bg-slate-800/40">
-                            <td className="px-3 py-2 font-semibold text-white whitespace-nowrap">
+                          <tr key={rec.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
                               {rec.student_id} {rec.student_name}
                             </td>
-                            <td className="px-3 py-2 text-slate-300 max-w-[140px] truncate">
+                            <td className="px-3 py-2 text-slate-600 max-w-[140px] truncate">
                               {rec.lesson_title}
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap">
                               <span
                                 className={`font-bold ${
-                                  rec.score === 100 ? 'text-emerald-400' : 'text-amber-300'
+                                  rec.score === 100 ? 'text-emerald-600' : 'text-amber-600'
                                 }`}
                               >
                                 {rec.score}%
                               </span>
-                              <span className="text-slate-500 ml-1">
+                              <span className="text-slate-400 ml-1">
                                 ({rec.passed_rules}/{rec.total_rules})
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-slate-400 max-w-[160px] truncate">
+                            <td className="px-3 py-2 text-slate-500 max-w-[160px] truncate">
                               {rec.reflection || '-'}
                             </td>
                             <td className="px-3 py-2 text-right">
@@ -422,7 +423,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                                   onInspectStudentCircuit(rec);
                                   onClose();
                                 }}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 font-medium"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
                               >
                                 <Eye className="w-3 h-3" />
                                 열기
@@ -439,32 +440,32 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
           )}
 
           {tab === 'settings' && (
-            <div className="space-y-3">
-              <p className="text-slate-300 leading-relaxed">
-                Supabase 프로젝트의 <strong>Project URL</strong>과 <strong>anon public key</strong>를
-                입력하면 실시간 수업 방송과 학생 생기부 DB 저장이 즉시 활성화됩니다.
+            <div className="space-y-3 bg-white p-4 rounded-xl border border-slate-200/80">
+              <p className="text-slate-600 leading-relaxed">
+                Supabase 프로젝트의 <strong className="text-[#0F172A]">Project URL</strong>과{' '}
+                <strong className="text-[#0F172A]">anon public key</strong>를 입력하면 실시간 수업 방송과 학생 DB 저장이 활성화됩니다.
                 <br />
                 <span className="text-slate-400">
-                  (Vercel 배포 시에는 Vercel 환경변수 <code>VITE_SUPABASE_URL</code>,{' '}
-                  <code>VITE_SUPABASE_ANON_KEY</code>에 넣어두면 모든 학생 브라우저에 자동 적용됩니다.)
+                  (Vercel 배포 시 환경변수 <code>VITE_SUPABASE_URL</code>,{' '}
+                  <code>VITE_SUPABASE_ANON_KEY</code>에 설정하면 자동 적용됩니다.)
                 </span>
               </p>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Supabase Project URL</label>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Supabase Project URL</label>
                 <input
                   value={sbUrl}
                   onChange={(e) => setSbUrl(e.target.value)}
                   placeholder="https://xxxxxxxx.supabase.co"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Supabase Anon Public Key</label>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Supabase Anon Public Key</label>
                 <input
                   value={sbKey}
                   onChange={(e) => setSbKey(e.target.value)}
                   placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                 />
               </div>
               <button
@@ -473,13 +474,13 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                   setSbSaved(true);
                   window.setTimeout(() => setSbSaved(false), 2000);
                 }}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 {sbSaved ? '저장 완료!' : '이 브라우저에 Supabase 설정 저장'}
               </button>
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
-                💡 Supabase SQL Editor에서 프로젝트 내 <code>supabase/schema.sql</code> 파일을 한 번
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+                Supabase SQL Editor에서 프로젝트 내 <code>supabase/schema.sql</code> 파일을 한 번
                 실행해 <code>student_submissions</code> 테이블을 만들어 주세요.
               </div>
             </div>

@@ -5,6 +5,43 @@ interface FritzingPartSvgProps {
   partId: string;
   def: PartDefinition;
   sim: SimulationState;
+  resistanceOhms?: number;
+}
+
+const RESISTOR_DIGIT_COLORS = [
+  '#111827', // 0 Black
+  '#92400E', // 1 Brown
+  '#DC2626', // 2 Red
+  '#EA580C', // 3 Orange
+  '#EAB308', // 4 Yellow
+  '#16A34A', // 5 Green
+  '#2563EB', // 6 Blue
+  '#7C3AED', // 7 Violet
+  '#6B7280', // 8 Grey
+  '#F8FAFC', // 9 White
+];
+
+export function getResistor4BandColors(ohmsInput: number): [string, string, string, string] {
+  const ohms = Math.max(1, Math.round(ohmsInput));
+  const digits = String(ohms);
+  if (digits.length === 1) {
+    // e.g. 5Ω -> 5, 0, x0.1 (Gold)
+    return [
+      RESISTOR_DIGIT_COLORS[Number(digits[0])],
+      RESISTOR_DIGIT_COLORS[0],
+      '#D4AF37',
+      '#D4AF37',
+    ];
+  }
+  const d1 = Number(digits[0]);
+  const d2 = Number(digits[1]);
+  const mult = Math.min(9, Math.max(0, digits.length - 2));
+  return [
+    RESISTOR_DIGIT_COLORS[d1] || '#92400E',
+    RESISTOR_DIGIT_COLORS[d2] || '#111827',
+    RESISTOR_DIGIT_COLORS[mult] || '#92400E',
+    '#D4AF37', // ±5% Gold
+  ];
 }
 
 const LED_FILTER: Record<string, { filter: string; glow: string }> = {
@@ -19,7 +56,12 @@ const LED_FILTER: Record<string, { filter: string; glow: string }> = {
  * Renders genuine official Fritzing Breadboard SVGs (/public/fritzing/*.svg)
  * with live simulation overlays (LED glow, water droplets, moisture %, status badges).
  */
-export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({ partId, def, sim }) => {
+export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({
+  partId,
+  def,
+  sim,
+  resistanceOhms,
+}) => {
   if (def.customSvg) {
     return (
       <div
@@ -253,15 +295,30 @@ export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({ partId, def, s
         />
       );
 
-    case 'resistor-220':
+    case 'resistor-220': {
+      const ohms = resistanceOhms ?? 220;
+      const [b1, b2, b3, b4] = getResistor4BandColors(ohms);
       return (
-        <img
-          src="/fritzing/resistor-220.svg"
-          alt="220 Ohm Resistor"
-          draggable={false}
-          className="w-full h-full object-fill pointer-events-none select-none drop-shadow-sm"
-        />
+        <svg
+          viewBox="0 0 100 30"
+          className="w-full h-full pointer-events-none select-none drop-shadow-sm"
+          preserveAspectRatio="none"
+        >
+          {/* Metal Leads */}
+          <line x1="0" y1="15" x2="22" y2="15" stroke="#94A3B8" strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="78" y1="15" x2="100" y2="15" stroke="#94A3B8" strokeWidth="3.2" strokeLinecap="round" />
+          {/* Ceramic Body */}
+          <rect x="20" y="5" width="60" height="20" rx="6" fill="#E6C79C" stroke="#B08D57" strokeWidth="1.2" />
+          {/* Top Gloss Highlight */}
+          <rect x="23" y="7" width="54" height="4" rx="2" fill="#FFFFFF" opacity="0.35" />
+          {/* 4-Band Color Code */}
+          <rect x="29" y="5.5" width="5.5" height="19" fill={b1} />
+          <rect x="39.5" y="5.5" width="5.5" height="19" fill={b2} />
+          <rect x="50" y="5.5" width="5.5" height="19" fill={b3} />
+          <rect x="65" y="5.5" width="5" height="19" fill={b4} />
+        </svg>
       );
+    }
 
     case 'led-red':
     case 'led-yellow':
@@ -270,19 +327,27 @@ export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({ partId, def, s
     case 'led-white': {
       const style = LED_FILTER[def.type] || LED_FILTER['led-red'];
       const isLit = Boolean(sim.ledStates[partId]);
+      const brightness = sim.ledBrightness?.[partId] ?? 1;
+      const overcurrent = Boolean(sim.ledOvercurrent?.[partId]);
       return (
         <div className="relative w-full h-full pointer-events-none select-none">
           {isLit && (
             <div
-              className="absolute rounded-full blur-md opacity-80"
+              className="absolute rounded-full blur-md"
               style={{
                 left: '10%',
                 top: '2%',
                 width: '80%',
                 height: '45%',
                 backgroundColor: style.glow,
+                opacity: Math.max(0.18, Math.min(0.9, 0.85 * brightness)),
               }}
             />
+          )}
+          {isLit && overcurrent && (
+            <div className="absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap px-1 py-0.5 rounded bg-amber-500 text-[8px] font-bold text-white shadow">
+              ⚡저항주의
+            </div>
           )}
           <img
             src="/fritzing/led-5mm.svg"
@@ -290,7 +355,7 @@ export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({ partId, def, s
             draggable={false}
             style={{
               filter: isLit
-                ? `${style.filter === 'none' ? '' : style.filter} brightness(1.35)`
+                ? `${style.filter === 'none' ? '' : style.filter} brightness(${(0.8 + 0.6 * brightness).toFixed(2)})`
                 : `${style.filter === 'none' ? '' : style.filter} brightness(0.75)`,
             }}
             className="w-full h-full object-fill drop-shadow-md"

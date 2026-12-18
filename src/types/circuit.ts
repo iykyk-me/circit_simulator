@@ -53,6 +53,8 @@ export interface PlacedPart {
   flipX?: boolean;
   /** Per-part visual scale (default 1.0, range 0.6 ~ 2.0) */
   scale?: number;
+  /** Optional resistance value in Ohms for resistor parts (default 220) */
+  resistanceOhms?: number;
 }
 
 export interface Wire {
@@ -201,6 +203,10 @@ export interface SimulationState {
   ledOn: boolean;
   /** Per-part LED on/off state keyed by PlacedPart.id */
   ledStates: Record<string, boolean>;
+  /** Per-part LED relative brightness (0.18 ~ 1.0) derived from series resistance */
+  ledBrightness?: Record<string, number>;
+  /** Per-part LED overcurrent warning flag (no resistor or < 100Ω in series) */
+  ledOvercurrent?: Record<string, boolean>;
   buzzerOn: boolean;
   lcdLines: [string, string];
   serialLogs: Array<{ time: string; text: string }>;

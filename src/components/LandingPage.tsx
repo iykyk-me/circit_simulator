@@ -1,24 +1,29 @@
 import React from 'react';
 import {
-  Sprout,
   Play,
   FolderKanban,
   Radio,
-  Presentation,
-  Cpu,
-  FileSpreadsheet,
-  Award,
   Calendar,
   ArrowRight,
-  CheckCircle2,
+  Check,
   ExternalLink,
   Lock,
-  LogIn,
   LogOut,
-  Eye,
+  Usb,
+  Download,
+  FileSpreadsheet,
+  Code2,
+  Cpu,
+  SlidersHorizontal,
+  ShieldCheck,
+  Clock,
+  FileText,
+  Video,
+  Puzzle,
 } from 'lucide-react';
 import { ClassSchedule, Lesson } from '../types/circuit';
 import { TeacherAuthSession } from '../engine/supabaseClassroom';
+import { PicoLogo } from './PicoLogo';
 
 interface LandingPageProps {
   lessons: Lesson[];
@@ -48,65 +53,62 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const isLoggedIn = Boolean(teacherAuth);
 
   return (
-    <div className="h-screen w-screen overflow-y-auto bg-gradient-to-b from-sky-50/80 via-white to-emerald-50/60 text-slate-800 relative">
-      {/* Cheerful Soft Background Blobs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 -left-32 w-[500px] h-[500px] rounded-full bg-emerald-200/40 blur-3xl" />
-        <div className="absolute top-20 -right-32 w-[460px] h-[460px] rounded-full bg-sky-200/40 blur-3xl" />
-      </div>
+    <div className="h-screen w-screen overflow-y-auto bg-white text-slate-900 scroll-smooth">
+      {/* Top Minimal Navigation */}
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-100">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <a href="#top" className="flex items-center gap-2.5 shrink-0">
+            <PicoLogo className="w-7 h-7" />
+            <span className="text-[15px] font-bold tracking-tight text-slate-900">
+              피코 클래스
+            </span>
+          </a>
 
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow-md shadow-emerald-200">
-              <Sprout className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-black tracking-tight text-slate-900">
-                  피코 클래스
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-700 font-bold">
-                  강사용 포털
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 font-medium">Physical Coding Class</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
+          <nav className="hidden md:flex items-center gap-7 text-[13px] font-medium text-slate-500">
+            <a href="#solutions" className="hover:text-slate-900 transition-colors">
+              솔루션
+            </a>
+            <a href="#features" className="hover:text-slate-900 transition-colors">
+              주요 기능
+            </a>
+            <a href="#schedules" className="hover:text-slate-900 transition-colors">
+              수업 편성
+            </a>
             <button
+              type="button"
               onClick={onGoToStudentPage}
-              className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-sky-600 hover:bg-sky-50 transition-colors"
+              className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors"
             >
-              학생 입장 화면(/)
-              <ExternalLink className="w-3 h-3" />
+              학생 입장
+              <ExternalLink className="w-3 h-3 text-slate-400" />
             </button>
+          </nav>
 
+          <div className="flex items-center gap-2.5 shrink-0">
             {isLoggedIn ? (
               <>
-                <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                  👨‍🏫 {teacherAuth?.email}
+                <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-medium">
+                  {teacherAuth?.email}
                 </span>
                 <button
+                  type="button"
                   onClick={onOpenLessonStudio}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-sm transition-colors"
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                 >
-                  <FolderKanban className="w-3.5 h-3.5 text-sky-500" />
                   수업 스튜디오
                 </button>
                 <button
+                  type="button"
                   onClick={onStartTeacherSimulator}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-md shadow-emerald-200 transition-all"
+                  className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-semibold shadow-sm transition-colors"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  시뮬레이터 열기
+                  시뮬레이터
                 </button>
                 <button
+                  type="button"
                   onClick={onLogout}
                   title="강사 로그아웃"
-                  className="p-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 text-slate-400 hover:text-rose-500 transition-colors"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
@@ -114,17 +116,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             ) : (
               <>
                 <button
+                  type="button"
                   onClick={onStartDemoPreview}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-sm transition-colors"
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors"
                 >
-                  <Eye className="w-3.5 h-3.5 text-sky-500" />
                   예시 미리보기
                 </button>
                 <button
+                  type="button"
                   onClick={onOpenLogin}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-md shadow-emerald-200 transition-all"
+                  className="px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-semibold shadow-sm transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
                   강사 로그인
                 </button>
               </>
@@ -133,108 +135,479 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </header>
 
-      {/* Main Instructor Content */}
-      <main className="relative z-10 max-w-6xl mx-auto px-6 py-12 space-y-16">
-        {/* Clean Centered Instructor Hero */}
-        <section className="text-center max-w-3xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-100/80 border border-emerald-200 text-emerald-700 text-xs font-bold">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            초·중·고 피지컬 코딩 수업을 한 화면으로 통합한 플랫폼
+      <main id="top" className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-20 space-y-24">
+        {/* 1. HERO SECTION */}
+        <section className="relative overflow-hidden rounded-[28px] border border-slate-200/80 clean-dot-bg px-6 py-20 sm:py-28 lg:py-32">
+          {/* Top-Left Floating Note + Check Squircle */}
+          <div className="hidden lg:block absolute top-10 left-8 select-none pointer-events-none">
+            <div className="relative w-52 p-4 rounded-xl bg-[#FEF08A] text-slate-800 soft-float-shadow -rotate-3 border border-amber-200/70">
+              <div className="w-2.5 h-2.5 rounded-full bg-rose-500 mx-auto -mt-5 mb-2 shadow-sm" />
+              <p className="text-[12px] font-medium leading-relaxed text-slate-800/90">
+                코딩 전 회로와 하드웨어 연결 상태를 웹에서 먼저 확인하세요.
+              </p>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-white border border-slate-100 soft-float-shadow flex items-center justify-center -mt-4 ml-4 rotate-3">
+              <div className="w-7 h-7 rounded-lg bg-[#02A2EC] text-white flex items-center justify-center">
+                <Check className="w-4 h-4 stroke-[2.8]" />
+              </div>
+            </div>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 leading-[1.2]">
-            회로 연결부터{' '}
-            <span className="bg-gradient-to-r from-emerald-500 to-sky-500 bg-clip-text text-transparent">
-              생기부 세특
-            </span>
-            까지,
-            <br />
-            쉽고 즐거운 피지컬 코딩 교실
-          </h1>
+          {/* Top-Right Floating Class Reminder + USB Squircle */}
+          <div className="hidden lg:block absolute top-10 right-8 select-none pointer-events-none">
+            <div className="relative">
+              <div className="w-56 p-4 rounded-2xl bg-white/95 border border-slate-200/80 soft-float-shadow rotate-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-900">오늘의 수업</span>
+                  <span className="text-[10px] font-mono font-semibold text-[#0284C7] bg-[#E0F5FE] px-2 py-0.5 rounded-md">
+                    방 {schedules[0]?.roomCode ?? '4821'}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                  <div className="text-[11px] font-semibold text-slate-800 truncate">
+                    {schedules[0]?.schoolName ?? '피지컬 코딩 기초반'}
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] text-slate-500">
+                    <Clock className="w-3 h-3 text-[#02A2EC]" />
+                    <span>{schedules[0]?.classGroup ?? '1회차 · 실습'}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="w-12 h-12 rounded-2xl bg-white border border-slate-100 soft-float-shadow flex items-center justify-center absolute -left-6 top-6 -rotate-6">
+                <Usb className="w-5 h-5 text-slate-800" />
+              </div>
+            </div>
+          </div>
 
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            이론 자료(유튜브·슬라이드·PDF)를 보여주고, 브레드보드 시뮬레이션과 실물 아두이노 테스트를
-            마친 뒤, 루브릭 퀴즈와 학생 소감까지{' '}
-            <strong className="text-slate-900">학교·날짜별 생기부 엑셀(CSV)</strong>로 자동 정리하세요.
-          </p>
+          {/* Bottom-Left Floating Progress Card */}
+          <div className="hidden lg:block absolute bottom-8 left-10 select-none pointer-events-none">
+            <div className="w-60 p-4 rounded-2xl bg-white/95 border border-slate-200/80 soft-float-shadow -rotate-2 space-y-3">
+              <div className="text-[11px] font-semibold text-slate-900">실습 진행 현황</div>
+              <div className="space-y-2.5">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-medium text-slate-700">회로 연결·검증</span>
+                    <span className="font-mono text-slate-400">100%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full w-full rounded-full bg-[#02A2EC]" />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-medium text-slate-700">텍스트 코딩 테스트</span>
+                    <span className="font-mono text-slate-400">78%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full w-[78%] rounded-full bg-[#2DD48F]" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            {isLoggedIn ? (
-              <>
+          {/* Bottom-Right Floating Export / Tools Card */}
+          <div className="hidden lg:block absolute bottom-8 right-10 select-none pointer-events-none">
+            <div className="w-56 p-4 rounded-2xl bg-white/95 border border-slate-200/80 soft-float-shadow rotate-2 space-y-3">
+              <div className="text-[11px] font-semibold text-slate-900">웹 테스트 · 내보내기</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-center -rotate-6">
+                  <Code2 className="w-5 h-5 text-[#02A2EC]" />
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-center">
+                  <Download className="w-5 h-5 text-[#0F172A]" />
+                </div>
+                <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-center rotate-6">
+                  <FileSpreadsheet className="w-5 h-5 text-[#2DD48F]" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Center Hero Content */}
+          <div className="relative z-10 max-w-2xl mx-auto text-center space-y-7">
+            <div className="w-20 h-20 mx-auto rounded-[22px] bg-white p-1.5 border border-slate-200/70 soft-float-shadow flex items-center justify-center">
+              <PicoLogo className="w-full h-full" />
+            </div>
+
+            <div className="space-y-3">
+              <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-tight leading-[1.15]">
+                <span className="block text-[#0F172A]">회로 검증과 코딩 실습</span>
+                <span className="block text-slate-400">하나의 화면에서</span>
+              </h1>
+              <p className="text-sm sm:text-[15px] text-slate-500 font-normal">
+                피지컬 코딩, 회로 시뮬레이션·검증, 실습, 평가 기록까지 한 번에.
+              </p>
+            </div>
+
+            <div className="pt-1 flex items-center justify-center">
+              {isLoggedIn ? (
                 <button
-                  onClick={onOpenLessonStudio}
-                  className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-extrabold text-sm shadow-lg shadow-emerald-200 transition-all"
-                >
-                  <FolderKanban className="w-4 h-4" />
-                  학교·날짜별 수업 편성 & 컨텐츠 관리
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
+                  type="button"
                   onClick={onStartTeacherSimulator}
-                  className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-white hover:bg-sky-50 border-2 border-slate-200 text-slate-800 font-bold text-sm shadow-sm transition-colors"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white text-sm font-semibold shadow-sm transition-colors"
                 >
-                  <Cpu className="w-4 h-4 text-sky-500" />
-                  시뮬레이터 바로 열기
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  시뮬레이터 열기
                 </button>
-              </>
-            ) : (
-              <>
+              ) : (
                 <button
+                  type="button"
                   onClick={onOpenLogin}
-                  className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-extrabold text-sm shadow-lg shadow-emerald-200 transition-all"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white text-sm font-semibold shadow-sm transition-colors"
                 >
-                  <LogIn className="w-4 h-4" />
-                  강사 로그인하고 내 수업 열기
+                  강사 로그인
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                <button
-                  onClick={onStartDemoPreview}
-                  className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-white hover:bg-sky-50 border-2 border-slate-200 text-slate-800 font-bold text-sm shadow-sm transition-colors"
-                >
-                  <Eye className="w-4 h-4 text-sky-500" />
-                  로그인 없이 예시 시뮬레이터 체험하기
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Quick Stats */}
-          <div className="inline-flex flex-wrap items-center justify-center gap-6 px-6 py-3 rounded-2xl bg-white/90 border border-slate-200 shadow-sm text-xs text-slate-500">
-            <div>
-              <span className="text-base font-black text-slate-900">{lessons.length}</span>개 컨텐츠 라이브러리
-            </div>
-            <div className="h-4 w-px bg-slate-200" />
-            <div>
-              <span className="text-base font-black text-slate-900">{schedules.length}</span>개 학교·날짜 수업 편성
-            </div>
-            <div className="h-4 w-px bg-slate-200" />
-            <div>
-              학생 입장 <span className="font-mono text-sky-600 font-bold">/ (방 코드 입력)</span>
+              )}
             </div>
           </div>
         </section>
 
-        {/* Scheduled Classes by School & Date */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-emerald-500" />
-                {isLoggedIn
-                  ? '학교·날짜별 준비된 수업 바로 시작'
-                  : '학교·날짜별 수업 편성 예시 (강사 로그인 시 관리 가능)'}
+        {/* 2. SOLUTIONS & WORKSPACE SHOWCASE */}
+        <section id="solutions" className="space-y-10">
+          <div className="text-center space-y-3">
+            <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-white border border-slate-200/80 text-[11px] font-semibold text-slate-600 soft-pill-shadow">
+              Solutions
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
+              수업 준비와 진행을 간결하게
+            </h2>
+          </div>
+
+          {/* 3-Column Core Value Strip */}
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80 border-y border-slate-200/80 bg-white">
+            <div className="p-6 space-y-2">
+              <ShieldCheck className="w-4 h-4 text-[#02A2EC]" />
+              <h3 className="text-sm font-semibold text-[#0F172A]">회로 시뮬레이션·검증</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                오배선과 합선 여부를 실시간으로 확인합니다.
+              </p>
+            </div>
+            <div className="p-6 space-y-2">
+              <Usb className="w-4 h-4 text-[#02A2EC]" />
+              <h3 className="text-sm font-semibold text-[#0F172A]">코딩 전 하드웨어 연결 확인</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                실물 하드웨어를 연결해 코딩 전 정상 연결 상태를 웹에서 바로 확인합니다.
+              </p>
+            </div>
+            <div className="p-6 space-y-2">
+              <Code2 className="w-4 h-4 text-[#02A2EC]" />
+              <h3 className="text-sm font-semibold text-[#0F172A]">텍스트 코딩 테스트·내보내기</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                웹에서 코드를 바로 테스트하고 다운로드해 다른 IDE에서 이어서 사용할 수 있습니다.
+              </p>
+            </div>
+          </div>
+
+          {/* Pico Sky Framed Workspace Mockup */}
+          <div className="relative rounded-[28px] bg-gradient-to-b from-[#38BDF8] via-[#02A2EC] to-[#0284C7] p-4 sm:p-8 lg:p-10 overflow-hidden">
+            {/* Floating Side Badges */}
+            <div className="hidden md:flex w-11 h-11 rounded-2xl bg-white soft-float-shadow items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 -rotate-6 z-20 text-xs font-bold text-[#0F172A]">
+              OK
+            </div>
+            <div className="hidden md:flex w-11 h-11 rounded-2xl bg-white soft-float-shadow items-center justify-center absolute right-4 top-1/3 rotate-6 z-20">
+              <div className="w-6 h-6 rounded-md bg-[#2DD48F] text-white flex items-center justify-center">
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+              </div>
+            </div>
+
+            {/* Clean Light App Mockup Window */}
+            <div className="relative z-10 rounded-2xl bg-white border border-white/60 shadow-2xl overflow-hidden">
+              {/* Mockup Header */}
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div className="flex items-center gap-2">
+                  <PicoLogo className="w-6 h-6" />
+                  <span className="text-xs font-bold text-[#0F172A]">피코 클래스 워크스페이스</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#2DD48F]" />
+                    하드웨어 연결 확인됨
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#02A2EC] text-white text-[11px] font-semibold">
+                    <Play className="w-3 h-3 fill-current" />
+                    실행
+                  </span>
+                </div>
+              </div>
+
+              {/* Mockup Body */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+                {/* Left Parts List */}
+                <div className="lg:col-span-3 p-4 space-y-3 bg-slate-50/40">
+                  <div className="text-[11px] font-semibold text-slate-400">부품 목록</div>
+                  <div className="space-y-1.5 text-xs">
+                    {['컨트롤러 보드', 'LED 모듈', '센서 모듈', '저항 · 배선'].map((part, i) => (
+                      <div
+                        key={part}
+                        className={`px-3 py-2 rounded-lg flex items-center justify-between ${
+                          i === 0
+                            ? 'bg-white border border-slate-200 font-semibold text-slate-900 shadow-sm'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        <span>{part}</span>
+                        <Cpu className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Center Circuit Verification Canvas */}
+                <div className="lg:col-span-5 p-5 clean-dot-bg flex flex-col justify-between gap-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-800">회로 시뮬레이션 · 검증</span>
+                    <span className="text-[11px] font-medium text-emerald-600 bg-white px-2.5 py-0.5 rounded-full border border-emerald-200">
+                      정상 배선
+                    </span>
+                  </div>
+
+                  {/* Minimal Circuit Diagram Representation */}
+                  <div className="my-2 p-4 rounded-xl bg-white border border-slate-200/80 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span className="font-mono font-semibold text-[#0F172A]">PIN 13 → LED</span>
+                      <span className="px-2 py-0.5 rounded bg-[#E0F5FE] text-[#0284C7] font-mono font-semibold">
+                        HIGH
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white font-mono text-[10px]">
+                        MCU
+                      </div>
+                      <div className="flex-1 h-0.5 bg-[#02A2EC] relative">
+                        <span className="w-2 h-2 rounded-full bg-[#02A2EC] absolute right-0 -top-[3px]" />
+                      </div>
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#FEF3C7] border border-[#FBBF24]/60 text-amber-800 font-mono text-[10px] font-semibold">
+                        OUTPUT
+                      </div>
+                      <div className="flex-1 h-0.5 bg-slate-300" />
+                      <div className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 font-mono text-[10px]">
+                        GND
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>합선 · 오배선 감지 대기 중</span>
+                    <span className="font-mono text-slate-700">5.0V · 정상</span>
+                  </div>
+                </div>
+
+                {/* Right Text Code Test & Export */}
+                <div className="lg:col-span-4 p-4 space-y-3 bg-white">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-400">텍스트 코딩 테스트</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0284C7]">
+                      <Download className="w-3 h-3" />
+                      코드 다운로드
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#0F172A] text-slate-200 font-mono text-[11px] leading-relaxed space-y-1">
+                    <div>
+                      <span className="text-sky-400">void</span> setup() {'{'}
+                    </div>
+                    <div className="pl-3">pinMode(13, OUTPUT);</div>
+                    <div>{'}'}</div>
+                    <div>
+                      <span className="text-sky-400">void</span> loop() {'{'}
+                    </div>
+                    <div className="pl-3">digitalWrite(13, HIGH);</div>
+                    <div>{'}'}</div>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                    <span>웹 테스트 후 외부 IDE로 내보내기</span>
+                    <span className="font-semibold text-slate-800">준비됨</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. FEATURES BENTO GRID */}
+        <section
+          id="features"
+          className="rounded-[32px] bg-[#F7F8FA] border border-slate-200/70 px-5 sm:px-8 py-14 space-y-10"
+        >
+          <div className="text-center space-y-3">
+            <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-white border border-slate-200/80 text-[11px] font-semibold text-slate-600 soft-pill-shadow">
+              Features
+            </span>
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
+              수업에 필요한 모든 도구를 한곳에
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Row 1 Left (Narrow): Live Broadcast */}
+            <div className="lg:col-span-5 rounded-3xl bg-white border border-slate-200/70 p-6 flex flex-col justify-between gap-6">
+              <div className="space-y-2.5 pt-2">
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-xl bg-[#E0F5FE] text-[#02A2EC] flex items-center justify-center">
+                      <Radio className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <div className="text-xs font-semibold text-[#0F172A]">실시간 방 연결</div>
+                      <div className="text-[11px] text-slate-400">학생 24명 접속 중</div>
+                    </div>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-[#0284C7] bg-white px-2.5 py-1 rounded-lg border border-slate-200/80">
+                    4821
+                  </span>
+                </div>
+                <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-sm ml-6 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-slate-700">김민준 · 제출 완료</span>
+                    <span className="text-emerald-600 font-semibold">검증 통과</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-slate-700">이서연 · 실습 중</span>
+                    <span className="text-slate-400">진행 중</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900">실시간 수업 방송</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  방 코드로 화면을 동기화하고 학생 제출을 받습니다.
+                </p>
+              </div>
+            </div>
+
+            {/* Row 1 Right (Wide): School & Date Scheduling */}
+            <div className="lg:col-span-7 rounded-3xl bg-white border border-slate-200/70 p-6 flex flex-col justify-between gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2">
+                <div className="sm:col-span-7 p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                    <span>학교 · 날짜별 편성</span>
+                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  </div>
+                  {(schedules.slice(0, 2).length > 0
+                    ? schedules.slice(0, 2)
+                    : [
+                        { id: 'ex1', date: '2026-04-12', schoolName: '기초반', roomCode: '4821' },
+                        { id: 'ex2', date: '2026-04-19', schoolName: '심화반', roomCode: '7392' },
+                      ]
+                  ).map((item) => (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 rounded-xl bg-white border border-slate-200/70 flex items-center justify-between text-[11px]"
+                    >
+                      <span className="font-medium text-slate-800 truncate">{item.schoolName}</span>
+                      <span className="font-mono text-slate-400 shrink-0">{item.date}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="sm:col-span-5 p-4 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col items-center justify-center gap-2">
+                  <div className="w-20 h-20 rounded-full border-[6px] border-slate-200 border-t-[#02A2EC] border-r-[#02A2EC] flex items-center justify-center">
+                    <span className="text-sm font-bold text-[#0F172A]">85%</span>
+                  </div>
+                  <span className="text-[11px] text-slate-500">차시 평균 완료율</span>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900">학교·날짜별 편성</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  일정별 커리큘럼과 전용 방 코드를 미리 구성해 바로 시작합니다.
+                </p>
+              </div>
+            </div>
+
+            {/* Row 2 Left (Wide): Step-by-step Practice & CSV Evaluation */}
+            <div className="lg:col-span-7 rounded-3xl bg-white border border-slate-200/70 p-6 flex flex-col justify-between gap-6">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-3">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-slate-700">실습 · 평가 타임라인</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 font-medium">
+                    <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
+                    CSV 내보내기
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] w-14 text-slate-400 font-mono">STEP 01</span>
+                    <div className="flex-1 h-6 rounded-lg bg-[#E0F5FE] border border-[#02A2EC]/30 px-2.5 flex items-center text-[11px] font-medium text-[#0284C7]">
+                      회로 연결 및 오배선 검증
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] w-14 text-slate-400 font-mono">STEP 02</span>
+                    <div className="flex-1 h-6 rounded-lg bg-[#2DD48F]/15 border border-[#2DD48F]/40 px-2.5 flex items-center text-[11px] font-medium text-emerald-700 ml-6">
+                      코딩 테스트 · 루브릭 평가 기록
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900">실습 · 평가 기록</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  단계별 실습 결과, 루브릭 퀴즈 점수, 학생 소감을 CSV로 자동 정리합니다.
+                </p>
+              </div>
+            </div>
+
+            {/* Row 2 Right (Narrow, Dashed Accent): Lesson Studio */}
+            <div className="lg:col-span-5 rounded-3xl bg-white border border-dashed border-slate-300 p-6 flex flex-col justify-between gap-6">
+              <div className="flex items-center justify-center gap-3 pt-4">
+                <div className="w-14 h-14 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col items-center justify-center gap-1 -rotate-6">
+                  <Video className="w-4 h-4 text-slate-700" />
+                  <span className="text-[9px] text-slate-500">영상</span>
+                </div>
+                <div className="w-16 h-16 rounded-2xl bg-[#02A2EC] text-white shadow-md flex flex-col items-center justify-center gap-1">
+                  <SlidersHorizontal className="w-5 h-5" />
+                  <span className="text-[10px] font-semibold">스튜디오</span>
+                </div>
+                <div className="w-14 h-14 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col items-center justify-center gap-1 rotate-6">
+                  <FileText className="w-4 h-4 text-slate-700" />
+                  <span className="text-[9px] text-slate-500">PDF</span>
+                </div>
+              </div>
+
+              <div className="space-y-1 text-center">
+                <h3 className="text-base font-bold text-slate-900">수업 스튜디오</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  이론 자료와 커스텀 부품을 수업에 맞게 자유롭게 구성합니다.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. SCHEDULED CLASSES (LIVE DATA) */}
+        <section id="schedules" className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+                준비된 수업
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500">
                 {isLoggedIn
-                  ? '미리 편성해 둔 학교 수업을 클릭하면 해당 차시 흐름과 전용 방 코드가 즉시 열립니다.'
-                  : '비로그인 상태에서는 예시 구성을 확인할 수 있으며, 강사 로그인 후 실제 수업 방을 열 수 있습니다.'}
+                  ? '편성된 수업을 선택하면 해당 차시와 방 코드가 바로 열립니다.'
+                  : '강사 로그인 후 수업 방을 열고 편성을 관리할 수 있습니다.'}
               </p>
             </div>
             <button
+              type="button"
               onClick={isLoggedIn ? onOpenLessonStudio : onOpenLogin}
-              className="text-xs font-bold text-emerald-600 hover:text-emerald-700"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] hover:text-[#02A2EC] transition-colors"
             >
-              {isLoggedIn ? '+ 새 학교 수업 편성 →' : '🔒 로그인 후 편성하기 →'}
+              {isLoggedIn ? (
+                <>
+                  <FolderKanban className="w-3.5 h-3.5" />
+                  수업 편성 관리
+                </>
+              ) : (
+                <>
+                  <Lock className="w-3.5 h-3.5" />
+                  로그인 후 편성
+                </>
+              )}
             </button>
           </div>
 
@@ -242,18 +615,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {schedules.map((s) => (
               <div
                 key={s.id}
-                className="p-5 rounded-3xl bg-white border-2 border-slate-100 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
+                className="p-5 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
               >
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono font-semibold text-sky-600">{s.date}</span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-mono font-bold">
+                    <span className="font-mono text-slate-400">{s.date}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-semibold">
                       방 {s.roomCode}
                     </span>
                   </div>
-                  <div className="text-base font-extrabold text-slate-900">
-                    {s.schoolName}{' '}
-                    <span className="text-slate-500 font-medium text-xs">· {s.classGroup}</span>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">{s.schoolName}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{s.classGroup}</div>
                   </div>
                   {s.memo && <p className="text-xs text-slate-500 line-clamp-2">{s.memo}</p>}
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -263,7 +636,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       return (
                         <span
                           key={lid}
-                          className="text-[10px] px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium"
+                          className="text-[10px] px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/70 text-slate-600"
                         >
                           {idx + 1}. {found.title.replace(/^\d+단계\.\s*/, '')}
                         </span>
@@ -271,21 +644,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     })}
                   </div>
                 </div>
+
                 <button
+                  type="button"
                   onClick={() => (isLoggedIn ? onActivateSchedule(s) : onOpenLogin())}
-                  className={`w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-bold text-xs transition-colors ${
+                  className={`w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-semibold text-xs transition-colors ${
                     isLoggedIn
-                      ? 'bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                      ? 'bg-[#02A2EC] hover:bg-[#0284C7] text-white'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
                   {isLoggedIn ? (
                     <>
-                      <Radio className="w-3.5 h-3.5" />이 수업 바로 시작 (실시간 방 열기)
+                      <Radio className="w-3.5 h-3.5" />
+                      수업 시작
                     </>
                   ) : (
                     <>
-                      <Lock className="w-3.5 h-3.5 text-amber-500" />강사 로그인 후 수업 시작
+                      <Lock className="w-3.5 h-3.5 text-slate-400" />
+                      로그인 후 시작
                     </>
                   )}
                 </button>
@@ -294,74 +671,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* 4 Core Platform Pillars */}
-        <section className="space-y-5">
-          <div className="text-center space-y-1">
-            <h2 className="text-xl font-extrabold text-slate-900">강사님을 위해 설계된 4단계 수업 흐름</h2>
-            <p className="text-xs text-slate-500">
-              외부 도구로 이동하지 않고 하나의 브라우저 탭에서 모든 수업 활동을 완결합니다.
-            </p>
+        {/* Minimal Footer */}
+        <footer className="pt-8 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <div className="flex items-center gap-2">
+            <Puzzle className="w-3.5 h-3.5 text-slate-400" />
+            <span>피코 클래스 · Physical Coding Class</span>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              {
-                icon: Presentation,
-                color: 'text-sky-600',
-                bg: 'bg-sky-100',
-                step: 'STEP 01',
-                title: '멀티미디어 수업 이론',
-                desc: '유튜브 영상, MP4 파일, 구글 슬라이드, PDF, PPTX를 이론 탭에 바로 임베드해 설명합니다.',
-              },
-              {
-                icon: Cpu,
-                color: 'text-emerald-600',
-                bg: 'bg-emerald-100',
-                step: 'STEP 02',
-                title: '회로 시뮬레이션 · 실물 제어',
-                desc: '브레드보드 자동 스냅, 합선·오배선 판별, 웹 3초 브릿지 설치로 실물 아두이노까지 테스트합니다.',
-              },
-              {
-                icon: FileSpreadsheet,
-                color: 'text-amber-600',
-                bg: 'bg-amber-100',
-                step: 'STEP 03',
-                title: '엑셀·구글시트 루브릭 평가',
-                desc: '엑셀 양식이나 구글 시트 링크로 루브릭 기준과 형성평가 문항을 한 번에 업로드하고 자동 채점합니다.',
-              },
-              {
-                icon: Award,
-                color: 'text-purple-600',
-                bg: 'bg-purple-100',
-                step: 'STEP 04',
-                title: '생기부 세특 자동 정리',
-                desc: '학생별 회로 완성도·퀴즈 점수·수정 코드·소감을 바탕으로 세특 참고 초안이 담긴 엑셀(CSV)을 추출합니다.',
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.step}
-                  className="p-5 rounded-3xl bg-white border-2 border-slate-100 shadow-sm space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${item.bg}`}>
-                      <Icon className={`w-5 h-5 ${item.color}`} />
-                    </div>
-                    <span className="text-[10px] font-mono font-bold text-slate-400">{item.step}</span>
-                  </div>
-                  <h3 className="text-sm font-extrabold text-slate-900">{item.title}</h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">{item.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Footer */}
-        <footer className="pt-6 pb-10 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-          <span>피코 클래스 · Physical Coding Class</span>
-          <span>초·중·고 피지컬 코딩 통합 실습 플랫폼</span>
+          <button
+            type="button"
+            onClick={onGoToStudentPage}
+            className="hover:text-slate-600 transition-colors"
+          >
+            학생 입장 화면(/) →
+          </button>
         </footer>
       </main>
     </div>

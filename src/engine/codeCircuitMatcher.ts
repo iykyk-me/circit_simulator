@@ -11,6 +11,7 @@ export interface CodePinDiagnostic {
   connectedTo: string | null;
   status: 'ok' | 'missing' | 'warning';
   message: string;
+  detail: string;
 }
 
 export interface CodeCircuitMatchResult {
@@ -148,7 +149,8 @@ export function analyzeCodeVsCircuit(
         usage,
         connectedTo: null,
         status: 'missing',
-        message: `코드에서 ${pinDisplay} 핀을 사용하지만 연결된 부품이 없습니다.`,
+        message: '미연결',
+        detail: `코드에서 ${pinDisplay} 핀을 사용하지만 연결된 부품이 없습니다. 점퍼선으로 연결하거나 코드의 핀 번호를 맞춰 주세요.`,
       });
     } else if (usage === 'ANALOG_IN' && !connectedLabel.includes('수분') && !connectedLabel.includes('센서')) {
       diagnostics.push({
@@ -158,7 +160,8 @@ export function analyzeCodeVsCircuit(
         usage,
         connectedTo: connectedLabel,
         status: 'warning',
-        message: `${pinDisplay}에 ${connectedLabel}이(가) 연결되어 있습니다. 센서 신호 핀이 맞는지 확인하세요.`,
+        message: '핀 확인',
+        detail: `${pinDisplay} 핀에 ${connectedLabel}이(가) 연결되어 있습니다. 센서 신호(AO) 핀이 맞는지 확인하세요.`,
       });
     } else {
       // Extra check: if connected to LED, verify LED cathode is also grounded
@@ -175,7 +178,8 @@ export function analyzeCodeVsCircuit(
           usage,
           connectedTo: connectedLabel,
           status: 'warning',
-          message: `${pinDisplay} ↔ ${connectedLabel} 연결됨! (단, LED (-) 다리를 GND에 연결해야 불이 켜집니다)`,
+          message: 'GND 필요',
+          detail: `${pinDisplay} ↔ ${connectedLabel} 연결됨. LED의 짧은 다리(-)를 아두이노 GND에 연결해야 불이 켜집니다.`,
         });
       } else {
         diagnostics.push({
@@ -185,7 +189,8 @@ export function analyzeCodeVsCircuit(
           usage,
           connectedTo: connectedLabel,
           status: 'ok',
-          message: `${pinDisplay} ↔ ${connectedLabel} 정상 연결됨`,
+          message: '연결됨',
+          detail: `${pinDisplay} ↔ ${connectedLabel} 정상 연결됨`,
         });
       }
     }

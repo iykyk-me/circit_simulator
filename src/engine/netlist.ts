@@ -166,6 +166,58 @@ function buildResistorBridgedNetlist(ctx: NetlistContext): UnionFind {
 }
 
 /**
+ * Computes minimum series resistance (in Ohms) between two pins across resistor parts.
+ * Returns 0 if directly connected without any resistor, or null if not connected at all.
+ */
+function computeSeriesResistanceOhms(
+  ctx: NetlistContext,
+  pinA: string,
+  pinB: string
+): number | null {
+  const startNet = ctx.uf.find(pinA);
+  const targetNet = ctx.uf.find(pinB);
+  if (startNet === targetNet) return 0;
+
+  const adj = new Map<string, Array<{ next: string; ohms: number }>>();
+  for (const part of ctx.parts) {
+    if (part.type !== 'resistor-220') continue;
+    const n1 = ctx.uf.find(pinKey(part.id, 'P1'));
+    const n2 = ctx.uf.find(pinKey(part.id, 'P2'));
+    if (n1 === n2) continue;
+    const ohms = Math.max(1, part.resistanceOhms ?? 220);
+    if (!adj.has(n1)) adj.set(n1, []);
+    if (!adj.has(n2)) adj.set(n2, []);
+    adj.get(n1)!.push({ next: n2, ohms });
+    adj.get(n2)!.push({ next: n1, ohms });
+  }
+
+  // Small-graph Dijkstra
+  const dist = new Map<string, number>([[startNet, 0]]);
+  const visited = new Set<string>();
+
+  while (true) {
+    let curr: string | null = null;
+    let best = Infinity;
+    for (const [node, d] of dist.entries()) {
+      if (!visited.has(node) && d < best) {
+        best = d;
+        curr = node;
+      }
+    }
+    if (curr === null) return null;
+    if (curr === targetNet) return best;
+    visited.add(curr);
+
+    for (const edge of adj.get(curr) || []) {
+      const nd = best + edge.ohms;
+      if (nd < (dist.get(edge.next) ?? Infinity)) {
+        dist.set(edge.next, nd);
+      }
+    }
+  }
+}
+
+/**
  * Validates the student's circuit against the lesson's electrical ConnectionRules.
  */
 export function validateCircuit(
@@ -214,6 +266,40 @@ export function validateCircuit(
   const totalRules = rules.length;
   const hasShortCircuit = shortIssues.length > 0;
   const isValid = !hasShortCircuit && passedRules === totalRules;
+
+  // Non-blocking educational warning when an LED is wired to Uno + GND with < 100Ω resistance
+  const uno = parts.find((p) => p.type === 'arduino-uno');
+  const unoDef = getPartDefinition('arduino-uno');
+  if (uno && unoDef && !hasShortCircuit) {
+    const ledParts = parts.filter((p) => LED_PART_TYPES.includes(p.type));
+    for (const ledPart of ledParts) {
+      const anodeKey = pinKey(ledPart.id, 'ANODE');
+      const cathodeKey = pinKey(ledPart.id, 'CATHODE');
+      const cathodeR = computeSeriesResistanceOhms(ctx, cathodeKey, pinKey(uno.id, 'GND1'));
+      if (cathodeR === null) continue;
+      let anodeR: number | null = null;
+      for (const pin of unoDef.pins) {
+        if (pin.role === 'digital' || pin.role === 'analog') {
+          const r = computeSeriesResistanceOhms(ctx, pinKey(uno.id, pin.id), anodeKey);
+          if (r !== null) {
+            anodeR = r;
+            break;
+          }
+        }
+      }
+      if (anodeR !== null && anodeR + cathodeR < 100) {
+        issues.push({
+          id: `led-overcurrent-${ledPart.id}`,
+          severity: 'warning',
+          title: `⚡ 과전류 주의: ${ledPart.label}`,
+          detail:
+            anodeR + cathodeR === 0
+              ? 'LED에 보호 저항이 연결되지 않았습니다. 실물 회로에서는 220Ω 저항을 직렬 연결해야 LED가 타지 않습니다.'
+              : `직렬 저항값이 ${Math.round(anodeR + cathodeR)}Ω으로 너무 작습니다. LED 보호를 위해 220Ω 이상을 권장합니다.`,
+        });
+      }
+    }
+  }
 
   if (isValid && totalRules > 0) {
     issues.unshift({
@@ -306,6 +392,8 @@ export function evaluateHardwareState(
   pumpRunning: boolean;
   ledOn: boolean;
   ledStates: Record<string, boolean>;
+  ledBrightness: Record<string, number>;
+  ledOvercurrent: Record<string, boolean>;
   buzzerOn: boolean;
   lcdConnected: boolean;
   soilSensorPin: string | null;
@@ -317,6 +405,8 @@ export function evaluateHardwareState(
       pumpRunning: false,
       ledOn: false,
       ledStates: {},
+      ledBrightness: {},
+      ledOvercurrent: {},
       buzzerOn: false,
       lcdConnected: false,
       soilSensorPin: null,
@@ -434,8 +524,10 @@ export function evaluateHardwareState(
     }
   }
 
-  // 4. All 5mm LEDs (supports optional 220Ω resistor in series on either leg!)
+  // 4. All 5mm LEDs (supports variable series resistor on either leg!)
   const ledStates: Record<string, boolean> = {};
+  const ledBrightness: Record<string, number> = {};
+  const ledOvercurrent: Record<string, boolean> = {};
   let ledOn = false;
   const unoDef = getPartDefinition('arduino-uno');
   if (uno && unoDef) {
@@ -443,21 +535,40 @@ export function evaluateHardwareState(
     for (const ledPart of ledParts) {
       const anodeKey = pinKey(ledPart.id, 'ANODE');
       const cathodeKey = pinKey(ledPart.id, 'CATHODE');
-      const cathodeGnd = bridgedUf.connected(cathodeKey, pinKey(uno.id, 'GND1'));
+      const cathodeR = computeSeriesResistanceOhms(ctx, cathodeKey, pinKey(uno.id, 'GND1'));
 
       let activePin: string | null = null;
+      let anodeR: number | null = null;
       for (const pin of unoDef.pins) {
         if (pin.role === 'digital' || pin.role === 'analog') {
-          if (bridgedUf.connected(pinKey(uno.id, pin.id), anodeKey)) {
+          const r = computeSeriesResistanceOhms(ctx, pinKey(uno.id, pin.id), anodeKey);
+          if (r !== null) {
             activePin = pin.id;
+            anodeR = r;
             break;
           }
         }
       }
 
-      const lit = Boolean(activePin && cathodeGnd && digitalOutputs[activePin]);
+      const lit = Boolean(activePin && cathodeR !== null && anodeR !== null && digitalOutputs[activePin]);
       ledStates[ledPart.id] = lit;
-      if (lit) ledOn = true;
+      if (lit && cathodeR !== null && anodeR !== null) {
+        ledOn = true;
+        const totalOhms = anodeR + cathodeR;
+        if (totalOhms < 100) {
+          ledBrightness[ledPart.id] = 1.0;
+          ledOvercurrent[ledPart.id] = true;
+        } else if (totalOhms <= 1000) {
+          ledBrightness[ledPart.id] = 1.0;
+          ledOvercurrent[ledPart.id] = false;
+        } else if (totalOhms <= 10000) {
+          ledBrightness[ledPart.id] = 0.45;
+          ledOvercurrent[ledPart.id] = false;
+        } else {
+          ledBrightness[ledPart.id] = 0.18;
+          ledOvercurrent[ledPart.id] = false;
+        }
+      }
     }
   }
 
@@ -487,6 +598,8 @@ export function evaluateHardwareState(
     pumpRunning,
     ledOn,
     ledStates,
+    ledBrightness,
+    ledOvercurrent,
     buzzerOn,
     lcdConnected,
     soilSensorPin,

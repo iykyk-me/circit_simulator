@@ -34,10 +34,8 @@ import {
 const ALL_MODULES: Array<{ key: StudioModuleKey; label: string }> = [
   { key: 'theory', label: '📖 수업 이론(영상·슬라이드)' },
   { key: 'check', label: '✅ 회로 배선 판별' },
-  { key: 'code', label: '💻 아두이노 코드·실행' },
-  { key: 'crop', label: '🌱 나만의 작물 재배' },
+  { key: 'code', label: '💻 텍스트 코드 · 시리얼' },
   { key: 'quiz', label: '📝 루브릭 퀴즈' },
-  { key: 'serial', label: '📟 시리얼 모니터' },
 ];
 import {
   downloadLessonExcelTemplate,
@@ -365,40 +363,40 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl h-[86vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-5xl h-[86vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A]">
         {/* Header */}
-        <div className="px-5 py-3 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between gap-3">
+        <div className="px-5 py-3 bg-white border-b border-slate-200/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <div>
-              <h2 className="text-sm font-bold text-white">👩‍🏫 강사 수업 관리 스튜디오</h2>
-              <p className="text-[11px] text-slate-400">
-                학교·날짜별 수업 편성과 학습 컨텐츠 라이브러리를 분리해 관리합니다.
+              <h2 className="text-sm font-bold text-[#0F172A]">강사 수업 관리 스튜디오</h2>
+              <p className="text-[11px] text-slate-500">
+                학교·날짜별 수업 편성과 학습 컨텐츠 라이브러리를 관리합니다.
               </p>
             </div>
             {/* Top-Level Mode Switcher: School/Date Schedules vs Content Library */}
-            <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-700 text-xs font-semibold">
+            <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200/80 text-xs font-semibold">
               <button
                 onClick={() => setStudioMode('schedules')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                   studioMode === 'schedules'
-                    ? 'bg-emerald-500 text-slate-950 font-bold'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-[#02A2EC] text-white font-bold shadow-sm'
+                    : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
                 <School className="w-3.5 h-3.5" />
-                학교·날짜별 수업 편성 ({schedules.length})
+                학교·날짜별 편성 ({schedules.length})
               </button>
               <button
                 onClick={() => setStudioMode('library')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
                   studioMode === 'library'
-                    ? 'bg-sky-500 text-slate-950 font-bold'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-[#02A2EC] text-white font-bold shadow-sm'
+                    : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
                 <Library className="w-3.5 h-3.5" />
-                학습 컨텐츠 라이브러리 ({lessons.length})
+                컨텐츠 라이브러리 ({lessons.length})
               </button>
             </div>
           </div>
@@ -406,17 +404,17 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
             <button
               onClick={downloadLessonExcelTemplate}
               title="이론·루브릭·퀴즈·회로규칙을 한 번에 작성해 올릴 수 있는 엑셀(CSV) 양식 다운로드"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-200 text-xs font-semibold"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 text-xs font-semibold"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              엑셀 양식 받기
+              엑셀 양식
             </button>
             <label
               title="작성한 엑셀(CSV) 양식을 현재 선택된 차시에 한 번에 반영합니다"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/50 text-sky-200 text-xs font-semibold cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] text-xs font-semibold cursor-pointer"
             >
               <FileUp className="w-3.5 h-3.5" />
-              엑셀 일괄 업로드
+              엑셀 업로드
               <input
                 type="file"
                 accept=".csv"
@@ -430,13 +428,13 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
             </label>
             <button
               onClick={handleExportAll}
-              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-medium"
+              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium"
               title="전체 컨텐츠 JSON 백업"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
             <label
-              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-medium cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium cursor-pointer"
               title="JSON 커리큘럼 불러오기"
             >
               <Upload className="w-3.5 h-3.5" />
@@ -453,7 +451,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
             </label>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -464,11 +462,11 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         {studioMode === 'schedules' ? (
           <div className="flex flex-1 overflow-hidden">
             {/* Left List: School / Date Classes */}
-            <div className="w-72 border-r border-slate-800 bg-slate-950/50 flex flex-col shrink-0">
-              <div className="p-3 border-b border-slate-800">
+            <div className="w-72 border-r border-slate-200/80 bg-slate-50/70 flex flex-col shrink-0">
+              <div className="p-3 border-b border-slate-200/80">
                 <button
                   onClick={handleCreateSchedule}
-                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                  className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-xs transition-colors"
                 >
                   <Plus className="w-4 h-4" />새 학교·날짜 수업 추가
                 </button>
@@ -481,27 +479,27 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                     <div
                       key={s.id}
                       onClick={() => setEditingScheduleId(s.id)}
-                      className={`p-3 rounded-lg cursor-pointer border transition-colors ${
+                      className={`p-3 rounded-xl cursor-pointer border transition-colors ${
                         isEditing
-                          ? 'bg-emerald-500/15 border-emerald-500/50 text-white'
-                          : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800'
+                          ? 'bg-[#E0F5FE]/60 border-[#02A2EC]/50 text-[#0F172A]'
+                          : 'bg-white border-slate-200/80 text-slate-700 hover:border-slate-300'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-1">
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[10px] text-sky-300 font-mono">
-                            <Calendar className="w-3 h-3" />
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono">
+                            <Calendar className="w-3 h-3 text-[#02A2EC]" />
                             <span>{s.date}</span>
-                            <span className="px-1.5 py-0.2 rounded bg-slate-800 text-emerald-300 font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#0284C7] font-bold">
                               방 {s.roomCode}
                             </span>
                             {isActiveNow && (
-                              <span className="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 font-bold">
+                              <span className="px-1.5 py-0.5 rounded bg-[#2DD48F] text-[#0F172A] font-bold">
                                 진행 중
                               </span>
                             )}
                           </div>
-                          <div className="text-xs font-bold text-white truncate mt-1">
+                          <div className="text-xs font-bold text-[#0F172A] truncate mt-1">
                             {s.schoolName} · {s.classGroup}
                           </div>
                         </div>
@@ -511,12 +509,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             handleDeleteSchedule(s.id);
                           }}
                           title="수업 일정 삭제"
-                          className="p-1 rounded text-slate-500 hover:text-rose-400"
+                          className="p-1 rounded text-slate-400 hover:text-rose-500"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="text-[10px] text-slate-400 mt-1.5">
+                      <div className="text-[10px] text-slate-500 mt-1.5">
                         조립된 차시 {s.lessonIds.length}개
                       </div>
                     </div>
@@ -526,20 +524,20 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
             </div>
 
             {/* Right Editor: Configure selected school/date session */}
-            <div className="flex-1 overflow-y-auto p-5 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 text-xs bg-white">
               {!targetSchedule ? (
-                <div className="h-full flex items-center justify-center text-slate-500">
+                <div className="h-full flex items-center justify-center text-slate-400">
                   좌측에서 [+ 새 학교·날짜 수업 추가]를 눌러 수업을 편성해 보세요.
                 </div>
               ) : (
                 <div className="space-y-5 max-w-3xl">
-                  <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/40">
+                  <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#E0F5FE]/60 border border-[#02A2EC]/30">
                     <div>
-                      <div className="text-sm font-bold text-white">
+                      <div className="text-sm font-bold text-[#0F172A]">
                         {targetSchedule.schoolName} ({targetSchedule.classGroup}) — {targetSchedule.date}
                       </div>
-                      <div className="text-[11px] text-emerald-200/80 mt-0.5">
-                        전용 방 코드 <strong>{targetSchedule.roomCode}</strong>로 학생 기록이 학교·날짜별로 분리 저장됩니다.
+                      <div className="text-[11px] text-slate-600 mt-0.5">
+                        전용 방 코드 <strong className="text-[#0284C7]">{targetSchedule.roomCode}</strong>로 학생 기록이 학교·날짜별로 분리 저장됩니다.
                       </div>
                     </div>
                     <button
@@ -548,47 +546,47 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         onClose();
                       }}
                       disabled={targetSchedule.lessonIds.length === 0}
-                      className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shrink-0 disabled:opacity-40"
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold shrink-0 disabled:opacity-40 transition-colors"
                     >
-                      <Play className="w-3.5 h-3.5 fill-current" />이 수업으로 바로 시작
+                      <Play className="w-3.5 h-3.5 fill-current" />이 수업 시작
                     </button>
                   </div>
 
                   {/* School / Date / Class / Room Code fields */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">학교 / 기관명</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">학교 / 기관명</label>
                       <input
                         value={targetSchedule.schoolName}
                         onChange={(e) => patchSchedule({ schoolName: e.target.value })}
                         placeholder="예: 한빛중학교"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">학년·반 / 대상</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">학년·반 / 대상</label>
                       <input
                         value={targetSchedule.classGroup}
                         onChange={(e) => patchSchedule({ classGroup: e.target.value })}
                         placeholder="예: 2학년 3반"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">수업 날짜</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">수업 날짜</label>
                       <input
                         type="date"
                         value={targetSchedule.date}
                         onChange={(e) => patchSchedule({ date: e.target.value })}
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">전용 방 코드</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">전용 방 코드</label>
                       <input
                         value={targetSchedule.roomCode}
                         onChange={(e) => patchSchedule({ roomCode: e.target.value.trim() })}
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-emerald-300 font-mono font-bold"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0284C7] font-mono font-bold focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                   </div>
@@ -596,8 +594,8 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   {/* Assemble Lesson Flow for THIS School & Date */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Available Content Library */}
-                    <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
-                      <h4 className="font-bold text-sky-300">1. 컨텐츠 라이브러리에서 차시 선택</h4>
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                      <h4 className="font-bold text-[#0F172A]">1. 컨텐츠 라이브러리에서 차시 선택</h4>
                       <div className="space-y-1.5 max-h-64 overflow-y-auto">
                         {lessons.map((l) => {
                           const checked = targetSchedule.lessonIds.includes(l.id);
@@ -607,14 +605,14 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                               onClick={() => handleToggleScheduleLesson(l.id)}
                               className={`w-full text-left p-2 rounded-lg border flex items-center gap-2 transition-colors ${
                                 checked
-                                  ? 'bg-emerald-500/15 border-emerald-500/50 text-white'
-                                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600'
+                                  ? 'bg-[#E0F5FE]/70 border-[#02A2EC]/50 text-[#0F172A]'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                               }`}
                             >
                               {checked ? (
-                                <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                                <CheckSquare className="w-4 h-4 text-[#02A2EC] shrink-0" />
                               ) : (
-                                <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                                <Square className="w-4 h-4 text-slate-300 shrink-0" />
                               )}
                               <div className="min-w-0">
                                 <div className="text-[10px] text-slate-400 truncate">
@@ -629,12 +627,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                     </div>
 
                     {/* Assembled Flow Order */}
-                    <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
-                      <h4 className="font-bold text-emerald-300">
-                        2. 이 수업의 학생 진행 순서 ({targetSchedule.lessonIds.length}개)
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                      <h4 className="font-bold text-[#0F172A]">
+                        2. 학생 진행 순서 ({targetSchedule.lessonIds.length}개)
                       </h4>
                       {targetSchedule.lessonIds.length === 0 ? (
-                        <p className="text-slate-500 py-6 text-center">
+                        <p className="text-slate-400 py-6 text-center">
                           왼쪽에서 오늘 수업에 쓸 차시를 체크해 주세요.
                         </p>
                       ) : (
@@ -645,26 +643,26 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             return (
                               <div
                                 key={lid}
-                                className="p-2 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-between gap-2"
+                                className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2"
                               >
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold flex items-center justify-center shrink-0">
+                                  <span className="w-5 h-5 rounded-full bg-[#E0F5FE] text-[#0284C7] font-bold flex items-center justify-center shrink-0">
                                     {idx + 1}
                                   </span>
-                                  <span className="font-semibold text-white truncate">{l.title}</span>
+                                  <span className="font-semibold text-[#0F172A] truncate">{l.title}</span>
                                 </div>
                                 <div className="flex items-center shrink-0">
                                   <button
                                     onClick={() => handleMoveScheduleLesson(idx, -1)}
                                     disabled={idx === 0}
-                                    className="p-1 text-slate-400 hover:text-white disabled:opacity-25"
+                                    className="p-1 text-slate-400 hover:text-[#0F172A] disabled:opacity-25"
                                   >
                                     <ArrowUp className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     onClick={() => handleMoveScheduleLesson(idx, 1)}
                                     disabled={idx === targetSchedule.lessonIds.length - 1}
-                                    className="p-1 text-slate-400 hover:text-white disabled:opacity-25"
+                                    className="p-1 text-slate-400 hover:text-[#0F172A] disabled:opacity-25"
                                   >
                                     <ArrowDown className="w-3.5 h-3.5" />
                                   </button>
@@ -678,9 +676,9 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   </div>
 
                   {/* Modular Activity Blocks Toggle for THIS Class Session */}
-                  <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
-                    <h4 className="font-bold text-amber-300">
-                      3. 이 수업에서 학생에게 열 활동 블록 조립 (필요한 블록만 ON)
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <h4 className="font-bold text-[#0F172A]">
+                      3. 학생에게 열 활동 블록 (필요한 블록만 ON)
                     </h4>
                     <div className="flex flex-wrap gap-2">
                       {ALL_MODULES.map((m) => {
@@ -699,8 +697,8 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             }}
                             className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
                               isOn
-                                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                                : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-300'
+                                ? 'bg-[#E0F5FE] border-[#02A2EC]/50 text-[#0284C7]'
+                                : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'
                             }`}
                           >
                             {isOn ? '✓ ' : '+ '}
@@ -712,12 +710,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">수업 메모 (시간표·준비물 등)</label>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">수업 메모 (시간표·준비물 등)</label>
                     <input
                       value={targetSchedule.memo || ''}
                       onChange={(e) => patchSchedule({ memo: e.target.value })}
-                      placeholder="예: 2차시 블록수업 / 노랑·초록 LED 확장 미션 중심"
-                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
+                      placeholder="예: 2차시 블록수업 / LED 확장 미션 중심"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                     />
                   </div>
                 </div>
@@ -728,17 +726,17 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         /* MODE B: Content Library Editor */
         <div className="flex flex-1 overflow-hidden">
           {/* Left sidebar: list of prepared lessons */}
-          <div className="w-64 border-r border-slate-800 bg-slate-950/50 flex flex-col shrink-0">
-            <div className="p-3 border-b border-slate-800">
+          <div className="w-64 border-r border-slate-200/80 bg-slate-50/70 flex flex-col shrink-0">
+            <div className="p-3 border-b border-slate-200/80">
               <button
                 onClick={handleCreateLesson}
-                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-xs transition-colors"
               >
                 <Plus className="w-4 h-4" />새 수업 컨텐츠 만들기
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-              <div className="px-1.5 py-1 text-[10px] text-slate-400">
+              <div className="px-1.5 py-1 text-[10px] text-slate-500">
                 체크된 차시만 오늘의 학생 학습 흐름에 순서대로 노출됩니다.
               </div>
               {lessons.map((l, idx) => {
@@ -751,12 +749,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       setEditingId(l.id);
                       onSelectLesson(l.id);
                     }}
-                    className={`p-2.5 rounded-lg cursor-pointer border transition-colors ${
+                    className={`p-2.5 rounded-xl cursor-pointer border transition-colors ${
                       active
-                        ? 'bg-emerald-500/15 border-emerald-500/50 text-white'
+                        ? 'bg-[#E0F5FE]/60 border-[#02A2EC]/50 text-[#0F172A]'
                         : enabled
-                        ? 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800'
-                        : 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-65 hover:opacity-100'
+                        ? 'bg-white border-slate-200/80 text-slate-700 hover:border-slate-300'
+                        : 'bg-slate-100/70 border-slate-200/60 text-slate-400 opacity-70 hover:opacity-100'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-1">
@@ -766,19 +764,19 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           handleToggleEnabled(l.id);
                         }}
                         title={enabled ? '오늘 수업 흐름에서 숨기기' : '오늘 수업 흐름에 포함하기'}
-                        className="mt-0.5 text-emerald-400 hover:text-emerald-300 shrink-0"
+                        className="mt-0.5 text-[#02A2EC] hover:text-[#0284C7] shrink-0"
                       >
                         {enabled ? (
                           <CheckSquare className="w-3.5 h-3.5" />
                         ) : (
-                          <Square className="w-3.5 h-3.5 text-slate-600" />
+                          <Square className="w-3.5 h-3.5 text-slate-300" />
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[10px] text-emerald-400 font-semibold truncate">
+                        <div className="text-[10px] text-[#0284C7] font-semibold truncate">
                           {l.courseName || '기본 코스'}
                         </div>
-                        <div className="text-xs font-bold truncate mt-0.5">{l.title}</div>
+                        <div className="text-xs font-bold text-[#0F172A] truncate mt-0.5">{l.title}</div>
                       </div>
                       <div className="flex items-center shrink-0">
                         <button
@@ -788,7 +786,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           }}
                           disabled={idx === 0}
                           title="순서 위로"
-                          className="p-0.5 rounded text-slate-500 hover:text-white disabled:opacity-25"
+                          className="p-0.5 rounded text-slate-400 hover:text-[#0F172A] disabled:opacity-25"
                         >
                           <ArrowUp className="w-3 h-3" />
                         </button>
@@ -799,7 +797,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           }}
                           disabled={idx === lessons.length - 1}
                           title="순서 아래로"
-                          className="p-0.5 rounded text-slate-500 hover:text-white disabled:opacity-25"
+                          className="p-0.5 rounded text-slate-400 hover:text-[#0F172A] disabled:opacity-25"
                         >
                           <ArrowDown className="w-3 h-3" />
                         </button>
@@ -809,13 +807,13 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             handleDeleteLesson(l.id);
                           }}
                           title="수업 삭제"
-                          className="p-0.5 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                          className="p-0.5 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-50"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 mt-1.5 pl-5 text-[10px] text-slate-400">
+                    <div className="flex items-center gap-2 mt-1.5 pl-5 text-[10px] text-slate-500">
                       <span>이론 {(l.theory || []).length}</span>
                       <span>·</span>
                       <span>퀴즈 {(l.quiz || []).length}</span>
@@ -829,9 +827,9 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
           </div>
 
           {/* Right Editor */}
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 flex flex-col overflow-hidden bg-white">
             {/* Sub-tabs */}
-            <div className="px-5 pt-3 border-b border-slate-800 flex items-center justify-between">
+            <div className="px-5 pt-3 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/50">
               <div className="flex gap-1 text-xs font-semibold">
                 {[
                   ['basic', '기본 정보'],
@@ -844,8 +842,8 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                     onClick={() => setSectionTab(key as typeof sectionTab)}
                     className={`px-3.5 py-2 rounded-t-lg border-b-2 transition-colors ${
                       sectionTab === key
-                        ? 'border-emerald-400 text-emerald-300 bg-slate-800/50'
-                        : 'border-transparent text-slate-400 hover:text-slate-200'
+                        ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                        : 'border-transparent text-slate-500 hover:text-[#0F172A]'
                     }`}
                   >
                     {label}
@@ -854,7 +852,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
               </div>
               <button
                 onClick={handleDuplicateLesson}
-                className="flex items-center gap-1 px-2.5 py-1 mb-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                className="flex items-center gap-1 px-2.5 py-1 mb-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-medium"
               >
                 <Copy className="w-3 h-3" />이 수업 복제
               </button>
@@ -866,43 +864,43 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                 <div className="space-y-3 max-w-2xl">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">코스 / 단원명</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">코스 / 단원명</label>
                       <input
                         value={target.courseName || ''}
                         onChange={(e) => patchTarget({ courseName: e.target.value })}
-                        placeholder="예: 아두이노 스마트팜"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                        placeholder="예: 피지컬 코딩 기초"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-slate-400 mb-1">수업 차시 제목</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">수업 차시 제목</label>
                       <input
                         value={target.title}
                         onChange={(e) => patchTarget({ title: e.target.value })}
-                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">부제목 (한 줄 요약)</label>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">부제목 (한 줄 요약)</label>
                     <input
                       value={target.subtitle}
                       onChange={(e) => patchTarget({ subtitle: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">학생 미션 안내문</label>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">학생 미션 안내문</label>
                     <textarea
                       rows={4}
                       value={target.description}
                       onChange={(e) => patchTarget({ description: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white resize-none"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] resize-none focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                     />
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    💡 기본 제공 회로(부품+배선)와 예제 코드는 메인 캔버스에서 구성한 뒤 우측 하단의{' '}
-                    <strong>[기본 제공 회로로 저장]</strong> 버튼을 누르면 이 차시에 바로 저장됩니다.
+                  <p className="text-[11px] text-slate-500">
+                    기본 제공 회로(부품+배선)와 예제 코드는 메인 캔버스에서 구성한 뒤 우측 하단의{' '}
+                    <strong className="text-[#0F172A]">[기본 회로로 저장]</strong> 버튼을 누르면 이 차시에 저장됩니다.
                   </p>
                 </div>
               )}
@@ -910,13 +908,13 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
               {sectionTab === 'theory' && (
                 <div className="space-y-4">
                   {/* PDF / PPTX / Google Slides Linker */}
-                  <div className="p-3.5 rounded-xl bg-sky-950/30 border border-sky-500/40 space-y-2.5">
+                  <div className="p-3.5 rounded-xl bg-[#E0F5FE]/50 border border-[#02A2EC]/30 space-y-2.5">
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <span className="font-bold text-sky-300 flex items-center gap-1.5">
-                        <Presentation className="w-4 h-4" />
+                      <span className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                        <Presentation className="w-4 h-4 text-[#02A2EC]" />
                         유튜브 · 영상 · PDF · PPTX · 구글 슬라이드 연결
                       </span>
-                      <label className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 font-semibold cursor-pointer">
+                      <label className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-[#02A2EC]/40 text-[#0284C7] font-semibold cursor-pointer">
                         <FileUp className="w-3.5 h-3.5" />
                         내 PC 파일 올리기 (PDF / PPTX / MP4)
                         <input
@@ -936,7 +934,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       <select
                         value={mediaKind}
                         onChange={(e) => setMediaKind(e.target.value as TheoryMedia['kind'])}
-                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A]"
                       >
                         <option value="youtube">유튜브 영상 URL</option>
                         <option value="google-slides">구글 슬라이드 URL</option>
@@ -948,17 +946,17 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         value={mediaTitle}
                         onChange={(e) => setMediaTitle(e.target.value)}
                         placeholder="자료 제목 (예: 1차시 안내 영상)"
-                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A]"
                       />
                       <input
                         value={mediaUrl}
                         onChange={(e) => setMediaUrl(e.target.value)}
                         placeholder="https://youtu.be/... 또는 구글 슬라이드 링크"
-                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A] font-mono"
                       />
                       <button
                         onClick={handleAddMediaUrl}
-                        className="sm:col-span-2 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold"
+                        className="sm:col-span-2 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
                       >
                         + 연결
                       </button>
@@ -969,14 +967,14 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         {mediaList.map((m) => (
                           <div
                             key={m.id}
-                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700"
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200"
                           >
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold shrink-0">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#E0F5FE] text-[#0284C7] font-semibold shrink-0">
                                 {m.kind === 'google-slides' ? 'Google Slides' : m.kind.toUpperCase()}
                               </span>
-                              <span className="font-semibold text-white truncate">{m.title}</span>
-                              <span className="text-slate-500 truncate">{m.url}</span>
+                              <span className="font-semibold text-[#0F172A] truncate">{m.title}</span>
+                              <span className="text-slate-400 truncate">{m.url}</span>
                             </div>
                             <button
                               onClick={() =>
@@ -984,7 +982,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                                   theoryMedia: mediaList.filter((x) => x.id !== m.id),
                                 })
                               }
-                              className="p-1 text-slate-500 hover:text-rose-400"
+                              className="p-1 text-slate-400 hover:text-rose-500"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -995,8 +993,8 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300 font-semibold flex items-center gap-1.5">
-                      <BookOpen className="w-4 h-4 text-sky-400" />
+                    <span className="text-[#0F172A] font-bold flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4 text-[#02A2EC]" />
                       학생 [이론] 탭에 표시되는 개념 카드
                     </span>
                     <button
@@ -1012,7 +1010,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           ],
                         })
                       }
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 font-semibold"
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold"
                     >
                       <Plus className="w-3.5 h-3.5" />이론 카드 추가
                     </button>
@@ -1020,7 +1018,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   {theoryList.map((sec, idx) => (
                     <div
                       key={sec.id}
-                      className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2"
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
                     >
                       <div className="flex items-center gap-2">
                         <input
@@ -1030,13 +1028,13 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             next[idx] = { ...sec, title: e.target.value };
                             patchTarget({ theory: next });
                           }}
-                          className="flex-1 px-2.5 py-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-semibold"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A] font-semibold"
                         />
                         <button
                           onClick={() =>
                             patchTarget({ theory: theoryList.filter((t) => t.id !== sec.id) })
                           }
-                          className="p-1.5 rounded text-slate-500 hover:text-rose-400"
+                          className="p-1.5 rounded text-slate-400 hover:text-rose-500"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1049,7 +1047,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           next[idx] = { ...sec, body: e.target.value };
                           patchTarget({ theory: next });
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 resize-none"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 resize-none"
                       />
                       <input
                         value={sec.tip || ''}
@@ -1059,7 +1057,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           patchTarget({ theory: next });
                         }}
                         placeholder="(선택) 팁 / 주의사항 한 줄"
-                        className="w-full px-2.5 py-1.5 rounded-md bg-slate-900 border border-slate-700 text-amber-200 placeholder:text-slate-500"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-amber-800 placeholder:text-slate-400"
                       />
                     </div>
                   ))}
@@ -1067,17 +1065,17 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
               )}
 
               {(sectionTab === 'rubric' || sectionTab === 'quiz') && (
-                <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-2">
+                <div className="p-3 rounded-xl bg-emerald-50/70 border border-[#2DD48F]/60 space-y-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="font-bold text-emerald-300 flex items-center gap-1.5">
-                      <FileSpreadsheet className="w-4 h-4" />
-                      구글 시트 · 엑셀(CSV)에서 루브릭 & 테스트 문항 바로 불러오기
+                    <span className="font-bold text-emerald-800 flex items-center gap-1.5">
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      구글 시트 · 엑셀(CSV)에서 루브릭 & 테스트 문항 불러오기
                     </span>
                     <button
                       onClick={downloadLessonExcelTemplate}
-                      className="text-[11px] text-emerald-300 underline hover:text-emerald-200"
+                      className="text-[11px] text-emerald-700 underline hover:text-emerald-900 font-medium"
                     >
-                      양식 CSV 다운로드 (구글 시트에 그대로 붙여넣기 가능)
+                      양식 CSV 다운로드
                     </button>
                   </div>
                   <div className="flex gap-2">
@@ -1085,12 +1083,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       value={sheetUrl}
                       onChange={(e) => setSheetUrl(e.target.value)}
                       placeholder="https://docs.google.com/spreadsheets/d/... (링크 공개 뷰어 설정)"
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A] font-mono"
                     />
                     <button
                       onClick={handleImportGoogleSheet}
                       disabled={importingSheet}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shrink-0 disabled:opacity-50"
+                      className="px-3.5 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold shrink-0 disabled:opacity-50"
                     >
                       {importingSheet ? '불러오는 중...' : '구글 시트 가져오기'}
                     </button>
@@ -1101,8 +1099,8 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
               {sectionTab === 'rubric' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300 font-semibold flex items-center gap-1.5">
-                      <Award className="w-4 h-4 text-amber-400" />
+                    <span className="text-[#0F172A] font-bold flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-[#FBBF24]" />
                       세특 평가 루브릭 기준 (상 / 중 / 하)
                     </span>
                     <button
@@ -1120,7 +1118,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           ],
                         })
                       }
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-semibold"
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-[#FBBF24]/60 text-amber-800 font-semibold"
                     >
                       <Plus className="w-3.5 h-3.5" />루브릭 영역 추가
                     </button>
@@ -1128,7 +1126,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   {rubricList.map((r, idx) => (
                     <div
                       key={r.id}
-                      className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2"
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
                     >
                       <div className="flex items-center gap-2">
                         <input
@@ -1138,7 +1136,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             next[idx] = { ...r, domain: e.target.value };
                             patchTarget({ rubricCriteria: next });
                           }}
-                          className="w-48 px-2.5 py-1.5 rounded-md bg-slate-900 border border-slate-700 text-amber-300 font-bold"
+                          className="w-48 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A] font-bold"
                         />
                         <button
                           onClick={() =>
@@ -1146,7 +1144,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                               rubricCriteria: rubricList.filter((x) => x.id !== r.id),
                             })
                           }
-                          className="ml-auto p-1.5 rounded text-slate-500 hover:text-rose-400"
+                          className="ml-auto p-1.5 rounded text-slate-400 hover:text-rose-500"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1154,7 +1152,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       <div className="grid grid-cols-3 gap-2">
                         {(['high', 'mid', 'low'] as const).map((lvl) => (
                           <div key={lvl}>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[10px] font-medium text-slate-500">
                               {lvl === 'high' ? '상 (우수)' : lvl === 'mid' ? '중 (보통)' : '하 (노력)'}
                             </span>
                             <textarea
@@ -1165,7 +1163,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                                 next[idx] = { ...r, [lvl]: e.target.value };
                                 patchTarget({ rubricCriteria: next });
                               }}
-                              className="w-full mt-0.5 px-2 py-1.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 resize-none"
+                              className="w-full mt-0.5 px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 resize-none"
                             />
                           </div>
                         ))}
@@ -1178,8 +1176,8 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
               {sectionTab === 'quiz' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300 font-semibold flex items-center gap-1.5">
-                      <HelpCircle className="w-4 h-4 text-emerald-400" />
+                    <span className="text-[#0F172A] font-bold flex items-center gap-1.5">
+                      <HelpCircle className="w-4 h-4 text-[#02A2EC]" />
                       루브릭 연계 형성평가 퀴즈
                     </span>
                     <button
@@ -1198,7 +1196,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           ],
                         })
                       }
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-semibold"
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold"
                     >
                       <Plus className="w-3.5 h-3.5" />퀴즈 문항 추가
                     </button>
@@ -1206,7 +1204,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   {quizList.map((q, idx) => (
                     <div
                       key={q.id}
-                      className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2"
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
                     >
                       <div className="flex items-center gap-2">
                         <input
@@ -1216,7 +1214,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             next[idx] = { ...q, rubricDomain: e.target.value };
                             patchTarget({ quiz: next });
                           }}
-                          className="w-32 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-emerald-300 text-[11px] font-semibold"
+                          className="w-32 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[#0284C7] text-[11px] font-semibold"
                           placeholder="루브릭 영역"
                         />
                         <input
@@ -1226,13 +1224,13 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             next[idx] = { ...q, question: e.target.value };
                             patchTarget({ quiz: next });
                           }}
-                          className="flex-1 px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-white font-medium"
+                          className="flex-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[#0F172A] font-medium"
                         />
                         <button
                           onClick={() =>
                             patchTarget({ quiz: quizList.filter((x) => x.id !== q.id) })
                           }
-                          className="p-1.5 rounded text-slate-500 hover:text-rose-400"
+                          className="p-1.5 rounded text-slate-400 hover:text-rose-500"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1249,7 +1247,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                                 next[idx] = { ...q, answerIndex: oi };
                                 patchTarget({ quiz: next });
                               }}
-                              className="accent-emerald-400"
+                              className="accent-[#02A2EC]"
                             />
                             <input
                               value={opt}
@@ -1260,7 +1258,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                                 next[idx] = { ...q, options: opts };
                                 patchTarget({ quiz: next });
                               }}
-                              className="flex-1 px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200"
+                              className="flex-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700"
                             />
                           </div>
                         ))}
@@ -1273,7 +1271,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                           patchTarget({ quiz: next });
                         }}
                         placeholder="정답 해설"
-                        className="w-full px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-300"
+                        className="w-full px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600"
                       />
                     </div>
                   ))}

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Play,
   Square,
-  Sprout,
   GraduationCap,
   BookOpen,
   PanelRightClose,
@@ -36,6 +35,7 @@ import { LandingPage } from './components/LandingPage';
 import { StudentLandingPage } from './components/StudentLandingPage';
 import { TeacherLoginModal } from './components/TeacherLoginModal';
 import { HardwareBridgeModal } from './components/HardwareBridgeModal';
+import { PicoLogo } from './components/PicoLogo';
 import { BridgeStatus, PicoSerialBridge } from './engine/webSerialBridge';
 import {
   ClassroomBroadcastPayload,
@@ -634,6 +634,8 @@ export default function App() {
       pumpRunning: hw.pumpRunning,
       ledOn: hw.ledOn,
       ledStates: hw.ledStates,
+      ledBrightness: hw.ledBrightness,
+      ledOvercurrent: hw.ledOvercurrent,
       buzzerOn: hw.buzzerOn,
       lcdLines: hw.lcdConnected
         ? [lcdBufferRef.current[0], lcdBufferRef.current[1]]
@@ -655,6 +657,8 @@ export default function App() {
       pumpRunning: false,
       ledOn: false,
       ledStates: {},
+      ledBrightness: {},
+      ledOvercurrent: {},
       buzzerOn: false,
       lcdLines: ['                ', '                '],
       runtimeError: null,
@@ -904,19 +908,24 @@ export default function App() {
   }, [handleUndo, handleRedo]);
 
   // Part & Wire Mutations
-  const handleAddPart = (partType: string) => {
+  const handleAddPart = (partType: string, options?: { resistanceOhms?: number }) => {
     const def = getPartDefinition(partType, customParts);
     if (!def) return;
     pushHistory();
     const id = `${partType}-${Date.now().toString(36)}`;
+    const isResistor = partType === 'resistor-220';
+    const ohms = isResistor ? Math.max(1, options?.resistanceOhms ?? 220) : undefined;
+    const formatOhms = (v: number) =>
+      v >= 1000 ? `${Number((v / 1000).toFixed(2))}kΩ` : `${Number(v.toFixed(1))}Ω`;
     setParts((prev) => [
       ...prev,
       {
         id,
         type: partType,
-        label: def.name,
+        label: isResistor && ohms ? `저항 ${formatOhms(ohms)}` : def.name,
         x: 160 + (prev.length % 5) * 40,
         y: 120 + (prev.length % 4) * 35,
+        ...(isResistor && ohms ? { resistanceOhms: ohms } : {}),
       },
     ]);
   };
@@ -1159,10 +1168,10 @@ export default function App() {
   }
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
-      {/* Top Navigation Bar */}
-      <header className="h-14 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0 z-30">
-        <div className="flex items-center gap-3">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F0F9FF] text-[#0F172A]">
+      {/* Top Navigation Bar - Pico Sky */}
+      <header className="min-h-14 py-1.5 px-3 lg:px-4 bg-[#0294DC] border-b border-[#0284C7] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0 z-30 shadow-sm">
+        <div className="flex items-center gap-2 lg:gap-3 min-w-0">
           <button
             onClick={() =>
               navigateTo(
@@ -1172,16 +1181,14 @@ export default function App() {
               )
             }
             title="홈(랜딩 페이지)으로 이동"
-            className="flex items-center gap-2.5 text-left hover:opacity-90 transition-opacity"
+            className="flex items-center gap-2 text-left hover:opacity-90 transition-opacity shrink-0"
           >
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-sky-500 flex items-center justify-center shadow">
-              <Sprout className="w-5 h-5 text-slate-950" />
-            </div>
-            <div>
-              <h1 className="text-sm font-extrabold text-white leading-tight">
+            <PicoLogo className="w-8 h-8 shrink-0" />
+            <div className="hidden sm:block">
+              <h1 className="text-sm font-extrabold text-white leading-tight whitespace-nowrap">
                 피코 클래스
               </h1>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-sky-100/90 max-w-[140px] truncate">
                 {activeSchedule
                   ? `${activeSchedule.schoolName} · ${activeSchedule.date}`
                   : 'Physical Coding Class'}
@@ -1189,18 +1196,18 @@ export default function App() {
             </div>
           </button>
 
-          <div className="h-6 w-px bg-slate-700 mx-1" />
+          <div className="hidden sm:block h-6 w-px bg-white/25 mx-0.5 shrink-0" />
 
           {/* Lesson Selector */}
-          <div className="flex items-center gap-1.5">
-            <BookOpen className="w-4 h-4 text-slate-400" />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <BookOpen className="w-4 h-4 text-sky-100 shrink-0 hidden md:block" />
             <select
               value={currentLessonId}
               onChange={(e) => handleSelectLesson(e.target.value)}
-              className="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
+              className="max-w-[175px] md:max-w-[220px] xl:max-w-[280px] truncate bg-[#0369A1]/55 hover:bg-[#0369A1]/75 border border-white/25 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-white/70 transition-colors cursor-pointer"
             >
               {(isTeacherMode ? lessons : activeFlowLessons).map((l) => (
-                <option key={l.id} value={l.id}>
+                <option key={l.id} value={l.id} className="bg-white text-[#0F172A]">
                   {l.courseName ? `[${l.courseName}] ` : ''}
                   {l.title}
                   {l.enabledInFlow === false ? ' (숨김)' : ''}
@@ -1211,21 +1218,21 @@ export default function App() {
               <button
                 onClick={() => handleSelectLesson(nextLesson.id)}
                 title={`기존 배선을 유지한 채 [${nextLesson.title}] 부품을 추가합니다`}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-semibold transition-colors whitespace-nowrap"
+                className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
               >
-                다음 단계
+                <span className="hidden xl:inline">다음 단계</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
         </div>
 
-        {/* Right Controls: Run/Stop Simulation + Teacher/Student Mode */}
-        <div className="flex items-center gap-2.5">
+        {/* Right Controls: Run/Stop Simulation + Hardware + Classroom + Mode */}
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0 flex-wrap">
           {!sim.isRunning ? (
             <button
               onClick={startSimulation}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all"
+              className="flex items-center gap-1.5 px-3 lg:px-4 py-1.5 rounded-lg bg-[#2DD48F] hover:bg-[#22C581] text-[#0F172A] font-bold text-xs shadow-sm transition-colors whitespace-nowrap"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               코드 실행
@@ -1233,7 +1240,7 @@ export default function App() {
           ) : (
             <button
               onClick={stopSimulation}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs shadow-lg shadow-rose-500/20 transition-all"
+              className="flex items-center gap-1.5 px-3 lg:px-4 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-sm transition-colors whitespace-nowrap"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               실행 정지
@@ -1242,43 +1249,47 @@ export default function App() {
 
           <button
             onClick={() => setHardwareModalOpen(true)}
-            title="실물 아두이노 USB 연결 · 브릿지(.hex) 설치 · 3초 컷 핀 테스트"
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+            title="실물 하드웨어 USB 연결 · 브릿지(.hex) 설치 · 핀 테스트"
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
               bridgeStatus === 'connected-bridge'
-                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
+                ? 'bg-[#2DD48F] border-emerald-300 text-[#0F172A] font-bold hover:bg-[#22C581]'
                 : bridgeStatus === 'connected-no-bridge'
-                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 hover:bg-amber-500/30'
-                : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                ? 'bg-[#FBBF24] border-amber-300 text-[#0F172A] font-bold hover:bg-amber-400'
+                : 'bg-white/15 border-white/25 text-white hover:bg-white/25'
             }`}
           >
             <Usb className="w-3.5 h-3.5" />
-            {bridgeStatus === 'connected-bridge'
-              ? '실물 연결됨'
-              : bridgeStatus === 'connected-no-bridge'
-              ? '브릿지 설치'
-              : '실물 아두이노'}
+            <span className="hidden md:inline">
+              {bridgeStatus === 'connected-bridge'
+                ? '실물 연결됨'
+                : bridgeStatus === 'connected-no-bridge'
+                ? '브릿지 설치'
+                : '실물 연결'}
+            </span>
           </button>
 
           <button
             onClick={() => setClassroomModalOpen(true)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
               classroomSession.role === 'teacher'
-                ? 'bg-rose-500/20 border-rose-400/60 text-rose-200 hover:bg-rose-500/30'
+                ? 'bg-rose-500 border-rose-400 text-white font-bold hover:bg-rose-600'
                 : classroomSession.role === 'student'
-                ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 hover:bg-sky-500/30'
-                : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                ? 'bg-white border-white text-[#0284C7] font-bold hover:bg-sky-50'
+                : 'bg-white/15 border-white/25 text-white hover:bg-white/25'
             }`}
           >
             <Radio
               className={`w-3.5 h-3.5 ${
-                classroomSession.isConnected ? 'text-emerald-400 animate-pulse' : ''
+                classroomSession.isConnected ? 'text-[#2DD48F] animate-pulse' : ''
               }`}
             />
-            {classroomSession.role === 'teacher'
-              ? `방송 중 (${classroomSession.roomCode})`
-              : classroomSession.role === 'student'
-              ? `${classroomSession.studentName} · 제출`
-              : '실시간 수업 · 기록'}
+            <span className="hidden md:inline">
+              {classroomSession.role === 'teacher'
+                ? `방송 중 (${classroomSession.roomCode})`
+                : classroomSession.role === 'student'
+                ? `${classroomSession.studentName} · 제출`
+                : '실시간 수업'}
+            </span>
           </button>
 
           {classroomSession.role !== 'student' && (
@@ -1290,39 +1301,41 @@ export default function App() {
                 }
                 setIsTeacherMode((v) => !v);
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                 isTeacherMode && teacherAuth
-                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                  ? 'bg-[#FBBF24] border-amber-300 text-[#0F172A] font-bold hover:bg-amber-400'
+                  : 'bg-white/15 border-white/25 text-white hover:bg-white/25'
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              {!teacherAuth
-                ? '예시 체험 중 (강사 로그인)'
-                : isTeacherMode
-                ? '선생님 모드 ON'
-                : '학생 화면 미리보기'}
+              <span className="hidden xl:inline">
+                {!teacherAuth
+                  ? '강사 로그인'
+                  : isTeacherMode
+                  ? '선생님 모드 ON'
+                  : '학생 화면 미리보기'}
+              </span>
             </button>
           )}
 
           <button
             onClick={() => setShowRightPanel((v) => !v)}
             title={showRightPanel ? '시뮬레이션·코드 패널 숨기기' : '시뮬레이션·코드 패널 열기'}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
               showRightPanel
-                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                : 'bg-sky-500/20 border-sky-400/60 text-sky-300 hover:bg-sky-500/30'
+                ? 'bg-white/15 border-white/25 text-white hover:bg-white/25'
+                : 'bg-white border-white text-[#0284C7] font-bold hover:bg-sky-50'
             }`}
           >
             {showRightPanel ? (
               <>
                 <PanelRightClose className="w-4 h-4" />
-                시뮬레이션 숨기기
+                <span className="hidden xl:inline">패널 숨기기</span>
               </>
             ) : (
               <>
                 <PanelRightOpen className="w-4 h-4" />
-                시뮬레이션 열기
+                패널 열기
               </>
             )}
           </button>
@@ -1331,15 +1344,15 @@ export default function App() {
 
       {/* Student Live Broadcast Follow Banner */}
       {classroomSession.role === 'student' && (
-        <div className="px-4 py-1.5 bg-sky-950/90 border-b border-sky-500/40 flex items-center justify-between text-xs shrink-0">
-          <div className="flex items-center gap-2 text-sky-200">
-            <span className="font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">
+        <div className="px-4 py-1.5 bg-[#E0F5FE]/80 border-b border-[#02A2EC]/25 flex items-center justify-between text-xs shrink-0">
+          <div className="flex items-center gap-2 text-[#0F172A]">
+            <span className="font-mono px-2 py-0.5 rounded bg-white border border-[#02A2EC]/30 text-[#0284C7] font-bold">
               방 {classroomSession.roomCode}
             </span>
-            <span>
+            <span className="text-slate-700 font-medium">
               {followTeacherLive
-                ? '👀 선생님 시범 화면을 실시간으로 보고 있습니다.'
-                : '🛠️ 내 회로 실습 모드입니다. 자유롭게 수정 후 [제출]을 누르세요.'}
+                ? '선생님 시범 화면을 실시간으로 보고 있습니다.'
+                : '내 회로 실습 모드입니다. 수정 후 [제출]을 누르세요.'}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -1347,8 +1360,8 @@ export default function App() {
               onClick={() => setFollowTeacherLive((v) => !v)}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition-colors ${
                 followTeacherLive
-                  ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                  : 'bg-sky-500/25 text-sky-200 border border-sky-400/50 hover:bg-sky-500/35'
+                  ? 'bg-[#02A2EC] text-white hover:bg-[#0284C7]'
+                  : 'bg-white text-[#0284C7] border border-[#02A2EC]/40 hover:bg-slate-50'
               }`}
             >
               {followTeacherLive ? (
@@ -1363,9 +1376,9 @@ export default function App() {
             </button>
             <button
               onClick={() => setClassroomModalOpen(true)}
-              className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold"
+              className="px-2.5 py-1 rounded-md bg-[#FBBF24] hover:bg-amber-400 text-[#0F172A] font-bold transition-colors"
             >
-              📤 과제 제출 (생기부)
+              과제 제출
             </button>
           </div>
         </div>
@@ -1412,6 +1425,7 @@ export default function App() {
         {showRightPanel ? (
           <RightPanel
             lesson={currentLesson}
+            parts={parts}
             code={code}
             onCodeChange={setCode}
             validation={validation}
@@ -1447,11 +1461,11 @@ export default function App() {
           <button
             onClick={() => setShowRightPanel(true)}
             title="시뮬레이션·회로 판별·코드 패널 열기"
-            className="absolute right-0 top-1/2 -translate-y-1/2 z-30 flex items-center gap-1 px-2 py-4 rounded-l-xl bg-slate-900/95 hover:bg-slate-800 border border-r-0 border-slate-700 text-sky-300 shadow-xl text-xs font-semibold transition-colors"
+            className="absolute right-0 top-1/2 -translate-y-1/2 z-30 flex items-center gap-1 px-2 py-4 rounded-l-xl bg-white hover:bg-slate-50 border border-r-0 border-slate-200 text-[#0284C7] shadow-lg text-xs font-semibold transition-colors"
             style={{ writingMode: 'vertical-rl' }}
           >
             <PanelRightOpen className="w-4 h-4 mb-1" />
-            시뮬레이션 열기
+            패널 열기
           </button>
         )}
       </div>

@@ -59,28 +59,31 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 bg-slate-800/80 border-b border-slate-700 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-amber-400" />
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden text-slate-900">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#E0F5FE] text-[#02A2EC] flex items-center justify-center">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
             <div>
-              <h2 className="text-sm font-bold text-white">피코 클래스 강사 로그인</h2>
-              <p className="text-[11px] text-slate-400">
-                로그인 후 수업 편성·실시간 방송·생기부 기록을 관리할 수 있습니다.
+              <h2 className="text-sm font-bold text-slate-900">강사 로그인</h2>
+              <p className="text-[11px] text-slate-500">
+                수업 편성, 실시간 방송, 평가 기록을 관리합니다.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Auth Mode Tabs */}
-        <div className="flex border-b border-slate-800 text-xs font-semibold">
+        <div className="flex border-b border-slate-100 text-xs font-semibold bg-slate-50/60">
           <button
             type="button"
             onClick={() => {
@@ -89,11 +92,11 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
             }}
             className={`flex-1 py-2.5 border-b-2 transition-colors ${
               mode === 'supabase'
-                ? 'border-emerald-400 text-emerald-300 bg-slate-800/40'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            Supabase 강사 계정
+            이메일 계정
           </button>
           <button
             type="button"
@@ -103,11 +106,11 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
             }}
             className={`flex-1 py-2.5 border-b-2 transition-colors ${
               mode === 'pin'
-                ? 'border-amber-400 text-amber-300 bg-slate-800/40'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            간편 강사 PIN 로그인
+            강사 PIN
           </button>
         </div>
 
@@ -115,9 +118,9 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
           {mode === 'supabase' ? (
             <form onSubmit={handleSupabaseLogin} className="space-y-3">
               <div>
-                <label className="flex items-center gap-1 text-[11px] text-slate-400 mb-1">
-                  <Mail className="w-3.5 h-3.5" />
-                  강사 이메일
+                <label className="flex items-center gap-1 text-[11px] font-medium text-slate-600 mb-1">
+                  <Mail className="w-3.5 h-3.5 text-slate-400" />
+                  이메일
                 </label>
                 <input
                   type="email"
@@ -125,12 +128,12 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="teacher@school.kr"
                   autoFocus
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
                 />
               </div>
               <div>
-                <label className="flex items-center gap-1 text-[11px] text-slate-400 mb-1">
-                  <Lock className="w-3.5 h-3.5" />
+                <label className="flex items-center gap-1 text-[11px] font-medium text-slate-600 mb-1">
+                  <Lock className="w-3.5 h-3.5 text-slate-400" />
                   비밀번호
                 </label>
                 <input
@@ -138,32 +141,31 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
                 />
               </div>
               {error && (
-                <div className="p-2.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-[11px]">
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
                   {error}
                 </div>
               )}
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-sm transition-colors disabled:opacity-50"
               >
-                {loading ? '로그인 확인 중...' : '강사 로그인'}
+                {loading ? '확인 중...' : '로그인'}
               </button>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                💡 Supabase 대시보드 → <code>Authentication → Users → Add user</code>에서 강사
-                이메일·비밀번호를 등록해 사용하세요.
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Supabase Authentication에 등록된 강사 이메일·비밀번호로 로그인합니다.
               </p>
             </form>
           ) : (
             <form onSubmit={handlePinLogin} className="space-y-3">
               <div>
-                <label className="flex items-center gap-1 text-[11px] text-slate-400 mb-1">
-                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                  강사 접속 코드 (PIN)
+                <label className="flex items-center gap-1 text-[11px] font-medium text-slate-600 mb-1">
+                  <KeyRound className="w-3.5 h-3.5 text-slate-400" />
+                  강사 PIN
                 </label>
                 <input
                   type="password"
@@ -171,23 +173,23 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
                   onChange={(e) => setPin(e.target.value)}
                   placeholder="PIN 입력 (기본값: 1234)"
                   autoFocus
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-center tracking-[0.25em] focus:outline-none focus:border-amber-400"
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-mono text-center tracking-[0.25em] focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
                 />
               </div>
               {error && (
-                <div className="p-2.5 rounded-lg bg-rose-950/70 border border-rose-500/50 text-rose-200 text-[11px]">
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
                   {error}
                 </div>
               )}
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors"
+                className="w-full py-2.5 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-sm transition-colors"
               >
-                PIN으로 강사 입장
+                PIN으로 로그인
               </button>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                💡 Vercel 환경변수 <code>VITE_TEACHER_PIN</code>으로 나만의 강사 PIN을 설정할 수
-                있습니다. (미설정 시 테스트용 기본값 <code>1234</code>)
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                환경변수 <code>VITE_TEACHER_PIN</code>으로 강사 PIN을 설정할 수 있습니다. (미설정 시
+                기본값 <code>1234</code>)
               </p>
             </form>
           )}
