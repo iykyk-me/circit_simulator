@@ -64,21 +64,22 @@ Circuit_Simulator/
     ├── types/
     │   └── circuit.ts                # 전체 핵심 TypeScript 데이터 모델
     ├── parts/
-    │   ├── catalog.ts                # 0.1인치(BB_PITCH) 통일 스케일 부품 정의 및 핀 좌표 매핑
-    │   ├── FritzingPartSvg.tsx       # 공식 SVG 렌더링 + 실시간 LED/펌프/부저/USB 케이블 오버레이
-    │   └── fzpzImporter.ts           # 사용자 .fzpz 파일 실시간 ZIP/XML/SVG 파서
+    │   ├── catalog.ts                # 0.1인치(BB_PITCH) 통일 스케일 부품 정의 및 실제 핀 끝점(Tip) 좌표 매핑
+    │   ├── FritzingPartSvg.tsx       # 공식 SVG 렌더링 + 브레드보드 +/- 전원선 + 실시간 LED/펌프/부저/USB 오버레이
+    │   └── fzpzImporter.ts           # 사용자 .fzpz 파일 ZIP/XML/SVG 파서 (getBBox/getCTM 기반 핀 끝점 자동 추출)
     ├── engine/
     │   ├── geometry.ts               # 회전/반전/스케일 핀 좌표 변환, 브레드보드 자석 스냅 & 꽂힘 탐지
     │   ├── netlist.ts                # Union-Find 전기적 넷리스트, 합선 탐지, 가변 저항 직렬 도통·밝기, 하드웨어 평가
     │   ├── codeCircuitMatcher.ts     # 웹 코드 핀 추출 ↔ 실시간 브레드보드 배선 대조 진단
-    │   ├── arduinoRuntime.ts         # Arduino C++ -> async JS 트랜스파일러 (실제 await delay 지원)
-    │   ├── webSerialBridge.ts        # Chrome/Edge Web Serial 실물 아두이노 통신 브릿지
-    │   ├── stk500Uploader.ts         # 브라우저 내 STK500v1(.hex) 펌웨어 업로더
+    │   ├── codeComposer.ts           # 단계별 상태 기록(StepRecord) 판정 & 학생 작성 코드 보존 누적 합성기
+    │   ├── arduinoRuntime.ts         # Arduino C++ -> async JS 트랜스파일러 + 정적/실행 오류 줄 번호 진단(lintArduinoSketch)
+    │   ├── webSerialBridge.ts        # Chrome/Edge Web Serial 실물 아두이노 통신 브릿지 & 스케치 .hex 직접 플래싱
+    │   ├── stk500Uploader.ts         # 브라우저 내 STK500v1(.hex) 펌웨어·스케치 업로더
     │   ├── exportPng.ts              # Offscreen HTML5 Canvas 2D 2배 고화질 PNG 내보내기 (가변 저항 4색 띠 포함)
     │   ├── excelTemplate.ts          # 엑셀 CSV 양식 생성/파싱, 구글 시트 CSV 연동, 슬라이드/유튜브/PPTX 처리
     │   └── supabaseClassroom.ts      # Native WebSocket Realtime Broadcast + REST 제출 + 세특 CSV 내보내기
     ├── data/
-    │   ├── lessons.ts                # 4단계 누적 스마트팜 커리큘럼 (이론·루브릭·퀴즈·기본배선·예제코드)
+    │   ├── lessons.ts                # 3차시 9개 모듈 스마트팜 커리큘럼 (모듈 02~07, 기본 빈 배선, 단방향 누적 진행)
     │   └── crops.ts                  # 작물 재배 환경 프리셋 및 성장 시뮬레이션 데이터
     └── components/
         ├── PicoLogo.tsx              # 피코 스카이(#02A2EC) 브랜드 SVG 로고
@@ -87,9 +88,9 @@ Circuit_Simulator/
         ├── TeacherLoginModal.tsx     # 강사 인증 모달 (Supabase Auth / PIN)
         ├── PartsSidebar.tsx          # 좌측 Fritzing 부품함 (LED 5색·가변 저항 값 선택, .fzpz 업로드)
         ├── CircuitCanvas.tsx         # 중앙 인터랙티브 캔버스 (확대/축소, 회전/반전, 저항값 편집, 전선 드래그, PNG 저장)
-        ├── CodeEditor.tsx            # 줄 번호·문법 하이라이팅·자동 들여쓰기·커서 상태바 지원 코드 에디터
-        ├── RightPanel.tsx            # 우측 탭 (이론/판별/코드·시리얼/작물/퀴즈) + 코드↔핀 대조 배지
-        ├── HardwareBridgeModal.tsx   # 실물 USB 연결, .hex 펌웨어 업로드, 디지털/아날로그 핀 테스트 모달
+        ├── CodeEditor.tsx            # 줄 번호·문법 하이라이팅·오류 줄 빨간 하이라이트·translate3d 스크롤 동기화 에디터
+        ├── RightPanel.tsx            # 우측 탭 (이론 자동 선택/판별·단계기록/코드·시리얼·힌트/퀴즈) + 모듈 07 작물 조사 기록 주석 반영
+        ├── HardwareBridgeModal.tsx   # 실물 USB 연결, PiCo Bridge 설치, Arduino IDE .hex 직접 업로드, 핀 테스트 모달
         ├── ClassroomModal.tsx        # 실시간 수업 방송/입장/과제 제출/강사 생기부 대시보드 모달
         └── LessonStudioModal.tsx     # 강사 스튜디오 (학교·날짜별 편성 vs 학습 컨텐츠 라이브러리)
 ```
@@ -183,6 +184,27 @@ export interface ClassSchedule {
   memo?: string;
   lessonIds: string[]; // 컨텐츠 라이브러리에서 조립한 차시 ID 순서
 }
+
+export interface CodeDiagnosticError {
+  line: number;       // 1-based 오류 줄 번호
+  message: string;    // 한국어 오류 안내 메시지
+}
+
+export interface StepRecord {
+  lessonId: string;
+  lessonTitle: string;
+  isMission: boolean;
+  status: 'completed' | 'partial' | 'skipped';
+  circuitScore: number;
+  passedRules: number;
+  totalRules: number;
+  hasShortCircuit: boolean;
+  codeModified: boolean;
+  codePassed: boolean;
+  codeNote: string;
+  codeSnapshot: string;
+  recordedAt: number;
+}
 ```
 
 ---
@@ -197,18 +219,22 @@ export interface ClassSchedule {
 
 | 부품 | SVG 원본 | 핀 간격 규칙 |
 | :--- | :--- | :--- |
-| **브레드보드 400홀** | `halfBreadboard.svg` | 30열 × 10행(300홀) + 상하 전원 레일 25×4(100홀) = 400홀, 간격 `1 × BB_PITCH` |
+| **브레드보드 400홀** | `breadboard-400.svg` + `FritzingPartSvg` 오버레이 | 실제 SVG 중앙 32열(`cx=10.92..234.12`, 양쪽 사이드 `L1`·`30`열 포함) × 10행(320홀) + 상하 전원 레일 25×4(100홀) = **총 420핀**, 간격 `1 × BB_PITCH`; 상·하단 빨강(`+`)·파랑(`−`) 선 및 기호 표시 |
 | **아두이노 Uno R3** | `arduino_Uno_Rev3_breadboard.svg` | `BB_PITCH / 7.2` 배율 (브레드보드와 1:1 물리 스케일), `GND1/2/3`은 `busId: 'uno_gnd'`로 내부 통합 |
-| **5mm LED (5색)** | `LED-5mm-red-leg.svg` | 두 다리 간격 = **정확히 `2 × BB_PITCH`** (`hue-rotate` CSS 필터로 빨·노·초·파·하양 구현) |
-| **막대저항 (가변 Ω / kΩ)** | 동적 4색 띠 SVG (`FritzingPartSvg.tsx`) | 양쪽 다리 간격 = **정확히 `6 × BB_PITCH`**, `resistanceOhms`에 따라 4색 띠 자동 계산 (캔버스 & PNG 내보내기 공통) |
+| **5mm LED (5색)** | `LED-5mm-red-leg.svg` | 두 다리 간격 = **정확히 `2 × BB_PITCH`**, 연결 포인트는 실제 다리 맨 끝(`svgY = 40.565`)에 정렬 (`hue-rotate` CSS 필터로 5색 구현) |
+| **막대저항 (가변 Ω / kΩ)** | 동적 4색 띠 SVG (`FritzingPartSvg.tsx`) | 양쪽 다리 간격 = **정확히 `6 × BB_PITCH`** (다리 끝 `(1.455, 5.045)` / `(41.462, 5.045)`), `resistanceOhms`에 따라 4색 띠 자동 계산 |
 | **피에조 부저 (능동형)** | `Buzzer.fzpz` 추출 SVG | 양쪽 핀 간격 = **정확히 `4 × BB_PITCH`** |
 | **토양 수분 센서 (FC-28)** | `fc28-module.svg` + `fc28-probe.svg` | 하단 4핀(`A0, D0, GND, VCC`) 간격 = **정확히 `1 × BB_PITCH`**; 옆에 2선 케이블 + YL-69 포크 프로브 함께 렌더링 |
 | **L9110S 모터 드라이버** | `Driver L9110.fzpz` 추출 SVG | 하단 6핀(`B-1A, B-1B, GND, VCC, A-1A, A-1B`) 간격 = **정확히 `1 × BB_PITCH`**, 상단 `MOTOR B/A` 4핀 |
+| **워터펌프 / 9V 건전지** | `dc_motor_leg.svg` / `Battery_block_9V85_leg.svg` | 연결 포인트를 실제 전선 끝점(`x = 0` / `x = 95.269`)에 정확히 정렬 |
 
 ### 4.2 사용자 `.fzpz` 임포터 (`src/parts/fzpzImporter.ts`)
-1. `JSZip.loadAsync(file)`로 `.fzpz` 압축 해제
-2. `.fzp` XML에서 `<title>`, `<description>`, `<connectors><connector>` 및 `breadboardView` SVG 경로 파싱
-3. 브레드보드 SVG의 `viewBox`와 각 `svgId`(`connectorXpin`) 요소의 중심 좌표 추출 → `PartDefinition` 생성 후 즉시 캔버스에 추가
+1. `JSZip.loadAsync(file)`로 `.fzpz` 압축 해제 후 `.fzp` XML에서 `<title>`, `<description>`, `<connectors><connector>` (`svgId`, `terminalId`, `legId`) 및 `breadboardView` SVG 파싱
+2. **오프스크린 SVG 렌더링 좌표 해석**: 숨김 `<svg>`의 `getBBox()` + `getCTM()`으로 `<g transform="...">`, `<path>`, `<polygon>`이 포함된 어떤 부품도 실제 화면 좌표를 정확히 계산하고 종횡비 1:1(`scaleX`/`scaleY`) 유지
+3. **3단계 우선순위 핀 끝점(Tip) 자동 추출**:
+   - **1순위 (`legId`)**: LED·저항 등 다리 선분의 외곽 끝점을 `viewBox` 경계선과 교차(Liang–Barsky)시켜 화면에 보이는 다리 맨 끝으로 정렬
+   - **2순위 (`terminalId`)**: `.fzp`에 명시된 단자 끝점 사용
+   - **3순위 (`svgId`)**: 길쭉한 핀 형태면 부품 중심에서 더 먼 외곽 끝단(Tip) 선택, 원형/정사각형 패드·나사 단자는 중심 유지
 
 ---
 
@@ -263,21 +289,26 @@ absY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
    - **L9110S + 워터펌프**: `VCC/GND` 전원 인가 + `MOTOR A`(또는 `B`)에 펌프 연결 + `digitalOutputs[A_IA] !== digitalOutputs[A_IB]`일 때 `pumpRunning = true` (D5+D6 2핀 방식과 D5+GND 1핀 방식 모두 지원!)
    - **5mm LED**: 배치된 모든 색상의 LED를 `part.id`별 `ledStates`, `ledBrightness`, `ledOvercurrent`로 개별 점등 및 밝기/주의 표시
 
-### 6.3 코드 ↔ 회로 핀 대조 & PiCo Bridge 실물 연동 (`codeCircuitMatcher.ts`, `webSerialBridge.ts`, `stk500Uploader.ts`)
-- **코드-회로 자동 대조**: 웹 코드 에디터(`CodeEditor.tsx`)의 `#define`/`const int`/`int` 핀 별칭을 해석해 실제 브레드보드 배선과 대조(`연결됨` / `미연결` / `GND 필요` / `핀 확인` + 상세 조치 안내)
-- **PiCo Bridge (Web Serial)**: Chrome/Edge 브라우저에서 USB로 Arduino Uno를 직접 연결해 `D2~D13` 디지털 출력, `A0~A5` 아날로그 센서 실시간 읽기, 웹 `[코드 실행]`과 실물 보드 동시 실행 지원
-- **브라우저 STK500v1 업로더**: 내장 `pico_bridge_uno.hex` 또는 사용자 `.hex` 파일을 별도 IDE 설치 없이 브라우저에서 즉시 플래싱하며, 포트 점유/CH340/부트로더 오류 시 한국어 해결 가이드 제공
-
-### 6.4 브랜드 & 라이트 UI 디자인 시스템
-- **피코 스카이 라이트 테마**: 상단 바 `#0294DC` / 액센트 `#02A2EC` / 실행 버튼 `#2DD48F` / 강사 강조 `#FBBF24` + 밝은 도트 캔버스(`.clean-dot-bg`) 및 `PicoLogo` SVG 아이덴티티 적용
-- **전용 코드 에디터 (`CodeEditor.tsx`)**: 줄 번호, 아두이노 C++/파이썬 문법 하이라이팅, `Tab`/`Shift+Tab` 들여쓰기, `}` 자동 내어쓰기, 현재 줄 하이라이트 및 `Ln/Col` 상태바 제공
-
-### 6.2 아두이노 C++ 비동기 런타임 (`src/engine/arduinoRuntime.ts`)
-- `#include` 제거, `#define` → `const`, C++ 타입 선언(`const int`, `int`, `float`, `String`) → `const`/`let`, 함수 정의 → `async function`, `delay(...)` → `await delay(...)`로 트랜스파일
+### 6.2 아두이노 C++ 비동기 런타임 & 오류 줄 진단 (`src/engine/arduinoRuntime.ts`)
+- **정적·실행 오류 줄 번호 진단 (`lintArduinoSketch`, `diagnoseRuntimeError`)**: `[코드 실행]` 시 세미콜론(`;`) 누락, 괄호/중괄호 짝 불일치, 따옴표 미닫힘, 대소문자/철자 오타(`pinmode`, `Delay` 등), 미입력 빈칸(`= ;`, `( , )`), 선언되지 않은 변수(`ReferenceError`)를 1-based 줄 번호와 친절한 한국어 메시지로 추출
+- `#include` 제거, `#define` → `const`, C++ 타입 선언(`const int`, `int`, `float`, `String`) → `const`/`let`, 함수 정의 → `async function`, `delay(...)` 및 사용자 정의 헬퍼 함수(`pumpOn()`, `pumpOff()` 등) 호출부 → 자동 `await` 주입으로 트랜스파일
+- 아두이노 표준 유틸 `map()`, `constrain()`, `Serial.print/println` 내장 지원
 - `runIdRef` 취소 토큰을 사용해 **`실행 정지`** 클릭 시 `delay()` 대기 중에도 즉시 안전 종료
 - **폐루프 스마트팜 시뮬레이션**: `pumpRunning === true`인 동안 `loop()` 주기마다 토양 수분이 `+4%`씩 증가해 기준 수분에 도달하면 펌프가 자동으로 정지
 - **USB 전원 시각화**: 실행 시 아두이노 우노 좌측 포트에 파란색 USB Type-B 케이블이 꽂히며 `🔌 USB 5V 전원 ON` 표시
 - **`.ino` 다운로드 & 복사**: 현재 코드를 Arduino IDE에서 바로 열 수 있는 `.ino` 파일로 다운로드
+
+### 6.3 코드 ↔ 회로 핀 대조 & PiCo Bridge / `.hex` 직접 업로드 (`codeCircuitMatcher.ts`, `webSerialBridge.ts`, `stk500Uploader.ts`)
+- **코드-회로 자동 대조**: 웹 코드 에디터(`CodeEditor.tsx`)의 `#define`/`const int`/`int` 핀 별칭을 해석해 실제 브레드보드 배선과 대조(`연결됨` / `미연결` / `GND 필요` / `핀 확인` + 상세 조치 안내)
+- **PiCo Bridge (Web Serial)**: Chrome/Edge 브라우저에서 USB로 Arduino Uno를 직접 연결해 `D2~D13` 디지털 출력, `A0~A5` 아날로그 센서 실시간 읽기, 웹 `[코드 실행]`과 실물 보드 동시 실행 지원
+- **브라우저 STK500v1 업로더 (2가지 모드)**:
+  1. **PiCo Bridge 설치 (`flashBridgeHex`)**: 내장 `pico_bridge_uno.hex` 또는 사용자 브릿지 `.hex` 플래싱 후 `115200 baud` `PING` 연결
+  2. **Arduino IDE 스케치 `.hex` 직접 업로드 (`flashSketchHex`)**: Arduino IDE(`스케치 → 컴파일된 바이너리 내보내기`)로 생성한 일반 `.hex` 파일을 Intel HEX 사전 검증 후 보드에 직접 플래싱하고 `9600 baud`로 리셋·단독 실행
+  - 포트 점유/CH340/부트로더 오류 시 한국어 해결 가이드 제공
+
+### 6.4 브랜드 & 라이트 UI 디자인 시스템
+- **피코 스카이 라이트 테마**: 상단 바 `#0294DC` / 액센트 `#02A2EC` / 실행 버튼 `#2DD48F` / 강사 강조 `#FBBF24` + 밝은 도트 캔버스(`.clean-dot-bg`) 및 `PicoLogo` SVG 아이덴티티 적용
+- **전용 코드 에디터 (`CodeEditor.tsx`)**: 줄 번호, 아두이노 C++/파이썬 문법 하이라이팅, `Tab`/`Shift+Tab` 들여쓰기, `}` 자동 내어쓰기, `Ln/Col` 상태바, **오류 줄 빨간 배경 + `! 줄번호` 거터 하이라이트** 및 오류 항목 클릭 시 단일 커서 자동 점프 제공. 모든 레이어 줄 높이를 정수 `20px`로 통일하고 `transform: translate3d(...)`로 스크롤을 동기화해 가로 스크롤바 유무와 관계없이 마우스 클릭 오차 `0px` 유지
 
 ---
 
@@ -303,7 +334,24 @@ absY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
 ### 7.3 강사 스튜디오 (`src/components/LessonStudioModal.tsx`)
 1. **🏫 학교·날짜별 수업 편성**: 학교명·학년반·날짜·전용 방 코드 등록, 컨텐츠 라이브러리에서 차시 선택 및 `▲/▼` 순서 조립(예: `아두이노 공통 기초` LED 모듈을 어떤 아두이노 수업에도 재사용), **활동 블록 ON/OFF (`enabledModules`: 이론/판별/코드/작물/퀴즈/시리얼)** 조립, `이 수업 바로 시작`으로 즉시 학생 흐름 + 실시간 방송 개시
 2. **📚 학습 컨텐츠 라이브러리**: 차시 생성·복제·삭제·편집(기본 정보/이론/루브릭/퀴즈), 전체 커리큘럼 JSON 백업/복원 (`localStorage` 자동 영속화)
-3. **🌱 나만의 작물 재배 환경 시뮬레이션 (`src/data/crops.ts`, `RightPanel.tsx`)**: 학생이 원하는 작물(프리셋 5종 + 직접 입력)과 재배 환경(적정 토양 수분 %, 추후 확장을 위한 온도 °C · 일조량, 조사 메모)을 입력하고, `☀️ 자동 증발 테스트`로 자신이 수정한 급수 코드가 작물 성장도(0~100%)를 달성하는지 검증 → 세특 초안에 자동 반영
+3. **🌱 나만의 작물 조사 기록 & 개인 프로젝트 (`src/data/crops.ts`, `RightPanel.tsx`)**: 모듈 07 이론 탭에서 **농사로(`nongsaro.go.kr`)** 또는 **인공지능(AI, 출처 요청 필수)**으로 작물 물 요구·과습 조건을 조사하고, **「내 작물 조사 기록」**(작물 이름·출처·적정 수분 `최소 % ~ 최대 %`)을 입력하면 **코드 최상단 주석에만 자동 기록**됨(원클릭 자동 적용 제거). 학생은 주석을 보고 `LIMIT` 수정과 과습 시 노란 LED(`D11`) 조건문을 스스로 작성하며, 코드 탭 상단의 **`💡 힌트`** 토글에서 과습 변수(`OVER_LIMIT`) 및 `if / else if / else` 구조 뼈대만 참고 가능
+
+### 7.4 3차시 9개 모듈 스마트팜 커리큘럼 & 단방향 누적 진행 (`src/data/lessons.ts`, `src/engine/codeComposer.ts`, `src/App.tsx`)
+- **표준 핀맵**: 빨간 LED `D13` / 초록 LED `D12` / 노란 LED `D11` / 능동형 부저 `D7` / 토양 수분 센서 `A0` / L9110S 모터드라이버 `D5(A-IA)·D6(A-IB)`
+- **9개 모듈 구성** *(모듈 01 이론은 강사 슬라이드로 진행, 피코 클래스는 모듈 02부터 시작)*:
+  1. `mod02-arduino-start`: **모듈 02. 아두이노 시작하기** (`5V`/`GND` 전원 줄 유연 판별 — 합선 없이 서로 다른 가로 전원 줄이면 100% 통과)
+  2. `mod03-1-red-led`: **모듈 03-1. 빨간 LED 켜기 (기본)** (`D13` + `220Ω` 직접 연결·점등 테스트)
+  3. `mod03-2-green-led`: **모듈 03-2. 미션 1: 초록 LED 추가 (`D12`)** (`const int GREEN =   ;`, `digitalWrite(   ,   );` 빈칸 채우기)
+  4. `mod03-3-yellow-led`: **모듈 03-3. 미션 2: 노란 LED 직접 추가 (`D11`)** (코드 4곳 직접 작성)
+  5. `mod04-soil-sensor`: **모듈 04. 수분 센서 읽기 & 보정** (`A0`, `DRY`/`WET` 측정, `map()`·`constrain()` `%` 변환)
+  6. `mod05-1-buzzer-sound`: **모듈 05-1. 피에조 부저 소리내기** (`D7` 단독 소리 테스트)
+  7. `mod05-2-dry-alert`: **모듈 05-2. 흙이 마르면 알리기 (기준치 미션)** (`DRY`/`WET`/`LIMIT` `if`문 적용 + 초록 LED `D12` 도전 미션)
+  8. `mod06-water-pump`: **모듈 06. 펌프로 물 주기** (L9110S `D5·D6` + 워터펌프, `pumpOn()` 2초 급수 + `WAIT_TIME` 5초 대기)
+  9. `mod07-my-crop-project`: **모듈 07. [개인 프로젝트] 우리 작물 맞춤 화분** (농사로·AI 조사 기록 주석 반영, `LIMIT` 직접 수정 및 과습 시 노란 LED 조건문 도전)
+- **수업 진행 규칙**:
+  - **기본 빈 배선 유지**: 모든 모듈은 기본 진입 시 전선 미연결 상태이며, 단계 이동 시에도 `initialWires`를 자동 주입하지 않고 앞 단계 배선 상태(비어 있으면 0개 그대로)를 유지.
+  - **단방향 누적 진행 & `이론` 탭 자동 선택**: 수업 진행 중 이전 단계 복귀 차단(`disabled` + `(완료 · 잠금)`). 다음 단계로 이동 시 오른쪽 패널은 **항상 `이론` 탭**이 자동 선택됨.
+  - **단계별 상태 기록(`stepRecords`) & 작성 코드 보존 누적**: `[다음 단계]` 이동 시 해당 단계의 회로 판별 결과와 코드 완성 여부를 `stepRecords`에 기록해 `판별` 탭에 표시. 필수 모듈 코드는 계속 누적되며, 미션 1·2 등에서 학생이 실제로 작성한 유효 구문(선언·`pinMode`·`digitalWrite`, 부분 작성 포함)은 이후 모든 단계에서 그대로 보존되고 건너뛴 미션 빈칸은 미반영.
 
 ---
 

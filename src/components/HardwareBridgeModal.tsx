@@ -9,8 +9,10 @@ import {
   AlertTriangle,
   Droplets,
   RefreshCw,
+  FileCode2,
 } from 'lucide-react';
 import { BridgeStatus, PicoSerialBridge } from '../engine/webSerialBridge';
+import { parseIntelHex } from '../engine/stk500Uploader';
 
 interface HardwareBridgeModalProps {
   isOpen: boolean;
@@ -130,6 +132,12 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   const [analogValues, setAnalogValues] = useState<Record<number, number | null>>({});
   const [pollingA0, setPollingA0] = useState(false);
   const [hasBuiltinHex, setHasBuiltinHex] = useState(false);
+  const [selectedSketchHex, setSelectedSketchHex] = useState<{
+    name: string;
+    text: string;
+    bytes: number;
+  } | null>(null);
+  const [sketchSuccessMsg, setSketchSuccessMsg] = useState<string | null>(null);
 
   // Check if a pre-compiled public/firmware/pico_bridge_uno.hex exists on the server
   useEffect(() => {
@@ -228,6 +236,53 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   const handleUploadHexFile = async (file: File) => {
     const text = await file.text();
     await handleFlashHexText(text);
+  };
+
+  const handleSelectSketchHexFile = async (file: File) => {
+    setError(null);
+    setSketchSuccessMsg(null);
+    try {
+      const text = await file.text();
+      const parsed = parseIntelHex(text);
+      setSelectedSketchHex({
+        name: file.name,
+        text,
+        bytes: parsed.byteLength,
+      });
+    } catch (err) {
+      setSelectedSketchHex(null);
+      setError(formatHardwareError(err, '유효한 Arduino IDE .hex 파일이 아닙니다.'));
+    }
+  };
+
+  const handleFlashSketchHex = async () => {
+    if (!selectedSketchHex) return;
+    setError(null);
+    setSketchSuccessMsg(null);
+    setBusy(true);
+    setFlashPct(0);
+    setFlashStage(`${selectedSketchHex.name} 업로드 준비 중...`);
+    setFlashLogs([]);
+    try {
+      await bridge.flashSketchHex(
+        selectedSketchHex.text,
+        selectedSketchHex.name,
+        (pct, stage) => {
+          setFlashPct(pct);
+          setFlashStage(stage);
+        },
+        (msg) => {
+          setFlashLogs((prev) => [...prev.slice(-30), msg]);
+        }
+      );
+      setSketchSuccessMsg(
+        `${selectedSketchHex.name} (${selectedSketchHex.bytes.toLocaleString()} bytes) 아두이노 업로드 완료! 보드에서 바로 실행 중입니다.`
+      );
+    } catch (err) {
+      setError(formatHardwareError(err, '스케치(.hex) 업로드에 실패했습니다.'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const togglePin = async (pin: number) => {
@@ -435,6 +490,72 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Step 2.5: Direct Arduino IDE Sketch (.hex) Upload to Board */}
+          <div className="p-4 rounded-xl bg-white border border-[#BAE6FD] space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <div className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <FileCode2 className="w-4 h-4 text-[#02A2EC]" />
+                  Arduino IDE 컴파일 파일(.hex) 아두이노에 직접 업로드
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Arduino IDE에서 <strong>스케치 → 컴파일된 바이너리 내보내기</strong>로 만든 <code>.hex</code> 파일을 선택해 보드에 바로 다운로드(업로드)합니다.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border font-semibold transition-colors ${
+                  busy
+                    ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700 cursor-pointer'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {selectedSketchHex ? '다른 .hex 파일 선택' : '.hex 파일 선택'}
+                <input
+                  type="file"
+                  accept=".hex"
+                  disabled={busy}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleSelectSketchHexFile(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={handleFlashSketchHex}
+                disabled={status === 'disconnected' || busy || !selectedSketchHex}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-bold disabled:opacity-40 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                아두이노에 업로드
+              </button>
+
+              {selectedSketchHex && (
+                <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#E0F5FE] text-[#0369A1] border border-[#BAE6FD]">
+                  {selectedSketchHex.name} ({selectedSketchHex.bytes.toLocaleString()} B)
+                </span>
+              )}
+            </div>
+
+            {sketchSuccessMsg && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-[#2DD48F]/60 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{sketchSuccessMsg}</span>
+              </div>
+            )}
+
+            <p className="text-[10.5px] text-slate-400">
+              ※ 일반 스케치(.hex)를 업로드하면 보드가 해당 스케치를 단독 실행합니다. 나중에 웹 실시간 핀 테스트가 다시 필요하면 위의 [내장 피코 브릿지 자동 설치]를 눌러주세요.
+            </p>
           </div>
 
           {/* Step 3: One-Click Hardware Pin Test Panel (active when bridge is connected) */}

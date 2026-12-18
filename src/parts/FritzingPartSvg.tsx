@@ -149,12 +149,40 @@ export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({
 
     case 'breadboard-half':
       return (
-        <img
-          src="/fritzing/breadboard-400.svg"
-          alt="400-Hole Breadboard"
-          draggable={false}
-          className="w-full h-full object-fill pointer-events-none select-none drop-shadow-md"
-        />
+        <div className="relative w-full h-full pointer-events-none select-none">
+          <img
+            src="/fritzing/breadboard-400.svg"
+            alt="400-Hole Breadboard"
+            draggable={false}
+            className="w-full h-full object-fill pointer-events-none select-none drop-shadow-md"
+          />
+          {/* Clear + (Red) and - (Blue) power rail markings matching catalog.ts pin rails */}
+          <svg
+            viewBox="0 0 245.037 151.2"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+          >
+            {/* Top - (Blue, cy=7.2) */}
+            <line x1="20" y1="2.8" x2="225" y2="2.8" stroke="#2563EB" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+            <text x="11" y="9.2" fill="#2563EB" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">−</text>
+            <text x="230" y="9.2" fill="#2563EB" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">−</text>
+
+            {/* Top + (Red, cy=14.4) */}
+            <line x1="20" y1="18.6" x2="225" y2="18.6" stroke="#DC2626" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+            <text x="11" y="16.8" fill="#DC2626" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">+</text>
+            <text x="230" y="16.8" fill="#DC2626" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">+</text>
+
+            {/* Bottom - (Blue, cy=136.8) */}
+            <line x1="20" y1="132.4" x2="225" y2="132.4" stroke="#2563EB" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+            <text x="11" y="139" fill="#2563EB" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">−</text>
+            <text x="230" y="139" fill="#2563EB" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">−</text>
+
+            {/* Bottom + (Red, cy=144.0) */}
+            <line x1="20" y1="148.4" x2="225" y2="148.4" stroke="#DC2626" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+            <text x="11" y="146.5" fill="#DC2626" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">+</text>
+            <text x="230" y="146.5" fill="#DC2626" fontSize="6.5" fontWeight="bold" fontFamily="sans-serif">+</text>
+          </svg>
+        </div>
       );
 
     case 'soil-moisture':

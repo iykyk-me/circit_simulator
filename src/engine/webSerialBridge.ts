@@ -258,6 +258,56 @@ export class PicoSerialBridge {
     }
   }
 
+  /** Flashes a user-compiled Arduino IDE Intel HEX (.hex) sketch directly onto the connected Uno */
+  async flashSketchHex(
+    hexText: string,
+    fileName?: string,
+    onProgress?: (percent: number, stage: string) => void,
+    onLog?: (msg: string) => void
+  ): Promise<boolean> {
+    if (!this.port) {
+      throw new Error('먼저 [USB 연결] 버튼으로 아두이노 보드를 연결해 주세요.');
+    }
+
+    const label = fileName ? `${fileName}` : '스케치(.hex)';
+    this.setStatus('flashing', `${label} 아두이노 업로드 중...`);
+    await this.stopReadLoop();
+
+    try {
+      await uploadHexToUno(this.port, hexText, onProgress, onLog);
+      try {
+        await this.port.close();
+      } catch {
+        // ignore
+      }
+      await sleep(150);
+      // Reopen at standard 9600 baud so the Uno resets cleanly and runs the uploaded sketch
+      await this.port.open({ baudRate: 9600 });
+      await sleep(300);
+      this.startReadLoop();
+      this.setStatus(
+        'connected-no-bridge',
+        `🎉 ${label} 아두이노 업로드 완료! 보드에서 바로 실행 중입니다.`
+      );
+      return true;
+    } catch (err) {
+      try {
+        await this.port.close();
+      } catch {
+        // ignore
+      }
+      try {
+        await sleep(100);
+        await this.port.open({ baudRate: 115200 });
+        this.startReadLoop();
+      } catch {
+        // ignore
+      }
+      this.setStatus('connected-no-bridge', err instanceof Error ? err.message : '업로드 실패');
+      throw err;
+    }
+  }
+
   async disconnect() {
     await this.stopReadLoop();
     if (this.port) {

@@ -13,7 +13,7 @@ import {
   Usb,
 } from 'lucide-react';
 import { DEFAULT_LESSONS } from './data/lessons';
-import { ClassSchedule, CropProfile, Lesson, PartDefinition, PlacedPart, SimulationState, Wire } from './types/circuit';
+import { ClassSchedule, CropProfile, Lesson, PartDefinition, PlacedPart, SimulationState, StepRecord, Wire } from './types/circuit';
 import { CROP_PRESETS } from './data/crops';
 import { getPartDefinition } from './parts/catalog';
 import {
@@ -23,9 +23,12 @@ import {
 } from './engine/netlist';
 import { analyzeCodeVsCircuit } from './engine/codeCircuitMatcher';
 import {
+  ArduinoSketchError,
   compileArduinoSketch,
+  diagnoseRuntimeError,
   normalizeArduinoPin,
 } from './engine/arduinoRuntime';
+import { composeCumulativeCode, evaluateStepRecord } from './engine/codeComposer';
 import { PartsSidebar } from './components/PartsSidebar';
 import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { RightPanel } from './components/RightPanel';
@@ -97,31 +100,41 @@ function decodeSharePayload(encoded: string): {
   return null;
 }
 
-const LESSONS_STORAGE_KEY = 'smartfarm_lessons_v2';
-const SCHEDULES_STORAGE_KEY = 'smartfarm_schedules_v1';
+const LESSONS_STORAGE_KEY = 'smartfarm_lessons_3session_v8';
+const SCHEDULES_STORAGE_KEY = 'smartfarm_schedules_3session_v3';
 
 const DEFAULT_SCHEDULES: ClassSchedule[] = [
   {
     id: 'sched-sample-1',
-    schoolName: '스마트팜 기초반 (예시)',
-    classGroup: '1회차 · 2시간',
+    schoolName: '스마트팜 3차시 체험 (전체)',
+    classGroup: '3차시 · 모듈 02~07',
     date: new Date().toISOString().slice(0, 10),
     roomCode: '4821',
-    memo: 'LED 확장 미션 + 토양 수분 센서 연동',
-    lessonIds: ['step1-led-resistor', 'step2-soil-sensor'],
+    memo: '아두이노 시작 → LED(기본/미션1/미션2) → 수분센서 → 부저/경보 → 워터펌프 → 개인 프로젝트',
+    lessonIds: [
+      'mod02-arduino-start',
+      'mod03-1-red-led',
+      'mod03-2-green-led',
+      'mod03-3-yellow-led',
+      'mod04-soil-sensor',
+      'mod05-1-buzzer-sound',
+      'mod05-2-dry-alert',
+      'mod06-water-pump',
+      'mod07-my-crop-project',
+    ],
   },
   {
     id: 'sched-sample-2',
-    schoolName: '스마트팜 심화반 (예시)',
-    classGroup: '전 과정 · 4단계',
+    schoolName: '스마트팜 1차시 기초 (예시)',
+    classGroup: '1차시 · 모듈 02~03',
     date: new Date().toISOString().slice(0, 10),
     roomCode: '7392',
-    memo: 'LED → 토양 수분 센서 → 부저 → 워터펌프 완성',
+    memo: '아두이노 시작하기 + 빨간 LED + 미션 1(초록) + 미션 2(노랑)',
     lessonIds: [
-      'step1-led-resistor',
-      'step2-soil-sensor',
-      'step3-piezo-buzzer',
-      'step4-smartfarm-complete',
+      'mod02-arduino-start',
+      'mod03-1-red-led',
+      'mod03-2-green-led',
+      'mod03-3-yellow-led',
     ],
   },
 ];
@@ -132,7 +145,13 @@ export default function App() {
       const saved = localStorage.getItem(LESSONS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Lesson[];
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id) return parsed;
+        const isLegacyOnly =
+          Array.isArray(parsed) &&
+          parsed.length > 0 &&
+          parsed.every((l) => typeof l.id === 'string' && l.id.startsWith('step'));
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id && !isLegacyOnly) {
+          return parsed;
+        }
       }
     } catch {
       // fallback to default
@@ -239,8 +258,35 @@ export default function App() {
     let cancelled = false;
     fetchTeacherWorkspace(teacherAuth).then((res) => {
       if (cancelled) return;
-      if (res.lessons) setLessons(res.lessons);
-      if (res.schedules) setSchedules(res.schedules);
+      if (res.lessons) {
+        // Ensure mod03-3-yellow-led exists if cloud workspace predates mission 1/2 split, and never auto-wire default lessons
+        const cloudLessons = res.lessons.map((l) => {
+          const isDefault = DEFAULT_LESSONS.some((d) => d.id === l.id);
+          return isDefault ? { ...l, initialWires: undefined } : l;
+        });
+        const hasMission2 = cloudLessons.some((l) => l.id === 'mod03-3-yellow-led');
+        const mission1Idx = cloudLessons.findIndex((l) => l.id === 'mod03-2-green-led');
+        const defaultMission2 = DEFAULT_LESSONS.find((d) => d.id === 'mod03-3-yellow-led');
+        if (!hasMission2 && mission1Idx >= 0 && defaultMission2) {
+          cloudLessons.splice(mission1Idx + 1, 0, defaultMission2);
+        }
+        setLessons(cloudLessons);
+      }
+      if (res.schedules) {
+        const syncedSchedules = res.schedules.map((s) => {
+          if (
+            s.lessonIds.includes('mod03-2-green-led') &&
+            !s.lessonIds.includes('mod03-3-yellow-led')
+          ) {
+            const idx = s.lessonIds.indexOf('mod03-2-green-led');
+            const nextIds = [...s.lessonIds];
+            nextIds.splice(idx + 1, 0, 'mod03-3-yellow-led');
+            return { ...s, lessonIds: nextIds };
+          }
+          return s;
+        });
+        setSchedules(syncedSchedules);
+      }
       cloudLoadedRef.current = true;
     });
     return () => {
@@ -298,7 +344,18 @@ export default function App() {
     future: Array<{ parts: PlacedPart[]; wires: Wire[] }>;
   }>({ past: [], future: [] });
   const [code, setCode] = useState<string>(currentLesson.exampleCode);
+  const [stepStarterCode, setStepStarterCode] = useState<string>(currentLesson.exampleCode);
+  const [stepRecords, setStepRecords] = useState<Record<string, StepRecord>>({});
   const [wireColor, setWireColor] = useState<string>(WIRE_COLORS[0].hex);
+
+  const handleCodeChange = useCallback((nextCode: string) => {
+    setCode(nextCode);
+    setSim((prev) =>
+      prev.codeErrors?.length || prev.runtimeError
+        ? { ...prev, codeErrors: [], runtimeError: null }
+        : prev
+    );
+  }, []);
 
   // Simulation state
   const [sim, setSim] = useState<SimulationState>({
@@ -317,6 +374,7 @@ export default function App() {
     lcdLines: ['                ', '                '],
     serialLogs: [],
     runtimeError: null,
+    codeErrors: [],
   });
 
   // Refs for interval access
@@ -336,13 +394,18 @@ export default function App() {
   const serialLineBufferRef = useRef<string>('');
   const runIdRef = useRef<number>(0);
 
+  const visibleFlowLessons = useMemo(
+    () => (isTeacherMode ? lessons : activeFlowLessons),
+    [isTeacherMode, lessons, activeFlowLessons]
+  );
+
   const currentLessonIndex = useMemo(
-    () => activeFlowLessons.findIndex((l) => l.id === currentLesson.id),
-    [activeFlowLessons, currentLesson.id]
+    () => visibleFlowLessons.findIndex((l) => l.id === currentLesson.id),
+    [visibleFlowLessons, currentLesson.id]
   );
   const nextLesson =
-    currentLessonIndex >= 0 && currentLessonIndex < activeFlowLessons.length - 1
-      ? activeFlowLessons[currentLessonIndex + 1]
+    currentLessonIndex >= 0 && currentLessonIndex < visibleFlowLessons.length - 1
+      ? visibleFlowLessons[currentLessonIndex + 1]
       : null;
 
   // On first load, check for #share=... URL hash
@@ -566,8 +629,10 @@ export default function App() {
         stopSimulation();
         setCurrentLessonId(firstLesson.id);
         setParts(firstLesson.initialParts.map((p) => ({ ...p })));
-        setWires((firstLesson.initialWires || []).map((w) => ({ ...w })));
+        setWires([]);
         setCode(firstLesson.exampleCode);
+        setStepStarterCode(firstLesson.exampleCode);
+        setStepRecords({});
       }
     }
     // Also start the teacher broadcast room with this school/date's dedicated room code!
@@ -578,30 +643,39 @@ export default function App() {
     return () => disconnectChannel();
   }, [disconnectChannel]);
 
-  // Switch lesson: when advancing to a later stage, preserve existing parts & wires and ONLY add new parts!
+  // Switch lesson: forward-only during class; record current step state (validation + code),
+  // keep student's wires as-is (never auto-wire when empty), and compose cumulative code.
   const handleSelectLesson = (lessonId: string) => {
+    const nextIdx = visibleFlowLessons.findIndex((l) => l.id === lessonId);
+    if (nextIdx === -1 || nextIdx <= currentLessonIndex) return;
     stopSimulation();
-    const nextIdx = lessons.findIndex((l) => l.id === lessonId);
-    if (nextIdx === -1) return;
-    const next = lessons[nextIdx];
 
-    if (nextIdx > currentLessonIndex) {
-      setParts((prevParts) => {
-        const existingIds = new Set(prevParts.map((p) => p.id));
-        const existingTypes = new Set(prevParts.map((p) => p.type));
-        const additions = next.initialParts
-          .filter((np) => !existingIds.has(np.id) && !existingTypes.has(np.type))
-          .map((np) => ({ ...np }));
-        return [...prevParts, ...additions];
-      });
-      // Keep all existing wires untouched!
-    } else {
-      setParts(next.initialParts.map((p) => ({ ...p })));
-      setWires((next.initialWires || []).map((w) => ({ ...w })));
-    }
+    // 1. Record current step's circuit validation & code status before moving forward
+    const currentRecord = evaluateStepRecord(currentLesson, validation, code, stepStarterCode);
+    const updatedRecords: Record<string, StepRecord> = {
+      ...stepRecords,
+      [currentLesson.id]: currentRecord,
+    };
+    setStepRecords(updatedRecords);
 
+    const next = visibleFlowLessons[nextIdx];
+
+    // 2. Keep existing parts and add only new parts introduced in the next step
+    setParts((prevParts) => {
+      const existingIds = new Set(prevParts.map((p) => p.id));
+      const existingTypes = new Set(prevParts.map((p) => p.type));
+      const additions = next.initialParts
+        .filter((np) => !existingIds.has(np.id) && !existingTypes.has(np.type))
+        .map((np) => ({ ...np }));
+      return [...prevParts, ...additions];
+    });
+    // 3. Keep student's wires strictly as-is (empty stays empty; never auto-wire on step change)
+
+    // 4. Compose cumulative code (required modules accumulate; missions included only if completed)
+    const nextCode = composeCumulativeCode(next, code, updatedRecords);
     setCurrentLessonId(next.id);
-    setCode(next.exampleCode);
+    setCode(nextCode);
+    setStepStarterCode(nextCode);
   };
 
   // Live Circuit Validation (lesson rules + live code-to-circuit pin matching!)
@@ -662,6 +736,7 @@ export default function App() {
       buzzerOn: false,
       lcdLines: ['                ', '                '],
       runtimeError: null,
+      codeErrors: [],
     }));
   }, []);
 
@@ -791,7 +866,7 @@ export default function App() {
 
     try {
       const compiled = compileArduinoSketch(code, api);
-      setSim((prev) => ({ ...prev, isRunning: true, runtimeError: null }));
+      setSim((prev) => ({ ...prev, isRunning: true, runtimeError: null, codeErrors: [] }));
 
       (async () => {
         try {
@@ -828,13 +903,32 @@ export default function App() {
         } catch (err) {
           if (err instanceof Error && err.message === '__STOPPED__') return;
           if (runIdRef.current !== myRunId) return;
-          const msg = err instanceof Error ? err.message : String(err);
-          setSim((prev) => ({ ...prev, runtimeError: `실행 오류: ${msg}`, isRunning: false }));
+          const diag = diagnoseRuntimeError(code, err);
+          setSim((prev) => ({
+            ...prev,
+            runtimeError: `${diag.line}번 줄: ${diag.message}`,
+            codeErrors: [diag],
+            isRunning: false,
+          }));
         }
       })();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setSim((prev) => ({ ...prev, runtimeError: msg, isRunning: false }));
+      if (err instanceof ArduinoSketchError) {
+        setSim((prev) => ({
+          ...prev,
+          runtimeError: err.message,
+          codeErrors: err.diagnostics,
+          isRunning: false,
+        }));
+      } else {
+        const diag = diagnoseRuntimeError(code, err);
+        setSim((prev) => ({
+          ...prev,
+          runtimeError: `${diag.line}번 줄: ${diag.message}`,
+          codeErrors: [diag],
+          isRunning: false,
+        }));
+      }
     }
   };
 
@@ -1206,13 +1300,21 @@ export default function App() {
               onChange={(e) => handleSelectLesson(e.target.value)}
               className="max-w-[175px] md:max-w-[220px] xl:max-w-[280px] truncate bg-[#0369A1]/55 hover:bg-[#0369A1]/75 border border-white/25 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-white/70 transition-colors cursor-pointer"
             >
-              {(isTeacherMode ? lessons : activeFlowLessons).map((l) => (
-                <option key={l.id} value={l.id} className="bg-white text-[#0F172A]">
-                  {l.courseName ? `[${l.courseName}] ` : ''}
-                  {l.title}
-                  {l.enabledInFlow === false ? ' (숨김)' : ''}
-                </option>
-              ))}
+              {visibleFlowLessons.map((l, lIdx) => {
+                const isPast = lIdx >= 0 && lIdx < currentLessonIndex;
+                return (
+                  <option
+                    key={l.id}
+                    value={l.id}
+                    disabled={isPast}
+                    className={isPast ? 'bg-slate-100 text-slate-400' : 'bg-white text-[#0F172A]'}
+                  >
+                    {l.courseName ? `[${l.courseName}] ` : ''}
+                    {l.title}
+                    {isPast ? ' (완료 · 잠금)' : l.enabledInFlow === false ? ' (숨김)' : ''}
+                  </option>
+                );
+              })}
             </select>
             {nextLesson && (
               <button
@@ -1427,10 +1529,11 @@ export default function App() {
             lesson={currentLesson}
             parts={parts}
             code={code}
-            onCodeChange={setCode}
+            onCodeChange={handleCodeChange}
             validation={validation}
             codeMatch={codeMatch}
             sim={sim}
+            stepRecords={stepRecords}
             isTeacherMode={isTeacherMode}
             onSoilMoistureChange={(percent) => {
               setSim((prev) => ({

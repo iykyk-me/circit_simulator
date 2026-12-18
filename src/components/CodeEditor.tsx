@@ -1,9 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CodeDiagnosticError } from '../types/circuit';
 
 interface CodeEditorProps {
   value: string;
   onChange: (next: string) => void;
   minHeight?: number;
+  errorLines?: CodeDiagnosticError[];
+  focusLine?: { line: number; seq: number } | null;
 }
 
 const KEYWORDS = new Set([
@@ -73,14 +76,68 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   value,
   onChange,
   minHeight = 240,
+  errorLines = [],
+  focusLine = null,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const preRef = useRef<HTMLPreElement>(null);
-  const gutterRef = useRef<HTMLDivElement>(null);
+  const preInnerRef = useRef<HTMLPreElement>(null);
+  const bgInnerRef = useRef<HTMLDivElement>(null);
+  const gutterInnerRef = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
+
+  const errorMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const err of errorLines) {
+      if (!map.has(err.line)) map.set(err.line, err.message);
+    }
+    return map;
+  }, [errorLines]);
 
   const lineCount = useMemo(() => Math.max(1, value.split('\n').length), [value]);
   const highlightedHtml = useMemo(() => highlightCode(value), [value]);
+
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  const applyScrollTransform = () => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const top = ta.scrollTop;
+    const left = ta.scrollLeft;
+    if (preInnerRef.current) {
+      preInnerRef.current.style.transform = `translate3d(${-left}px, ${-top}px, 0)`;
+    }
+    if (bgInnerRef.current) {
+      bgInnerRef.current.style.transform = `translate3d(0, ${-top}px, 0)`;
+    }
+    if (gutterInnerRef.current) {
+      gutterInnerRef.current.style.transform = `translate3d(0, ${-top}px, 0)`;
+    }
+  };
+
+  // Jump cursor & scroll to a specific error line ONLY when focusLine changes (never on typing)
+  useEffect(() => {
+    if (!focusLine || !textareaRef.current) return;
+    const ta = textareaRef.current;
+    const lines = valueRef.current.split('\n');
+    const clampedLine = Math.max(1, Math.min(lines.length, focusLine.line));
+    let charIndex = 0;
+    for (let i = 0; i < clampedLine - 1; i++) {
+      charIndex += lines[i].length + 1;
+    }
+    const lineText = lines[clampedLine - 1] || '';
+    const leadingSpaces = lineText.match(/^(\s*)/)?.[1].length || 0;
+    const cursorPos = charIndex + leadingSpaces;
+
+    ta.focus();
+    ta.selectionStart = cursorPos;
+    ta.selectionEnd = cursorPos;
+    const targetTop = Math.max(0, (clampedLine - 3) * 20);
+    ta.scrollTop = targetTop;
+    applyScrollTransform();
+    requestAnimationFrame(applyScrollTransform);
+    setCursor({ line: clampedLine, col: leadingSpaces + 1 });
+  }, [focusLine]);
 
   const updateCursor = (ta: HTMLTextAreaElement | null) => {
     if (!ta) return;
@@ -94,15 +151,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   };
 
   const syncScroll = () => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    if (preRef.current) {
-      preRef.current.scrollTop = ta.scrollTop;
-      preRef.current.scrollLeft = ta.scrollLeft;
-    }
-    if (gutterRef.current) {
-      gutterRef.current.scrollTop = ta.scrollTop;
-    }
+    applyScrollTransform();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -202,35 +251,70 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       style={{ minHeight }}
     >
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        {/* Line Numbers Gutter */}
+        {/* Line Numbers Gutter (exact 20px rows, translate3d synced to textarea scrollTop) */}
         <div
-          ref={gutterRef}
           aria-hidden="true"
-          className="w-10 shrink-0 bg-slate-50 border-r border-slate-200/80 py-3 text-right font-mono text-[11px] leading-[1.65] text-slate-400 select-none overflow-hidden"
+          className="w-11 shrink-0 bg-slate-50 border-r border-slate-200/80 text-right font-mono text-[11px] leading-[20px] text-slate-400 select-none overflow-hidden"
         >
-          {Array.from({ length: lineCount }, (_, i) => {
-            const isCurrent = i + 1 === cursor.line;
-            return (
-              <div
-                key={i}
-                className={`pr-2 ${
-                  isCurrent ? 'bg-[#E0F5FE] text-[#0284C7] font-bold' : ''
-                }`}
-              >
-                {i + 1}
-              </div>
-            );
-          })}
+          <div ref={gutterInnerRef} className="pt-3 pb-10 will-change-transform">
+            {Array.from({ length: lineCount }, (_, i) => {
+              const lineNum = i + 1;
+              const isError = errorMap.has(lineNum);
+              const isCurrent = lineNum === cursor.line;
+              return (
+                <div
+                  key={i}
+                  title={isError ? errorMap.get(lineNum) : undefined}
+                  className={`h-[20px] leading-[20px] pr-2 ${
+                    isError
+                      ? 'bg-rose-100 text-rose-700 font-extrabold'
+                      : isCurrent
+                      ? 'bg-[#E0F5FE] text-[#0284C7] font-bold'
+                      : ''
+                  }`}
+                >
+                  {isError ? `! ${lineNum}` : lineNum}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Synchronized Highlight + Editable Textarea */}
+        {/* Synchronized Error Background + Syntax Highlight + Editable Textarea (exact 20px rows, zero scroll-clamp drift) */}
         <div className="relative flex-1 overflow-hidden">
-          <pre
-            ref={preRef}
+          <div
             aria-hidden="true"
-            className="absolute inset-0 m-0 p-3 font-mono text-xs leading-[1.65] text-[#0F172A] whitespace-pre overflow-hidden pointer-events-none"
-            dangerouslySetInnerHTML={{ __html: highlightedHtml }}
-          />
+            className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+          >
+            <div ref={bgInnerRef} className="pt-3 pb-10 font-mono text-xs leading-[20px] will-change-transform">
+              {Array.from({ length: lineCount }, (_, i) => {
+                const lineNum = i + 1;
+                const isError = errorMap.has(lineNum);
+                return (
+                  <div
+                    key={i}
+                    className={
+                      isError
+                        ? 'h-[20px] leading-[20px] w-full bg-rose-100/80 border-l-[3px] border-rose-500'
+                        : 'h-[20px] leading-[20px] w-full'
+                    }
+                  >
+                    &nbsp;
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 overflow-hidden pointer-events-none"
+          >
+            <pre
+              ref={preInnerRef}
+              className="m-0 px-3 pt-3 pb-10 font-mono text-xs leading-[20px] text-[#0F172A] whitespace-pre will-change-transform"
+              dangerouslySetInnerHTML={{ __html: highlightedHtml }}
+            />
+          </div>
           <textarea
             ref={textareaRef}
             value={value}
@@ -245,7 +329,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             onSelect={(e) => updateCursor(e.currentTarget)}
             spellCheck={false}
             wrap="off"
-            className="relative z-10 w-full h-full m-0 p-3 bg-transparent text-transparent caret-[#0F172A] font-mono text-xs leading-[1.65] whitespace-pre overflow-auto resize-none focus:outline-none selection:bg-[#02A2EC]/25"
+            className="relative z-10 w-full h-full m-0 px-3 pt-3 pb-10 bg-transparent text-transparent caret-[#0F172A] font-mono text-xs leading-[20px] whitespace-pre overflow-auto resize-none focus:outline-none selection:bg-[#02A2EC]/25"
           />
         </div>
       </div>

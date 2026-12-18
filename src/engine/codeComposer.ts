@@ -1,0 +1,676 @@
+import { Lesson, StepCompletionStatus, StepRecord, ValidationResult } from '../types/circuit';
+
+const MISSION_IDS = new Set(['mod03-2-green-led', 'mod03-3-yellow-led']);
+
+/** Pin/config identifiers managed by required (non-mission) modules */
+const CORE_IDENTIFIERS = new Set([
+  'LED',
+  'SOIL',
+  'BUZZER',
+  'A_IA',
+  'A_IB',
+  'DRY',
+  'WET',
+  'LIMIT',
+  'WATER_TIME',
+  'WAIT_TIME',
+]);
+
+export function isMissionLessonId(lessonId: string): boolean {
+  return MISSION_IDS.has(lessonId);
+}
+
+/** Remove C/C++ line comments and block comments so commented-out hints do not count as active code */
+function stripComments(code: string): string {
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\n]*/g, '');
+}
+
+/** Extract a numeric constant value from student code if modified (e.g., DRY, WET, LIMIT) */
+function extractIntConst(code: string, name: string, fallback: number): number {
+  const active = stripComments(code);
+  const re = new RegExp(`\\b${name}\\s*=\\s*(\\d+)`);
+  const m = active.match(re);
+  if (m) {
+    const val = parseInt(m[1], 10);
+    if (!Number.isNaN(val)) return val;
+  }
+  return fallback;
+}
+
+/** Extract the body of a top-level function like `setup` or `loop` using brace matching */
+function extractFunctionBody(code: string, fnName: string): string {
+  const re = new RegExp(`\\bvoid\\s+${fnName}\\s*\\([^)]*\\)\\s*\\{`);
+  const m = re.exec(code);
+  if (!m) return '';
+  let depth = 1;
+  let i = m.index + m[0].length;
+  const start = i;
+  while (i < code.length && depth > 0) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') depth--;
+    i++;
+  }
+  return depth === 0 ? code.slice(start, i - 1) : '';
+}
+
+interface PreservedStudentAdditions {
+  /** Extra top-level declarations written by the student (e.g. `const int YELLOW = 11;`, `const int GREEN = 12;`) */
+  extraDecls: string[];
+  /** Extra identifier names declared in extraDecls */
+  declaredNames: Set<string>;
+  /** Extra `pinMode(...)` lines written by the student in setup() */
+  extraSetupLines: string[];
+  /** Extra `digitalWrite(..., HIGH)` lines written by the student in loop() */
+  extraHighLines: string[];
+  /** Extra `digitalWrite(..., LOW)` lines written by the student in loop() */
+  extraLowLines: string[];
+  /** Identifiers that have active digitalWrite HIGH or LOW in loop() */
+  activeOutputVars: Set<string>;
+}
+
+/**
+ * Extract student-authored additions from the previous step's code so that whatever the student
+ * actually wrote (even partial work like only `const int YELLOW = 11;`) is ALWAYS preserved
+ * in subsequent steps, while unfilled blanks or skipped mission placeholders are omitted.
+ */
+function extractStudentAdditions(prevCode: string): PreservedStudentAdditions {
+  const extraDecls: string[] = [];
+  const declaredNames = new Set<string>();
+  const extraSetupLines: string[] = [];
+  const extraHighLines: string[] = [];
+  const extraLowLines: string[] = [];
+  const activeOutputVars = new Set<string>();
+
+  // 1. Top-level declarations before first function definition
+  const firstFnIdx = prevCode.search(/\b(?:void|int|long|float|double|bool|boolean|String)\s+[A-Za-z_]\w*\s*\(/);
+  const topSection = firstFnIdx >= 0 ? prevCode.slice(0, firstFnIdx) : prevCode;
+
+  for (const rawLine of topSection.split('\n')) {
+    const codeOnly = stripComments(rawLine).trim();
+    if (!codeOnly) continue;
+    // Skip unfilled blanks like `const int GREEN =   ;`
+    if (/=\s*;/.test(codeOnly)) continue;
+
+    // Match `const int NAME = VAL;` or `int NAME = VAL;`
+    const varMatch = codeOnly.match(
+      /^(?:const\s+)?(?:unsigned\s+)?(?:int|byte|long|float|double|bool|boolean|char|String)\s+([A-Za-z_]\w*)\s*=\s*[^;]+;/
+    );
+    if (varMatch) {
+      const name = varMatch[1];
+      if (!CORE_IDENTIFIERS.has(name) && !declaredNames.has(name)) {
+        declaredNames.add(name);
+        extraDecls.push(rawLine.trim());
+      }
+      continue;
+    }
+
+    // Match `#define NAME VAL`
+    const defMatch = codeOnly.match(/^#define\s+([A-Za-z_]\w*)\s+\S+/);
+    if (defMatch) {
+      const name = defMatch[1];
+      if (!CORE_IDENTIFIERS.has(name) && !declaredNames.has(name)) {
+        declaredNames.add(name);
+        extraDecls.push(rawLine.trim());
+      }
+    }
+  }
+
+  // 2. setup() extra pinMode lines
+  const setupBody = extractFunctionBody(prevCode, 'setup');
+  const seenSetup = new Set<string>();
+  for (const rawLine of setupBody.split('\n')) {
+    const codeOnly = stripComments(rawLine).trim();
+    if (!codeOnly) continue;
+    const pmMatch = codeOnly.match(/^pinMode\s*\(\s*([A-Za-z_]\w*|\d+)\s*,\s*(OUTPUT|INPUT|INPUT_PULLUP)\s*\)\s*;/);
+    if (!pmMatch) continue;
+    const target = pmMatch[1];
+    if (CORE_IDENTIFIERS.has(target)) continue;
+    // Keep only if target is a numeric pin or was actually declared (avoids keeping orphaned `pinMode(GREEN, OUTPUT)` when mission 1 blank was skipped)
+    if (!/^\d+$/.test(target) && !declaredNames.has(target)) continue;
+    const normalized = `pinMode(${target}, ${pmMatch[2]});`;
+    if (!seenSetup.has(normalized)) {
+      seenSetup.add(normalized);
+      extraSetupLines.push(normalized);
+    }
+  }
+
+  // 3. loop() extra digitalWrite HIGH / LOW lines
+  const loopBody = extractFunctionBody(prevCode, 'loop');
+  const seenHigh = new Set<string>();
+  const seenLow = new Set<string>();
+  for (const rawLine of loopBody.split('\n')) {
+    const codeOnly = stripComments(rawLine).trim();
+    if (!codeOnly) continue;
+    // Skip unfilled blanks like `digitalWrite(   ,   );`
+    if (/\(\s*,|,\s*\)/.test(codeOnly)) continue;
+
+    const dwMatch = codeOnly.match(
+      /^digitalWrite\s*\(\s*([A-Za-z_]\w*|\d+)\s*,\s*(HIGH|LOW|1|0|true|false)\s*\)\s*;/
+    );
+    if (!dwMatch) continue;
+    const target = dwMatch[1];
+    const level = dwMatch[2];
+    if (CORE_IDENTIFIERS.has(target)) continue;
+    if (!/^\d+$/.test(target) && !declaredNames.has(target)) continue;
+
+    activeOutputVars.add(target);
+    if (level === 'HIGH' || level === '1' || level === 'true') {
+      const stmt = `digitalWrite(${target}, HIGH);`;
+      if (!seenHigh.has(stmt)) {
+        seenHigh.add(stmt);
+        extraHighLines.push(stmt);
+      }
+    } else {
+      const stmt = `digitalWrite(${target}, LOW);`;
+      if (!seenLow.has(stmt)) {
+        seenLow.add(stmt);
+        extraLowLines.push(stmt);
+      }
+    }
+  }
+
+  return {
+    extraDecls,
+    declaredNames,
+    extraSetupLines,
+    extraHighLines,
+    extraLowLines,
+    activeOutputVars,
+  };
+}
+
+/** Check whether student properly coded a pin's OUTPUT setup + HIGH/LOW blink */
+function checkLedBlinkCoded(code: string, pinNumber: number, preferredNames: string[]): {
+  ok: boolean;
+  missing: string[];
+} {
+  const active = stripComments(code);
+
+  const pinNames = new Set<string>([String(pinNumber), ...preferredNames]);
+  const declRe = new RegExp(
+    `(?:const\\s+)?(?:int|byte|long)\\s+([A-Za-z_]\\w*)\\s*=\\s*${pinNumber}\\b`,
+    'g'
+  );
+  let dm: RegExpExecArray | null;
+  let hasPinDecl = false;
+  while ((dm = declRe.exec(active)) !== null) {
+    pinNames.add(dm[1]);
+    hasPinDecl = true;
+  }
+  const defineRe = new RegExp(`#define\\s+([A-Za-z_]\\w*)\\s+${pinNumber}\\b`, 'g');
+  while ((dm = defineRe.exec(active)) !== null) {
+    pinNames.add(dm[1]);
+    hasPinDecl = true;
+  }
+
+  const nameGroup = Array.from(pinNames)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+
+  const hasPinMode = new RegExp(`pinMode\\s*\\(\\s*(?:${nameGroup})\\s*,\\s*OUTPUT\\s*\\)`).test(active);
+  const hasHigh = new RegExp(`digitalWrite\\s*\\(\\s*(?:${nameGroup})\\s*,\\s*(?:HIGH|1|true)\\s*\\)`).test(active);
+  const hasLow = new RegExp(`digitalWrite\\s*\\(\\s*(?:${nameGroup})\\s*,\\s*(?:LOW|0|false)\\s*\\)`).test(active);
+
+  const missing: string[] = [];
+  if (!hasPinDecl && !new RegExp(`digitalWrite\\s*\\(\\s*${pinNumber}\\s*,`).test(active)) {
+    missing.push(`핀 선언(${pinNumber})`);
+  }
+  if (!hasPinMode) missing.push('pinMode(OUTPUT)');
+  if (!hasHigh) missing.push('켜기(HIGH)');
+  if (!hasLow) missing.push('끄기(LOW)');
+
+  return { ok: missing.length === 0, missing };
+}
+
+/**
+ * Evaluate and record a step's completion state (circuit validation + added/modified code)
+ * so we can accurately judge whether each step/mission was properly completed.
+ */
+export function evaluateStepRecord(
+  lesson: Lesson,
+  validation: ValidationResult,
+  code: string,
+  starterCodeForStep: string
+): StepRecord {
+  const isMission = isMissionLessonId(lesson.id);
+  const codeModified = code.trim() !== starterCodeForStep.trim();
+
+  let codePassed = true;
+  let codeNote = codeModified ? '코드 수정됨' : '기본 코드 유지';
+  let circuitMissionPassed = validation.isValid && !validation.hasShortCircuit;
+
+  if (lesson.id === 'mod03-2-green-led') {
+    const check = checkLedBlinkCoded(code, 12, ['GREEN']);
+    codePassed = check.ok;
+    codeNote = check.ok
+      ? '초록 LED(D12) 깜빡임 코드 완성'
+      : `초록 LED 코드 미완성 (${check.missing.join(', ')})`;
+
+    const greenRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-green'));
+    circuitMissionPassed =
+      !validation.hasShortCircuit &&
+      greenRules.length > 0 &&
+      greenRules.every((r) => r.passed);
+  } else if (lesson.id === 'mod03-3-yellow-led') {
+    const check = checkLedBlinkCoded(code, 11, ['YELLOW']);
+    codePassed = check.ok;
+    codeNote = check.ok
+      ? '노란 LED(D11) 깜빡임 코드 완성'
+      : `노란 LED 코드 미완성 (${check.missing.join(', ')})`;
+
+    const yellowRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-yellow'));
+    circuitMissionPassed =
+      !validation.hasShortCircuit &&
+      yellowRules.length > 0 &&
+      yellowRules.every((r) => r.passed);
+  } else {
+    codePassed = true;
+    codeNote = validation.isValid
+      ? '회로 판별 통과'
+      : validation.score > 0
+      ? `회로 ${validation.score}% 연결`
+      : '배선 미연결';
+  }
+
+  let status: StepCompletionStatus;
+  if (isMission) {
+    if (circuitMissionPassed && codePassed) {
+      status = 'completed';
+    } else if (circuitMissionPassed || codePassed || codeModified) {
+      status = 'partial';
+    } else {
+      status = 'skipped';
+    }
+  } else {
+    if (validation.isValid && !validation.hasShortCircuit) {
+      status = 'completed';
+    } else if (validation.score > 0 || codeModified) {
+      status = 'partial';
+    } else {
+      status = 'skipped';
+    }
+  }
+
+  return {
+    lessonId: lesson.id,
+    lessonTitle: lesson.title,
+    isMission,
+    status,
+    circuitScore: validation.score,
+    passedRules: validation.passedRules,
+    totalRules: validation.totalRules,
+    hasShortCircuit: validation.hasShortCircuit,
+    codeModified,
+    codePassed,
+    codeNote,
+    codeSnapshot: code,
+    recordedAt: Date.now(),
+  };
+}
+
+/**
+ * Compose cumulative Arduino code for the next lesson:
+ * - Required (non-mission) modules always accumulate from previous required modules.
+ * - Any valid declarations, pinMode(), and digitalWrite() lines actually authored by the student
+ *   (including partial work such as declaring `const int YELLOW = 11;` without digitalWrite)
+ *   are ALWAYS preserved in all subsequent steps.
+ * - Skipped mission blanks are never injected.
+ * - Preserves student-tuned calibration/project constants (DRY, WET, LIMIT, WATER_TIME, WAIT_TIME).
+ */
+export function composeCumulativeCode(
+  nextLesson: Lesson,
+  prevCode: string,
+  _stepRecords: Record<string, StepRecord>
+): string {
+  const added = extractStudentAdditions(prevCode);
+  const extraDeclsBlock = added.extraDecls.length > 0 ? `\n${added.extraDecls.join('\n')}` : '';
+  const extraSetupBlock =
+    added.extraSetupLines.length > 0
+      ? `\n${added.extraSetupLines.map((l) => `  ${l}`).join('\n')}`
+      : '';
+  const extraHighBlock =
+    added.extraHighLines.length > 0
+      ? `\n${added.extraHighLines.map((l) => `  ${l}`).join('\n')}`
+      : '';
+  const extraLowBlock =
+    added.extraLowLines.length > 0
+      ? `\n${added.extraLowLines.map((l) => `  ${l}`).join('\n')}`
+      : '';
+
+  // For conditional alert/pump stages (05-2, 06, 07), only toggle extra LEDs if the student actually wrote digitalWrite for them
+  const hasGreenOutput = added.activeOutputVars.has('GREEN');
+  const otherActiveOutputs = Array.from(added.activeOutputVars).filter((v) => v !== 'GREEN');
+  const dryExtra =
+    (hasGreenOutput ? `\n    digitalWrite(GREEN, LOW);` : '') +
+    otherActiveOutputs.map((v) => `\n    digitalWrite(${v}, HIGH);`).join('');
+  const wetExtra =
+    (hasGreenOutput ? `\n    digitalWrite(GREEN, HIGH);` : '') +
+    otherActiveOutputs.map((v) => `\n    digitalWrite(${v}, LOW);`).join('');
+
+  const dryVal = extractIntConst(prevCode, 'DRY', 950);
+  const wetVal = extractIntConst(prevCode, 'WET', 250);
+  const limitVal = extractIntConst(
+    prevCode,
+    'LIMIT',
+    nextLesson.id === 'mod07-my-crop-project' ? 35 : 30
+  );
+  const waterTimeVal = extractIntConst(prevCode, 'WATER_TIME', 2000);
+  const waitTimeVal = extractIntConst(prevCode, 'WAIT_TIME', 5000);
+
+  switch (nextLesson.id) {
+    case 'mod02-arduino-start':
+      return nextLesson.exampleCode;
+
+    case 'mod03-1-red-led':
+      return `// [모듈 02 + 03-1] 시리얼 모니터 + 빨간 LED(D13) 깜빡이기
+const int LED = 13;${extraDeclsBlock}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+  Serial.println("아두이노 준비 완료! 빨간 LED 테스트 시작");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH); // 빨간 LED 켜기${extraHighBlock}
+  Serial.println("빨간 LED ON");
+  delay(500);
+  digitalWrite(LED, LOW);  // 빨간 LED 끄기${extraLowBlock}
+  Serial.println("빨간 LED OFF");
+  delay(500);
+}`;
+
+    case 'mod03-2-green-led':
+      return `// [미션 1] 앞 단계 빨간 LED에 초록 LED(D12) 깜빡임 추가하기
+const int LED = 13;    // [기존] 빨간 LED
+const int GREEN =   ;  // ① 초록 LED 핀 번호 (12)를 빈칸에 채워 보세요!
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);
+  pinMode(GREEN, OUTPUT);
+  Serial.println("미션 1: 빨간 + 초록 LED 깜빡이기");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  // ② 빈칸에 초록 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
+  digitalWrite(     ,     );
+  delay(500);
+
+  digitalWrite(LED, LOW);
+  // ③ 빈칸에 초록 LED 핀 이름과 끄기(LOW)를 채워 보세요!
+  digitalWrite(     ,     );
+  delay(500);
+}`;
+
+    case 'mod03-3-yellow-led': {
+      const missionNote =
+        added.extraDecls.length > 0
+          ? '// [미션 2] 앞 단계 작성 코드 유지 + 노란 LED(D11) 깜빡임 4곳 추가하기'
+          : '// [미션 2] 빨간 LED + 노란 LED(D11) 깜빡임 4곳 추가하기';
+
+      return `${missionNote}
+const int LED = 13;    // [기존] 빨간 LED${extraDeclsBlock}
+// 1) 여기에 노란 LED 핀 번호(11)를 직접 정의하세요! (예: const int YELLOW = 11;)
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+  // 2) 여기에 노란 LED pinMode를 직접 작성하세요!
+  Serial.println("미션 2: LED 깜빡이기 테스트");
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);${extraHighBlock}
+  // 3) 여기에 노란 LED 켜기(HIGH) 코드를 직접 작성하세요!
+  delay(500);
+
+  digitalWrite(LED, LOW);${extraLowBlock}
+  // 4) 여기에 노란 LED 끄기(LOW) 코드를 직접 작성하세요!
+  delay(500);
+}`;
+    }
+
+    case 'mod04-soil-sensor':
+      return `// [모듈 04 누적] 앞 단계 LED 코드 + 토양 수분 센서(A0) 읽기 & % 변환
+const int LED = 13;    // [기존] 빨간 LED${extraDeclsBlock}
+const int SOIL = A0;   // [추가] 토양 수분 센서
+const int DRY = ${dryVal};   // 공기 중 (완전히 마름) 측정값
+const int WET = ${wetVal};   // 물티슈 / 물속 (완전히 젖음) 측정값
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+}
+
+void loop() {
+  // 1) 토양 수분 센서 읽기 & 0~100% 변환
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
+
+  Serial.print("원시값(raw): ");
+  Serial.print(raw);
+  Serial.print("  |  수분(%): ");
+  Serial.print(moisture);
+  Serial.println("%");
+
+  // 2) [기존 누적] LED 깜빡임 동작 확인
+  digitalWrite(LED, HIGH);${extraHighBlock}
+  delay(300);
+  digitalWrite(LED, LOW);${extraLowBlock}
+  delay(300);
+}`;
+
+    case 'mod05-1-buzzer-sound':
+      return `// [모듈 05-1 누적] LED + 수분 센서 + 피에조 부저(D7) 소리내기 추가
+const int LED = 13;    // [기존] 빨간 LED${extraDeclsBlock}
+const int SOIL = A0;   // [기존] 토양 수분 센서
+const int BUZZER = 7;  // [추가] 능동형 피에조 부저
+
+const int DRY = ${dryVal};
+const int WET = ${wetVal};
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(BUZZER, OUTPUT);
+}
+
+void loop() {
+  // 1) [기존] 토양 수분 센서 값 출력
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
+  Serial.print("수분(%): ");
+  Serial.print(moisture);
+  Serial.println("%");
+
+  // 2) [기존 LED + 추가 부저] 깜빡임 & 알림음 테스트
+  digitalWrite(LED, HIGH);${extraHighBlock}
+  digitalWrite(BUZZER, HIGH); // 소리 켜기
+  Serial.println("삑! (부저 ON)");
+  delay(150);
+
+  digitalWrite(BUZZER, LOW);  // 소리 끄기
+  digitalWrite(LED, LOW);${extraLowBlock}
+  delay(850);
+}`;
+
+    case 'mod05-2-dry-alert':
+      return `// [모듈 05-2 누적] 물티슈로 읽은 값과 기준치(LIMIT)를 if문에 적용하기
+const int SOIL = A0;
+const int LED = 13;${extraDeclsBlock}
+const int BUZZER = 7;
+
+// ① 내가 측정한 공기 중(DRY) / 물티슈(WET) 값을 넣어 보세요!
+const int DRY = ${dryVal};
+const int WET = ${wetVal};
+
+// ② 경보가 울릴 건조 기준치(%)를 정해 보세요! (예: 30)
+const int LIMIT = ${limitVal};
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(BUZZER, OUTPUT);
+}
+
+void loop() {
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
+
+  Serial.print("raw: ");
+  Serial.print(raw);
+  Serial.print(" | 수분: ");
+  Serial.print(moisture);
+  Serial.println("%");
+
+  if (moisture < LIMIT) { // 마름
+    digitalWrite(LED, HIGH);${dryExtra}
+    digitalWrite(BUZZER, HIGH);
+    delay(100); // 짧게 삑
+    digitalWrite(BUZZER, LOW);
+  } else { // 충분함
+    digitalWrite(LED, LOW);${wetExtra}
+  }
+  delay(600);
+}`;
+
+    case 'mod06-water-pump':
+      return `// [모듈 06 누적] 건조 시 펌프 2초 작동 + 5초 스며들기 대기
+const int SOIL = A0;
+const int LED = 13;${extraDeclsBlock}
+const int BUZZER = 7;
+const int A_IA = 5;
+const int A_IB = 6;
+
+const int DRY = ${dryVal};
+const int WET = ${wetVal};
+const int LIMIT = ${limitVal};
+const int WATER_TIME = ${waterTimeVal}; // 2초 물 주기
+const int WAIT_TIME = ${waitTimeVal};  // 5초 스며들기 대기
+
+void pumpOn() {
+  digitalWrite(A_IA, HIGH);
+  digitalWrite(A_IB, LOW);
+}
+
+void pumpOff() {
+  digitalWrite(A_IA, LOW);
+  digitalWrite(A_IB, LOW);
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(BUZZER, OUTPUT);
+  pinMode(A_IA, OUTPUT);
+  pinMode(A_IB, OUTPUT);
+  pumpOff();
+}
+
+void loop() {
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
+
+  Serial.print("수분: ");
+  Serial.print(moisture);
+  Serial.println("%");
+
+  if (moisture < LIMIT) {
+    digitalWrite(LED, HIGH);${dryExtra}
+    digitalWrite(BUZZER, HIGH);
+    delay(100);
+    digitalWrite(BUZZER, LOW);
+
+    Serial.println("💧 건조 감지! 2초간 물 주기 시작");
+    pumpOn();          // A-IA HIGH
+    delay(WATER_TIME); // 2초 물 주기
+    pumpOff();
+    Serial.println("⏳ 5초 스며들기 대기...");
+    delay(WAIT_TIME);  // 5초 스며들기
+  } else {
+    digitalWrite(LED, LOW);${wetExtra}
+    pumpOff();
+    delay(800);
+  }
+}`;
+
+    case 'mod07-my-crop-project':
+      return `// [개인 프로젝트 조사 기록]
+// 작물: (미입력) | 출처: (미입력)
+// 적정 수분 기준: (미입력)% ~ (미입력)%
+// --------------------------------------------------
+// 위 조사 기록을 참고해 아래 코드(LIMIT, 과습 조건 등)를 직접 수정해 보세요!
+const int LIMIT = ${limitVal};        // 건조 기준 (%)
+const int WATER_TIME = ${waterTimeVal}; // 물 주는 시간 (ms)
+const int WAIT_TIME = ${waitTimeVal};  // 흙에 스며들기 대기 시간 (ms)
+
+const int SOIL = A0;
+const int LED = 13;${extraDeclsBlock}
+const int BUZZER = 7;
+const int A_IA = 5;
+const int A_IB = 6;
+const int DRY = ${dryVal};
+const int WET = ${wetVal};
+
+void pumpOn() {
+  digitalWrite(A_IA, HIGH);
+  digitalWrite(A_IB, LOW);
+}
+
+void pumpOff() {
+  digitalWrite(A_IA, LOW);
+  digitalWrite(A_IB, LOW);
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(BUZZER, OUTPUT);
+  pinMode(A_IA, OUTPUT);
+  pinMode(A_IB, OUTPUT);
+  pumpOff();
+  Serial.println("🌱 나의 맞춤 스마트 화분 가동!");
+}
+
+void loop() {
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
+
+  Serial.print("현재 수분: ");
+  Serial.print(moisture);
+  Serial.print("% (기준 LIMIT: ");
+  Serial.print(LIMIT);
+  Serial.println("%)");
+
+  if (moisture < LIMIT) {
+    digitalWrite(LED, HIGH);${dryExtra}
+    digitalWrite(BUZZER, HIGH);
+    delay(100);
+    digitalWrite(BUZZER, LOW);
+
+    Serial.println("💧 맞춤 급수 시작!");
+    pumpOn();
+    delay(WATER_TIME);
+    pumpOff();
+    Serial.println("⏳ 스며들기 대기 중...");
+    delay(WAIT_TIME);
+  } else {
+    digitalWrite(LED, LOW);${wetExtra}
+    pumpOff();
+    delay(800);
+  }
+}`;
+
+    default:
+      return nextLesson.exampleCode;
+  }
+}

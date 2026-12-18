@@ -5,8 +5,8 @@ const KIT_PART_TYPES = [
   'breadboard-half',
   'resistor-220',
   'led-red',
-  'led-yellow',
   'led-green',
+  'led-yellow',
   'led-blue',
   'led-white',
   'soil-moisture',
@@ -18,108 +18,168 @@ const KIT_PART_TYPES = [
 
 export const DEFAULT_LESSONS: Lesson[] = [
   // =========================================================================
-  // 1단계: 기본 연결된 빨강 LED에 노랑·초록 LED 추가 미션
+  // 모듈 02: 아두이노 시작하기 (1차시 · 16분)
   // =========================================================================
   {
-    id: 'step1-led-resistor',
-    courseName: '아두이노 공통 기초',
-    title: '1단계. LED 확장 미션 (노랑·초록 LED 추가)',
-    subtitle: '빨강 LED(D13) 기본 연결 제공 · 노랑(D12)·초록(D11) LED 추가 & 코드 수정',
+    id: 'mod02-arduino-start',
+    courseName: '스마트팜 3차시 · 1차시',
+    title: '모듈 02. 아두이노 시작하기',
+    subtitle: 'UNO 입출력 핀 · 브레드보드 연결 구조 · 전원 분배 연습',
     description:
-      '빨간색 LED(D13)와 브레드보드 전원은 이미 연결되어 있습니다! 좌측 부품함에서 노랑 LED(D12), 초록 LED(D11)와 220Ω 막대저항을 추가 연결하고, 예제 코드를 수정해 3색 LED가 모두 켜지는지 시뮬레이션해 보세요.',
+      '아두이노 UNO의 입력 핀(A0)과 출력 핀(D5~D13), 브레드보드 내부 연결 구조를 익힙니다. 아두이노 5V와 GND를 브레드보드 상단 전원 레일(+ / -)에 연결하고 [코드 실행]으로 시리얼 모니터를 확인해 보세요.',
     theory: [
       {
-        id: 't1-1',
-        title: '1. LED 극성 (+ 애노드 / - 캐소드)',
-        body: 'LED는 전류가 한 방향으로만 흐르는 발광 다이오드입니다. 긴 다리(+)는 아두이노 신호 핀(D11~D13) 쪽으로, 짧은 다리(-)는 GND 쪽으로 연결해야 불이 켜집니다.',
-        tip: '캔버스에서 LED를 선택한 뒤 [F] 키(좌우 반전)를 누르면 +/- 다리 방향을 쉽게 바꿀 수 있어요.',
+        id: 't02-1',
+        title: '1. 아두이노 UNO의 입력 핀과 출력 핀',
+        body: '• 입력(아날로그 A0~A5): 토양 수분 센서처럼 연속적인 센서 값을 읽습니다.\n• 출력(디지털 D5~D13): LED, 부저, 모터드라이버를 켜고 끕니다.\n• 전원(5V · GND): 부품에 전기를 공급하는 (+)/(−) 단자입니다.',
       },
       {
-        id: 't1-2',
-        title: '2. 220Ω 막대저항을 꼭 연결하는 이유',
-        body: '아두이노 디지털 핀의 5V 전압이 LED에 직접 걸리면 과전류가 흘러 LED가 탈 수 있습니다. 220Ω(빨-빨-갈-금) 저항을 직렬로 연결해 전류를 안전하게 제한합니다.',
+        id: 't02-2',
+        title: '2. 브레드보드의 연결 구조',
+        body: '• 중앙 구멍(a~e / f~j): 세로 5칸이 한 묶음으로 연결되어 있습니다.\n• 가운데 홈: 위쪽(a~e)과 아래쪽(f~j)은 서로 끊어져 있습니다.\n• 위·아래 전원 줄(+ 빨강 / − 파랑): 가로로 길게 연결되어 전원 분배에 사용합니다.',
+        tip: '캔버스에서 브레드보드 구멍에 마우스를 올리면 내부 연결 줄이 하이라이트됩니다.',
       },
       {
-        id: 't1-3',
-        title: '3. 브레드보드 내부 연결 구조',
-        body: '상·하단 빨강(+)/파랑(-) 레일은 가로로 길게 연결되어 전원 분배에 쓰고, 중앙 a~e / f~j 구멍은 세로 5칸씩 연결되어 부품을 꽂아 서로 연결합니다.',
+        id: 't02-3',
+        title: '3. 실물 업로드 준비 4단계 & CH340 드라이버',
+        body: '1) USB 케이블로 PC와 보드 연결 → 2) 보드: Arduino Uno 선택 → 3) 포트: COM 번호 선택 → 4) 업로드 버튼 클릭.\n포트가 보이지 않으면 장치 관리자(COM & LPT)에서 USB-SERIAL CH340 여부를 확인하고 CH341SER.EXE 드라이버를 설치합니다.',
+        tip: '상단 [실물 연결] 버튼에서 브라우저로 바로 보드를 연결하거나 .hex 파일을 업로드할 수 있습니다.',
       },
     ],
     rubricCriteria: [
       {
-        id: 'r1-1',
+        id: 'r02-1',
         domain: '회로 설계',
-        high: '3색 LED와 220Ω 저항을 극성 오류·합선 없이 브레드보드에 정확히 구성함',
-        mid: 'LED 1~2개를 추가 연결했으나 일부 극성·저항 연결에 수정이 필요함',
-        low: '기본 제공 회로 외 추가 배선을 완성하지 못함',
-      },
-      {
-        id: 'r1-2',
-        domain: '개념 이해',
-        high: 'LED 극성과 220Ω 전류 제한 저항의 역할을 정확히 설명하고 퀴즈를 모두 해결함',
-        mid: '저항의 필요성은 이해하나 브레드보드 내부 연결 일부를 혼동함',
-        low: '기본 회로 개념 확인이 추가로 필요함',
+        high: '브레드보드 전원 레일(+/-) 구조를 이해하고 아두이노 5V·GND를 합선 없이 정확히 연결함',
+        mid: '안내를 참고해 5V와 GND 전원 분배를 완성함',
+        low: '전원 레일 연결 방향이나 위치를 혼동해 추가 안내가 필요함',
       },
     ],
     quiz: [
       {
-        id: 'q1-1',
+        id: 'q02-1',
         rubricDomain: '개념 이해',
-        question: 'LED 회로에 220Ω 막대저항을 직렬로 연결하는 가장 큰 이유는 무엇인가요?',
+        question: '브레드보드 중앙 영역(a~e, f~j)의 내부 연결 구조로 옳은 것은?',
+        options: [
+          '세로 5칸씩 한 묶음으로 연결되어 있고, 가운데 홈 위아래는 끊어져 있다',
+          '가로 30칸 전체가 한 줄로 모두 연결되어 있다',
+          '가운데 홈을 가로질러 위아래 10칸이 하나로 연결되어 있다',
+          '구멍끼리는 내부에서 전혀 연결되어 있지 않다',
+        ],
+        answerIndex: 0,
+        explanation: '브레드보드 중앙은 세로 5칸씩 연결되며, 가운데 홈을 기준으로 위아래는 분리되어 있습니다.',
+      },
+      {
+        id: 'q02-2',
+        rubricDomain: '개념 이해',
+        question: '아두이노 UNO에서 토양 수분 센서 값을 읽을 때 주로 사용하는 입력 핀은?',
+        options: ['D13 디지털 핀', 'A0 아날로그 핀', 'GND 핀', '5V 전원 핀'],
+        answerIndex: 1,
+        explanation: '아날로그 A0 핀은 센서의 연속적인 전압 변화를 0~1023 숫자로 읽어올 수 있습니다.',
+      },
+    ],
+    availablePartTypes: ['arduino-uno', 'breadboard-half'],
+    initialParts: [
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
+    ],
+    answerWires: [
+      { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
+      { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+    ],
+    rules: [
+      {
+        id: 'bb-5v',
+        description: '[전원] 아두이노 5V → 브레드보드 전원 줄',
+        hint: '아두이노 하단 5V 핀에서 브레드보드 가로 전원 줄(+ / − 중 한 줄)로 점퍼선을 연결하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['5V'] },
+          { partType: 'breadboard-half', pinIds: ['T_POS_1', 'T_NEG_1', 'B_POS_1', 'B_NEG_1'] },
+        ],
+      },
+      {
+        id: 'bb-gnd',
+        description: '[전원] 아두이노 GND → 브레드보드 전원 줄',
+        hint: '아두이노 GND 핀에서 5V와 다른 브레드보드 가로 전원 줄로 점퍼선을 연결하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+          { partType: 'breadboard-half', pinIds: ['T_NEG_1', 'T_POS_1', 'B_NEG_1', 'B_POS_1'] },
+        ],
+      },
+    ],
+    exampleCode: `// [모듈 02] 아두이노 시작하기 - 연결 & 시리얼 모니터 테스트
+void setup() {
+  Serial.begin(9600);
+  Serial.println("아두이노 준비 완료! 브레드보드 전원 연결을 확인해 보세요.");
+}
+
+void loop() {
+  Serial.println("UNO 정상 작동 중...");
+  delay(1000);
+}`,
+  },
+
+  // =========================================================================
+  // 모듈 03-1: 빨간 LED 켜기 (1차시 · 기본 연결 & 테스트 확인)
+  // =========================================================================
+  {
+    id: 'mod03-1-red-led',
+    courseName: '스마트팜 3차시 · 1차시',
+    title: '모듈 03-1. 빨간 LED 켜기 (기본)',
+    subtitle: '빨간 LED(D13) + 220Ω 저항 직접 배선 · HIGH/LOW 점등 테스트',
+    description:
+      '빨간 LED의 긴 다리(+) → 220Ω 저항 → 아두이노 D13, 짧은 다리(-) → GND로 직접 연결해 보세요. 배선 판별 100%를 확인한 뒤 [코드 실행]으로 빨간 LED가 0.5초마다 깜빡이는지 테스트합니다.',
+    theory: [
+      {
+        id: 't03-1',
+        title: '1. 빨간 LED 배선과 극성',
+        body: '• 긴 다리(+) → 220Ω 저항 → D13\n• 짧은 다리(−) → GND\n다리 방향이 바뀌면 전류가 흐르지 않아 불이 켜지지 않습니다.',
+        tip: 'LED를 클릭한 뒤 [F] 키(좌우 반전)로 다리 방향을 바꿀 수 있습니다.',
+      },
+      {
+        id: 't03-2',
+        title: '2. HIGH · LOW · delay(ms)',
+        body: '• HIGH: 전기 켜기 (5V 출력)\n• LOW: 전기 끄기 (0V 출력)\n• delay(500): 500ms(0.5초) 동안 기다리기',
+      },
+    ],
+    rubricCriteria: [
+      {
+        id: 'r03-1',
+        domain: '회로 설계',
+        high: '빨간 LED 극성과 220Ω 저항을 올바르게 구분해 D13·GND 회로를 직접 완성하고 점등을 확인함',
+        mid: '피드백을 참고해 LED 방향 또는 저항 연결을 수정해 완성함',
+        low: '기본 LED 배선 완성에 추가 지도가 필요함',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q03-1',
+        rubricDomain: '개념 이해',
+        question: 'LED 회로에 220Ω 저항을 직렬로 연결하는 가장 큰 이유는 무엇인가요?',
         options: [
           'LED의 빛 색깔을 바꾸기 위해서',
           '과전류가 흘러 LED가 손상되는 것을 막기 위해서',
-          '아두이노의 USB 전원을 끄기 위해서',
-          '전선 길이를 늘리기 위해서',
+          '아두이노 USB 전원을 끄기 위해서',
+          '점멸 속도를 빠르게 만들기 위해서',
         ],
         answerIndex: 1,
-        explanation: '5V 전압이 LED에 바로 인가되면 과전류로 LED가 파손되므로, 220Ω 저항으로 전류를 안전하게 제한합니다.',
+        explanation: '5V 전압이 LED에 바로 걸리면 과전류로 손상될 수 있으므로 220Ω 저항으로 전류를 제한합니다.',
       },
       {
-        id: 'q1-2',
+        id: 'q03-2',
         rubricDomain: '회로 설계',
-        question: '5mm LED를 올바르게 연결할 때 짧은 다리(-, 캐소드)는 어디에 연결해야 하나요?',
-        options: ['아두이노 5V 핀', '아두이노 A0 핀', '아두이노 GND(또는 브레드보드 - 레일)', '아두이노 VIN 핀'],
+        question: '5mm LED의 짧은 다리(−)는 어디에 연결해야 하나요?',
+        options: ['아두이노 5V', '아두이노 A0', 'GND(또는 브레드보드 − 줄)', '아두이노 D13'],
         answerIndex: 2,
-        explanation: 'LED의 짧은 다리(-)는 전류가 빠져나가는 GND(접지)에 연결해야 합니다.',
-      },
-      {
-        id: 'q1-3',
-        rubricDomain: '코드 응용',
-        question: '아두이노 D12 핀에 연결된 노랑 LED를 켜기 위해 setup()과 loop()에 필요한 함수 조합은?',
-        options: [
-          'pinMode(12, OUTPUT) / digitalWrite(12, HIGH)',
-          'pinMode(12, INPUT) / analogRead(12)',
-          'Serial.begin(12) / delay(12)',
-          'pinMode(12, OUTPUT) / digitalWrite(12, LOW)',
-        ],
-        answerIndex: 0,
-        explanation: '출력 핀으로 쓰려면 pinMode(12, OUTPUT)으로 설정한 뒤 digitalWrite(12, HIGH)로 5V를 출력합니다.',
+        explanation: 'LED의 짧은 다리(−, 캐소드)는 항상 GND 쪽으로 연결합니다.',
       },
     ],
-    availablePartTypes: [
-      'arduino-uno',
-      'breadboard-half',
-      'resistor-220',
-      'led-red',
-      'led-yellow',
-      'led-green',
-      'led-blue',
-      'led-white',
-    ],
+    availablePartTypes: ['arduino-uno', 'breadboard-half', 'resistor-220', 'led-red'],
     initialParts: [
       { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
       { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
       { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 200 },
       { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 600, y: 170 },
-    ],
-    // 선생님 기본 제공 배선 (빨강 LED + 220Ω 저항 + 브레드보드 5V/GND 완료 상태!)
-    initialWires: [
-      { id: 'init-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
-      { id: 'init-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
-      { id: 'init-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
-      { id: 'init-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
-      { id: 'init-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -131,8 +191,8 @@ export const DEFAULT_LESSONS: Lesson[] = [
     rules: [
       {
         id: 'led-red-anode',
-        description: '[기본] 아두이노 D13 → 220Ω 저항 → 빨강 LED (+)',
-        hint: '이미 연결되어 있는 기본 회로입니다.',
+        description: '아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: 'D13에서 220Ω 저항을 거쳐 빨간 LED의 긴 다리(+)에 연결하세요.',
         endpoints: [
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
@@ -140,143 +200,72 @@ export const DEFAULT_LESSONS: Lesson[] = [
       },
       {
         id: 'led-red-cathode',
-        description: '[기본] 빨강 LED (-) → GND',
-        hint: '이미 연결되어 있는 기본 회로입니다.',
+        description: '빨간 LED (-) → GND',
+        hint: '빨간 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
         endpoints: [
           { partType: 'led-red', pinIds: ['CATHODE'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
         ],
       },
-      {
-        id: 'led-yellow-anode',
-        description: '[미션 1] 아두이노 D12 → 220Ω 저항 → 노랑 LED (+)',
-        hint: '좌측 부품함에서 노랑 LED와 220Ω 저항을 추가해 D12 핀과 연결하세요.',
-        endpoints: [
-          { partType: 'arduino-uno', pinIds: ['D12'] },
-          { partType: 'led-yellow', pinIds: ['ANODE'] },
-        ],
-      },
-      {
-        id: 'led-yellow-cathode',
-        description: '[미션 1] 노랑 LED (-) → GND',
-        hint: '노랑 LED의 (-) 다리를 브레드보드 GND(- 레일)에 연결하세요.',
-        endpoints: [
-          { partType: 'led-yellow', pinIds: ['CATHODE'] },
-          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
-        ],
-      },
-      {
-        id: 'led-green-anode',
-        description: '[미션 2] 아두이노 D11 → 220Ω 저항 → 초록 LED (+)',
-        hint: '좌측 부품함에서 초록 LED와 220Ω 저항을 추가해 D11 핀과 연결하세요.',
-        endpoints: [
-          { partType: 'arduino-uno', pinIds: ['D11'] },
-          { partType: 'led-green', pinIds: ['ANODE'] },
-        ],
-      },
-      {
-        id: 'led-green-cathode',
-        description: '[미션 2] 초록 LED (-) → GND',
-        hint: '초록 LED의 (-) 다리를 브레드보드 GND(- 레일)에 연결하세요.',
-        endpoints: [
-          { partType: 'led-green', pinIds: ['CATHODE'] },
-          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
-        ],
-      },
     ],
-    exampleCode: `// [1단계] 기본 빨강 LED(D13) + 노랑(D12)·초록(D11) LED 확장 미션!
-const int redPin = 13;    // 기본 연결됨 (빨강)
-const int yellowPin = 12; // 미션 1: 노랑 LED 연결 후 주석 해제!
-const int greenPin = 11;  // 미션 2: 초록 LED 연결 후 주석 해제!
+    exampleCode: `// [코드 01] HIGH 와 LOW 로 빨간 LED 켜고 끄기
+const int LED = 13;
 
 void setup() {
   Serial.begin(9600);
-  pinMode(redPin, OUTPUT);
-  pinMode(yellowPin, OUTPUT);
-  pinMode(greenPin, OUTPUT);
-  Serial.println("1단계 시작: 3색 LED 시뮬레이션!");
+  pinMode(LED, OUTPUT);
 }
 
 void loop() {
-  // 빨강 LED 켜기
-  digitalWrite(redPin, HIGH);
-  Serial.println("🔴 빨강 LED ON");
-  delay(600);
-  digitalWrite(redPin, LOW);
-
-  // 아래 코드를 수정해서 노랑·초록 LED도 켜보세요!
-  digitalWrite(yellowPin, HIGH);
-  Serial.println("🟡 노랑 LED ON");
-  delay(600);
-  digitalWrite(yellowPin, LOW);
-
-  digitalWrite(greenPin, HIGH);
-  Serial.println("🟢 초록 LED ON");
-  delay(600);
-  digitalWrite(greenPin, LOW);
+  digitalWrite(LED, HIGH); // 켜기
+  Serial.println("빨간 LED ON");
+  delay(500);
+  digitalWrite(LED, LOW);  // 끄기
+  Serial.println("빨간 LED OFF");
+  delay(500);
 }`,
   },
 
   // =========================================================================
-  // 2단계: 1단계 + 토양 수분 센서 추가하기
+  // 모듈 03-2: 미션 1 — 초록 LED 추가 (D12)
   // =========================================================================
   {
-    id: 'step2-soil-sensor',
-    courseName: '아두이노 스마트팜',
-    title: '2단계. 토양 수분 센서 추가하기',
-    subtitle: '1단계 회로 + 토양 수분 센서(A0)로 건조 감지 LED 켜기',
+    id: 'mod03-2-green-led',
+    courseName: '스마트팜 3차시 · 1차시',
+    title: '모듈 03-2. 미션 1: 초록 LED 추가 (D12)',
+    subtitle: '초록 LED(D12) + 220Ω 저항 추가 · 코드 빈칸 채우기',
     description:
-      '1단계에서 연결한 LED + 220Ω 저항 회로에 토양 수분 센서를 추가합니다. 센서 VCC→5V, GND→GND, 신호(A0)→아두이노 A0에 연결한 뒤 수분 슬라이더를 움직여 LED가 반응하는지 확인하세요!',
+      '기존 D13 빨간 LED는 그대로 두고, 좌측 부품함에서 초록 LED와 220Ω 저항을 꺼내 D12와 GND에 연결하세요. 코드의 ①~③ 주석을 채워 빨강·초록 LED가 함께 깜빡이는지 확인합니다.',
     theory: [
       {
-        id: 't2-1',
-        title: '1. 토양 수분 센서(FC-28/YL-69)의 측정 원리',
-        body: '흙 속에 수분이 많으면 전기가 잘 통해 저항이 낮아지고(아날로그 값이 낮아짐), 흙이 건조하면 전기가 잘 안 통해 저항이 높아집니다(아날로그 값이 높아짐).',
-        tip: '시뮬레이터에서는 건조할수록 ~950, 촉촉할수록 ~250 범위의 값을 반환합니다.',
-      },
-      {
-        id: 't2-2',
-        title: '2. 아날로그 입력(A0)과 조건문(if)',
-        body: 'analogRead(A0) 함수는 센서의 연속적인 전압 변화를 0~1023 사이의 정수로 읽어옵니다. 이 값을 기준값(dryThreshold)과 if문으로 비교해 물 부족 여부를 판단합니다.',
+        id: 't03m1-1',
+        title: '미션 1: 초록 LED 회로 추가 (D12)',
+        body: '• 초록 LED 긴 다리(+) → 220Ω 저항 → D12\n• 초록 LED 짧은 다리(−) → GND (브레드보드 − 줄 활용)\n코드에서 ① 핀 번호(GREEN), ② 초록 켜기(HIGH), ③ 초록 끄기(LOW)를 완성하세요.',
+        tip: 'GND 구멍이 모자라면 브레드보드 파란색(−) 가로 줄에 함께 꽂으면 모두 연결됩니다.',
       },
     ],
     rubricCriteria: [
       {
-        id: 'r2-1',
+        id: 'r03m1-1',
         domain: '회로 설계',
-        high: 'FC-28 센서의 VCC·GND·A0 핀을 정확히 연결하고 기존 LED 회로와 안정적으로 연동함',
-        mid: '센서를 연결했으나 전원 또는 신호 핀 연결 오류를 피드백을 보고 수정함',
-        low: '센서 전원/신호 배선을 완성하지 못함',
-      },
-      {
-        id: 'r2-2',
-        domain: '코드 응용',
-        high: 'analogRead 값의 변화 방향(건조=높음)을 이해하고 기준값(dryThreshold)을 목적에 맞게 조정함',
-        mid: '예제 코드를 실행해 센서값 변화를 관찰함',
-        low: '아날로그 입력과 조건문의 관계를 파악하지 못함',
+        high: '기존 빨간 LED(D13)를 유지한 채 초록 LED(D12)와 220Ω 저항을 극성 오류 없이 추가함',
+        mid: '피드백을 보고 초록 LED 극성 또는 저항 연결을 수정함',
+        low: '초록 LED 추가 배선에 도움이 필요함',
       },
     ],
     quiz: [
       {
-        id: 'q2-1',
-        rubricDomain: '개념 이해',
-        question: '아두이노 Uno의 analogRead(A0) 함수가 반환할 수 있는 정수 값의 범위는?',
-        options: ['0 ~ 1', '0 ~ 255', '0 ~ 1023', '0 ~ 5000'],
-        answerIndex: 2,
-        explanation: '아두이노 Uno는 10비트 ADC를 사용하므로 아날로그 전압(0~5V)을 0~1023(1024단계)의 숫자로 변환합니다.',
-      },
-      {
-        id: 'q2-2',
-        rubricDomain: '문제 해결',
-        question: '화분 흙이 아주 건조할 때 FC-28 토양 수분 센서의 A0 값은 어떻게 변하나요?',
+        id: 'q03m1-1',
+        rubricDomain: '코드 응용',
+        question: 'D12 핀에 연결한 초록 LED(GREEN)를 켜기 위해 setup()과 loop()에 필요한 함수 조합은?',
         options: [
-          '수분이 없어 저항이 커지므로 값이 높아진다 (예: 800~950)',
-          '항상 0으로 고정된다',
-          '음수(-) 값이 출력된다',
-          '수분과 무관하게 일정하다',
+          'pinMode(GREEN, OUTPUT) / digitalWrite(GREEN, HIGH)',
+          'pinMode(GREEN, INPUT) / analogRead(GREEN)',
+          'Serial.begin(12) / delay(12)',
+          'pinMode(GREEN, OUTPUT) / digitalWrite(GREEN, LOW)',
         ],
         answerIndex: 0,
-        explanation: '건조한 흙은 전기 저항이 높아지므로 센서 출력 전압이 올라가 A0 값이 커집니다.',
+        explanation: 'pinMode(..., OUTPUT)으로 출력 모드를 설정하고 digitalWrite(..., HIGH)로 불을 켭니다.',
       },
     ],
     availablePartTypes: [
@@ -284,55 +273,306 @@ void loop() {
       'breadboard-half',
       'resistor-220',
       'led-red',
-      'led-yellow',
       'led-green',
-      'led-blue',
-      'led-white',
-      'soil-moisture',
     ],
     initialParts: [
       { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
       { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 330 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 590, y: 295 },
-      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 480, y: 60 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 140 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 600, y: 110 },
     ],
     answerWires: [
-      // 전원 분배
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
       { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
-      // 1단계 LED + 220Ω 저항
       { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
       { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
-      { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_14', color: '#1E293B' },
-      // 2단계 토양 수분 센서
-      { id: 'w-soil-vcc', fromPartId: 'soil-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_8', color: '#EF4444' },
-      { id: 'w-soil-gnd', fromPartId: 'soil-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
-      { id: 'w-soil-ao', fromPartId: 'soil-1', fromPinId: 'AO', toPartId: 'uno-1', toPinId: 'A0', color: '#F59E0B' },
+      { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
     ],
     rules: [
       {
-        id: 'led-anode',
-        description: '[1단계] 아두이노 D13 → 220Ω 저항 → LED (+)',
-        hint: '아두이노 D13에서 220Ω 저항을 거쳐 LED(+)에 연결하세요.',
+        id: 'led-red-anode',
+        description: '[기본] 아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: '아두이노 D13에서 220Ω 저항을 거쳐 빨간 LED의 긴 다리(+)에 연결하세요.',
         endpoints: [
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
       },
       {
-        id: 'led-cathode',
-        description: '[1단계] LED (-) → GND',
-        hint: 'LED(-)를 아두이노 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        id: 'led-red-cathode',
+        description: '[기본] 빨간 LED (-) → GND',
+        hint: '빨간 LED의 짧은 다리(-)를 GND(또는 브레드보드 전원 줄)에 연결하세요.',
         endpoints: [
           { partType: 'led-red', pinIds: ['CATHODE'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
         ],
       },
       {
+        id: 'led-green-anode',
+        description: '[미션 1] 아두이노 D12 → 220Ω 저항 → 초록 LED (+)',
+        hint: '좌측 부품함에서 초록 LED와 220Ω 저항을 꺼내 D12 핀과 연결하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D12'] },
+          { partType: 'led-green', pinIds: ['ANODE'] },
+        ],
+      },
+      {
+        id: 'led-green-cathode',
+        description: '[미션 1] 초록 LED (-) → GND',
+        hint: '초록 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
+        endpoints: [
+          { partType: 'led-green', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+    ],
+    exampleCode: `// [미션 1] 초록 LED(D12) 빈칸 채우기
+const int LED = 13;    // 기본 빨간 LED
+const int GREEN =   ;  // ① 초록 LED 핀 번호 (12)를 빈칸에 채워 보세요!
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);
+  pinMode(GREEN, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  // ② 빈칸에 초록 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
+  digitalWrite(     ,     );
+  delay(500);
+
+  digitalWrite(LED, LOW);
+  // ③ 빈칸에 초록 LED 핀 이름과 끄기(LOW)를 채워 보세요!
+  digitalWrite(     ,     );
+  delay(500);
+}`,
+  },
+
+  // =========================================================================
+  // 모듈 03-3: 미션 2 — 노란 LED 직접 추가 (D11)
+  // =========================================================================
+  {
+    id: 'mod03-3-yellow-led',
+    courseName: '스마트팜 3차시 · 1차시',
+    title: '모듈 03-3. 미션 2: 노란 LED 직접 추가 (D11)',
+    subtitle: '노란 LED(D11) + 220Ω 저항 추가 · 코드 4곳(핀 정의·pinMode·켜기·끄기) 직접 작성',
+    description:
+      '빨강(D13)·초록(D12) LED에 이어 좌측 부품함에서 노란 LED와 220Ω 저항을 꺼내 D11과 GND에 연결하세요. 미션 1 코드를 참고해 코드 4곳(핀 정의, pinMode, 켜기, 끄기)을 직접 작성해 3색 LED를 모두 켜 보세요!',
+    theory: [
+      {
+        id: 't03m2-1',
+        title: '미션 2: 노란 LED 직접 추가 (D11)',
+        body: '• 노란 LED 긴 다리(+) → 220Ω 저항 → D11\n• 노란 LED 짧은 다리(−) → GND\n코드 4곳을 직접 작성해 보세요:\n1) 핀 정의 (const int YELLOW = 11;)\n2) pinMode(YELLOW, OUTPUT);\n3) 켜기 (digitalWrite(YELLOW, HIGH);)\n4) 끄기 (digitalWrite(YELLOW, LOW);)',
+      },
+    ],
+    rubricCriteria: [
+      {
+        id: 'r03m2-1',
+        domain: '코드 응용',
+        high: '핀 정의·pinMode·HIGH/LOW 4단계를 스스로 작성하고 3색 LED 회로를 모두 완성함',
+        mid: '미션 1 코드를 참고해 노란 LED 회로와 코드를 완성함',
+        low: '디지털 출력 코드 4단계 구조 이해를 보충함',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q03m2-1',
+        rubricDomain: '코드 응용',
+        question: '새 LED(D11)를 코드에 추가할 때 반드시 작성해야 하는 4가지 요소가 아닌 것은?',
+        options: [
+          '핀 번호 정의 (const int YELLOW = 11;)',
+          '출력 모드 설정 (pinMode(YELLOW, OUTPUT);)',
+          '켜기·끄기 명령 (digitalWrite HIGH / LOW)',
+          '아날로그 읽기 명령 (analogRead(YELLOW);)',
+        ],
+        answerIndex: 3,
+        explanation: 'LED는 디지털 출력 부품이므로 analogRead가 아닌 pinMode(OUTPUT)과 digitalWrite를 사용합니다.',
+      },
+    ],
+    availablePartTypes: [
+      'arduino-uno',
+      'breadboard-half',
+      'resistor-220',
+      'led-red',
+      'led-green',
+      'led-yellow',
+    ],
+    initialParts: [
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 140 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 600, y: 110 },
+    ],
+    answerWires: [
+      { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
+      { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+      { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
+      { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
+      { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
+    ],
+    rules: [
+      {
+        id: 'led-red-anode',
+        description: '[기본] 아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: '아두이노 D13에서 220Ω 저항을 거쳐 빨간 LED(+)에 연결하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D13'] },
+          { partType: 'led-red', pinIds: ['ANODE'] },
+        ],
+      },
+      {
+        id: 'led-red-cathode',
+        description: '[기본] 빨간 LED (-) → GND',
+        hint: '빨간 LED(-)를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'led-red', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+      {
+        id: 'led-green-anode',
+        description: '[미션 1] 아두이노 D12 → 220Ω 저항 → 초록 LED (+)',
+        hint: '초록 LED(+)가 220Ω 저항을 거쳐 D12에 연결되어 있는지 확인하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D12'] },
+          { partType: 'led-green', pinIds: ['ANODE'] },
+        ],
+      },
+      {
+        id: 'led-green-cathode',
+        description: '[미션 1] 초록 LED (-) → GND',
+        hint: '초록 LED(-)를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'led-green', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+      {
+        id: 'led-yellow-anode',
+        description: '[미션 2] 아두이노 D11 → 220Ω 저항 → 노란 LED (+)',
+        hint: '좌측 부품함에서 노란 LED와 220Ω 저항을 꺼내 D11 핀과 연결하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D11'] },
+          { partType: 'led-yellow', pinIds: ['ANODE'] },
+        ],
+      },
+      {
+        id: 'led-yellow-cathode',
+        description: '[미션 2] 노란 LED (-) → GND',
+        hint: '노란 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
+        endpoints: [
+          { partType: 'led-yellow', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+    ],
+    exampleCode: `// [미션 2] 노란 LED(D11) 코드 4곳 직접 작성하기
+const int LED = 13;    // 빨간 LED
+const int GREEN = 12;  // 초록 LED
+// 1) 여기에 노란 LED 핀 번호(11)를 직접 정의하세요!
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);
+  pinMode(GREEN, OUTPUT);
+  // 2) 여기에 노란 LED pinMode를 직접 작성하세요!
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  digitalWrite(GREEN, HIGH);
+  // 3) 여기에 노란 LED 켜기 코드를 직접 작성하세요!
+  delay(500);
+
+  digitalWrite(LED, LOW);
+  digitalWrite(GREEN, LOW);
+  // 4) 여기에 노란 LED 끄기 코드를 직접 작성하세요!
+  delay(500);
+}`,
+  },
+
+  // =========================================================================
+  // 모듈 04: 수분 센서 읽기 & 보정 (2차시 · 20분)
+  // =========================================================================
+  {
+    id: 'mod04-soil-sensor',
+    courseName: '스마트팜 3차시 · 2차시',
+    title: '모듈 04. 수분 센서 읽기 & 보정',
+    subtitle: '토양 수분 센서(A0) 배선 · DRY/WET 측정 · map()으로 % 변환',
+    description:
+      '토양 수분 센서 모듈의 VCC→5V, GND→GND, AO→A0를 연결한 뒤 시리얼 모니터로 공기 중(DRY)과 젖은 물티슈/물속(WET) 원시값을 확인하고, map()과 constrain()으로 0~100% 수분값으로 변환해 보세요.',
+    theory: [
+      {
+        id: 't04-1',
+        title: '1. 토양 수분 센서의 원리와 배선',
+        body: '• 센서 모듈 VCC → 5V\n• 센서 모듈 GND → GND\n• 센서 모듈 AO → A0\n두 막대 사이를 흐르는 전기의 양을 0~1023 숫자로 변환해 아두이노로 보냅니다.',
+        tip: '실물 실습 시 막대 부분만 물티슈나 흙에 대고, 위쪽 모듈 보드는 젖지 않게 주의하세요!',
+      },
+      {
+        id: 't04-2',
+        title: '2. 보정(DRY · WET)과 map() % 변환',
+        body: '1) 공기 중(완전히 마름) 원시값 = DRY\n2) 물티슈/물속(완전히 젖음) 원시값 = WET\n3) int moisture = map(raw, DRY, WET, 0, 100);\n4) moisture = constrain(moisture, 0, 100);',
+        tip: '시뮬레이터 우측 상단 수분 슬라이더를 0%(공기 중)와 100%(젖은 상태)로 옮겨 raw 값(950 / 250)을 직접 확인해 보세요.',
+      },
+    ],
+    rubricCriteria: [
+      {
+        id: 'r04-1',
+        domain: '회로 설계',
+        high: '토양 수분 센서의 VCC·GND·AO 핀을 정확히 연결하고 시리얼 모니터로 원시값을 확인함',
+        mid: '피드백을 참고해 센서 배선을 완료함',
+        low: '센서 전원/신호 연결을 완성하지 못함',
+      },
+      {
+        id: 'r04-2',
+        domain: '개념 이해',
+        high: 'DRY·WET 측정값을 기반으로 map()과 constrain()을 사용해 0~100%로 변환하는 원리를 이해함',
+        mid: '예제 코드를 실행해 원시값과 % 값의 변화를 관찰함',
+        low: '아날로그 값과 % 변환의 관계를 추가로 확인함',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q04-1',
+        rubricDomain: '개념 이해',
+        question: '아두이노 UNO의 analogRead(A0)가 반환하는 값의 범위는?',
+        options: ['0 ~ 1', '0 ~ 100', '0 ~ 1023', '0 ~ 9600'],
+        answerIndex: 2,
+        explanation: '아두이노 UNO는 10비트 아날로그 입력을 사용하므로 0~1023 사이의 숫자를 반환합니다.',
+      },
+      {
+        id: 'q04-2',
+        rubricDomain: '코드 응용',
+        question: 'map(raw, DRY, WET, 0, 100) 뒤에 constrain(moisture, 0, 100)을 쓰는 이유는?',
+        options: [
+          '시리얼 통신 속도를 9600으로 맞추기 위해',
+          '측정값이 DRY·WET 범위를 벗어나더라도 결과가 0~100% 안으로 유지되게 하기 위해',
+          '센서 전원을 끄기 위해',
+          'LED 밝기를 높이기 위해',
+        ],
+        answerIndex: 1,
+        explanation: 'constrain()은 값이 0 미만이 되거나 100을 초과할 때 0~100 사이로 안전하게 고정해 줍니다.',
+      },
+    ],
+    availablePartTypes: ['arduino-uno', 'breadboard-half', 'soil-moisture'],
+    initialParts: [
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
+      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 485, y: 70 },
+    ],
+    answerWires: [
+      { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
+      { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+      { id: 'w-soil-vcc', fromPartId: 'soil-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_8', color: '#EF4444' },
+      { id: 'w-soil-gnd', fromPartId: 'soil-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
+      { id: 'w-soil-ao', fromPartId: 'soil-1', fromPinId: 'AO', toPartId: 'uno-1', toPinId: 'A0', color: '#F59E0B' },
+    ],
+    rules: [
+      {
         id: 'soil-vcc',
-        description: '[2단계] 토양 수분 센서 VCC → 5V',
-        hint: '토양 수분 센서의 VCC 핀을 5V(또는 브레드보드 + 레일)에 연결하세요.',
+        description: '토양 수분 센서 VCC → 5V',
+        hint: '센서 모듈의 VCC 핀을 브레드보드 + 줄(5V)에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['VCC'] },
           { partType: 'arduino-uno', pinIds: ['5V'] },
@@ -340,8 +580,8 @@ void loop() {
       },
       {
         id: 'soil-gnd',
-        description: '[2단계] 토양 수분 센서 GND → GND',
-        hint: '토양 수분 센서의 GND 핀을 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '토양 수분 센서 GND → GND',
+        hint: '센서 모듈의 GND 핀을 브레드보드 - 줄(GND)에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['GND'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -349,86 +589,178 @@ void loop() {
       },
       {
         id: 'soil-ao',
-        description: '[2단계] 토양 수분 센서 SIG(A0) → 아두이노 A0',
-        hint: '예제 코드에서 analogRead(A0)을 사용합니다. 센서 신호 핀을 아두이노 A0에 연결하세요.',
+        description: '토양 수분 센서 AO → 아두이노 A0',
+        hint: '센서 모듈의 AO 핀을 아두이노 A0 핀에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['AO'] },
           { partType: 'arduino-uno', pinIds: ['A0'] },
         ],
       },
     ],
-    exampleCode: `// [2단계] LED + 토양 수분 센서 연동 예제
-const int soilPin = A0;       // 토양 수분 센서 (A0)
-const int ledPin = 13;        // 경고 LED (D13)
-const int dryThreshold = 600; // 600 초과면 건조 상태
+    exampleCode: `// [코드 02] 시리얼 모니터로 센서 값 확인 & map() % 변환
+const int SOIL = A0;
+const int DRY = 950;  // 공기 중 (완전히 마름) 측정값
+const int WET = 250;  // 물티슈 / 물속 (완전히 젖음) 측정값
 
 void setup() {
   Serial.begin(9600);
-  pinMode(ledPin, OUTPUT);
-  Serial.println("2단계 시작: 토양 수분 감지 테스트!");
 }
 
 void loop() {
-  int soilValue = analogRead(soilPin);
-  Serial.print("토양 수분값: ");
-  Serial.println(soilValue);
+  int raw = analogRead(SOIL); // 0~1023 원시값
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
 
-  if (soilValue > dryThreshold) {
-    digitalWrite(ledPin, HIGH);
-    Serial.println("🚨 흙이 건조합니다! (경고 LED ON)");
-  } else {
-    digitalWrite(ledPin, LOW);
-    Serial.println("🌿 수분이 충분합니다. (LED OFF)");
-  }
-  delay(800);
+  Serial.print("원시값(raw): ");
+  Serial.print(raw);
+  Serial.print("  |  수분(%): ");
+  Serial.print(moisture);
+  Serial.println("%");
+  delay(500);
 }`,
   },
 
   // =========================================================================
-  // 3단계: 2단계 + 피에조 부저(능동형) 추가하기
+  // 모듈 05-1: 피에조 부저 소리내기 (2차시 · 단독 연결 & 소리 테스트)
   // =========================================================================
   {
-    id: 'step3-piezo-buzzer',
-    courseName: '아두이노 스마트팜',
-    title: '3단계. 피에조 부저 추가하기',
-    subtitle: '2단계 회로 + 능동형 피에조 부저(D8) 물 부족 경고음',
+    id: 'mod05-1-buzzer-sound',
+    courseName: '스마트팜 3차시 · 2차시',
+    title: '모듈 05-1. 피에조 부저 소리내기',
+    subtitle: '능동형 피에조 부저(D7) 직접 배선 · HIGH/LOW 알림음 테스트',
     description:
-      '2단계 회로에 능동형 피에조 부저를 추가합니다. 부저(+)를 아두이노 D8, 부저(-)를 GND에 연결해 흙이 건조할 때 LED와 함께 경고음이 울리도록 완성해 보세요!',
+      '능동형 피에조 부저의 + 다리(긴 다리, + 표시 쪽)를 아두이노 D7에, - 다리를 GND에 연결하세요. 배선 완료 후 [코드 실행]을 눌러 부저가 짧게 삑 소리를 내는지 테스트합니다.',
     theory: [
       {
-        id: 't3-1',
-        title: '1. 능동형 vs 수동형 피에조 부저',
-        body: '키트에 포함된 능동형(Active) 부저는 내부에 발진 회로가 들어 있어 digitalWrite(pin, HIGH)로 전원만 주면 바로 일정한 알림음이 울립니다.',
-        tip: '윗면에 (+) 표시가 있는 쪽이 신호 핀(D8), 반대쪽이 GND입니다.',
-      },
-      {
-        id: 't3-2',
-        title: '2. 멀티모달(시각 + 청각) 알림 설계',
-        body: 'LED(시각)와 부저(청각)를 함께 제어하면 사용자가 화분에서 떨어져 있어도 물 부족 상태를 즉시 인지할 수 있습니다.',
+        id: 't05-1',
+        title: '1. 능동형 부저 배선 (+ → D7, − → GND)',
+        body: '• 부저 +(긴 다리, 윗면 + 표시 쪽) → 아두이노 D7\n• 부저 − → GND\n능동형 부저는 내부에 발진 회로가 있어 전기(HIGH)만 주면 바로 소리가 납니다.',
+        tip: '실물 수업에서 소리가 너무 크면 부저 구멍을 테이프로 반쯤 막아 소리 크기를 줄일 수 있어요.',
       },
     ],
     rubricCriteria: [
       {
-        id: 'r3-1',
+        id: 'r05-1',
         domain: '회로 설계',
-        high: '능동형 부저의 극성을 정확히 구분해 D8·GND에 연결하고 기존 센서·LED와 함께 동작시킴',
-        mid: '부저를 연결했으나 극성 또는 핀 번호를 한 번 수정함',
+        high: '능동형 부저의 +/− 극성을 정확히 구분해 D7·GND에 연결하고 알림음 동작을 확인함',
+        mid: '안내를 보고 부저 핀 연결을 수정해 완성함',
         low: '부저 배선을 완성하지 못함',
       },
     ],
     quiz: [
       {
-        id: 'q3-1',
+        id: 'q05-1',
         rubricDomain: '개념 이해',
-        question: '능동형(Active) 피에조 부저에서 소리를 울리게 하는 가장 간단한 아두이노 명령은?',
+        question: '능동형 피에조 부저에서 소리를 나게 하는 가장 간단한 아두이노 명령은?',
         options: [
-          'analogRead(buzzerPin)',
-          'digitalWrite(buzzerPin, HIGH)',
-          'Serial.println(buzzerPin)',
-          'digitalRead(buzzerPin)',
+          'analogRead(BUZZER)',
+          'digitalWrite(BUZZER, HIGH)',
+          'Serial.println(BUZZER)',
+          'constrain(BUZZER, 0, 100)',
         ],
         answerIndex: 1,
-        explanation: '능동형 부저는 내부 발진 회로 덕분에 HIGH 신호만 인가해도 즉시 소리가 납니다.',
+        explanation: '능동형 부저는 digitalWrite(핀, HIGH)로 전기를 공급하기만 하면 즉시 소리가 납니다.',
+      },
+    ],
+    availablePartTypes: ['arduino-uno', 'breadboard-half', 'buzzer'],
+    initialParts: [
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
+      { id: 'buz-1', type: 'buzzer', label: '피에조 부저 (능동형)', x: 520, y: 140 },
+    ],
+    answerWires: [
+      { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
+      { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+      { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D7', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
+      { id: 'w-buz-neg', fromPartId: 'buz-1', fromPinId: 'NEG', toPartId: 'bb-1', toPinId: 'T_NEG_12', color: '#1E293B' },
+    ],
+    rules: [
+      {
+        id: 'buz-pos',
+        description: '능동형 피에조 부저 (+) → 아두이노 D7',
+        hint: '부저의 (+) 핀을 아두이노 D7 핀에 연결하세요.',
+        endpoints: [
+          { partType: 'buzzer', pinIds: ['POS'] },
+          { partType: 'arduino-uno', pinIds: ['D7'] },
+        ],
+      },
+      {
+        id: 'buz-neg',
+        description: '능동형 피에조 부저 (-) → GND',
+        hint: '부저의 (-) 핀을 브레드보드 - 줄(GND)에 연결하세요.',
+        endpoints: [
+          { partType: 'buzzer', pinIds: ['NEG'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+    ],
+    exampleCode: `// [모듈 05-1] 능동형 피에조 부저(D7) 소리내기 테스트
+const int BUZZER = 7;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(BUZZER, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(BUZZER, HIGH); // 소리 켜기
+  Serial.println("삑! (부저 ON)");
+  delay(150);
+  digitalWrite(BUZZER, LOW);  // 소리 끄기
+  delay(850);
+}`,
+  },
+
+  // =========================================================================
+  // 모듈 05-2: 흙이 마르면 알리기 (물티슈 기준치 if문 적용 미션)
+  // =========================================================================
+  {
+    id: 'mod05-2-dry-alert',
+    courseName: '스마트팜 3차시 · 2차시',
+    title: '모듈 05-2. 흙이 마르면 알리기 (기준치 미션)',
+    subtitle: '기본 소스 제공 · 물티슈로 읽은 DRY/WET·기준치(LIMIT)를 if문에 적용',
+    description:
+      '우측 필수 연결을 보고 빨간 LED(D13) + 수분 센서(A0) + 부저(D7)를 연결한 뒤, 공기 중(마름)과 물티슈(젖음) 상태의 센서값을 확인해 DRY·WET 값과 건조 기준치(LIMIT)를 if문에 적용해 보세요. (도전 미션: 초록 LED(D12)를 연결한 친구는 수분이 충분할 때 초록 LED가 켜지게 만들어 보세요!)',
+    theory: [
+      {
+        id: 't05m-1',
+        title: '1. 물티슈로 기준치 측정 후 if문에 적용하기',
+        body: '1) 먼저 [코드 실행] 후 시리얼 모니터에서 공기 중(DRY)과 물티슈(WET) 원시값을 읽습니다.\n2) 코드 상단의 DRY, WET에 내 측정값을 입력합니다.\n3) 건조 기준치 LIMIT(예: 30%)를 정해 if (moisture < LIMIT) 조건문에서 LED와 부저가 울리도록 테스트합니다.',
+      },
+      {
+        id: 't05m-2',
+        title: '2. 경보 테스트 확인 포인트',
+        body: '• 공기 중(수분 < LIMIT): 빨간 LED 켜짐 · 부저 짧게 삑(100ms)\n• 물티슈/물속(수분 ≥ LIMIT): 빨간 LED 꺼짐 · 부저 조용',
+      },
+      {
+        id: 't05m-3',
+        title: '3. [도전 미션] 초록 LED(D12)로 수분 충분 표시하기',
+        body: '앞 단계에서 초록 LED(D12)를 연결해 둔 친구라면 도전해 보세요!\n• 흙이 마를 때(moisture < LIMIT): 빨간 LED ON · 초록 LED OFF · 부저 삑\n• 수분이 충분할 때(else): 빨간 LED OFF · 초록 LED ON',
+        tip: '코드 안의 [도전 미션] 주석을 참고해 GREEN(12) 핀 정의, pinMode, HIGH/LOW를 추가해 보세요.',
+      },
+    ],
+    rubricCriteria: [
+      {
+        id: 'r05m-1',
+        domain: '코드 응용',
+        high: '직접 측정한 DRY·WET 값과 LIMIT 기준치를 코드에 정확히 반영해 건조/습윤 조건 분기를 완성함',
+        mid: '기본 소스의 LIMIT 값을 수정해 경보 동작 변화를 확인함',
+        low: 'if 조건문과 기준치의 관계 파악에 추가 안내가 필요함',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q05m-1',
+        rubricDomain: '코드 응용',
+        question: 'LIMIT = 30일 때, if (moisture < LIMIT) 조건이 참(True)이 되어 경보가 울리는 상황은?',
+        options: [
+          '수분 %가 30보다 작아 흙이 마른 상태 (예: 15%)',
+          '수분 %가 30보다 커서 촉촉한 상태 (예: 80%)',
+          '수분 %가 정확히 100%인 상태',
+          '아두이노 전원이 꺼진 상태',
+        ],
+        answerIndex: 0,
+        explanation: 'moisture < 30은 현재 수분이 30% 미만으로 건조할 때 참이 되어 LED와 부저 경보를 울립니다.',
       },
     ],
     availablePartTypes: [
@@ -436,10 +768,7 @@ void loop() {
       'breadboard-half',
       'resistor-220',
       'led-red',
-      'led-yellow',
       'led-green',
-      'led-blue',
-      'led-white',
       'soil-moisture',
       'buzzer',
     ],
@@ -452,26 +781,22 @@ void loop() {
       { id: 'buz-1', type: 'buzzer', label: '피에조 부저 (능동형)', x: 600, y: 120 },
     ],
     answerWires: [
-      // 전원 분배
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
       { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
-      // 1단계 LED + 220Ω 저항
       { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
       { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
       { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_14', color: '#1E293B' },
-      // 2단계 토양 수분 센서
       { id: 'w-soil-vcc', fromPartId: 'soil-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_8', color: '#EF4444' },
       { id: 'w-soil-gnd', fromPartId: 'soil-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
       { id: 'w-soil-ao', fromPartId: 'soil-1', fromPinId: 'AO', toPartId: 'uno-1', toPinId: 'A0', color: '#F59E0B' },
-      // 3단계 피에조 부저
-      { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D8', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
+      { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D7', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
       { id: 'w-buz-neg', fromPartId: 'buz-1', fromPinId: 'NEG', toPartId: 'bb-1', toPinId: 'T_NEG_18', color: '#1E293B' },
     ],
     rules: [
       {
         id: 'led-anode',
-        description: '[1단계] 아두이노 D13 → 220Ω 저항 → LED (+)',
-        hint: '아두이노 D13에서 220Ω 저항을 거쳐 LED(+)에 연결하세요.',
+        description: '아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: 'D13에서 220Ω 저항을 거쳐 빨간 LED(+)에 연결되어 있는지 확인하세요.',
         endpoints: [
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
@@ -479,8 +804,8 @@ void loop() {
       },
       {
         id: 'led-cathode',
-        description: '[1단계] LED (-) → GND',
-        hint: 'LED(-)를 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '빨간 LED (-) → GND',
+        hint: '빨간 LED(-)를 GND에 연결하세요.',
         endpoints: [
           { partType: 'led-red', pinIds: ['CATHODE'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -488,8 +813,8 @@ void loop() {
       },
       {
         id: 'soil-vcc',
-        description: '[2단계] 토양 수분 센서 VCC → 5V',
-        hint: '센서 VCC를 5V(또는 브레드보드 + 레일)에 연결하세요.',
+        description: '토양 수분 센서 VCC → 5V',
+        hint: '센서 VCC를 5V에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['VCC'] },
           { partType: 'arduino-uno', pinIds: ['5V'] },
@@ -497,8 +822,8 @@ void loop() {
       },
       {
         id: 'soil-gnd',
-        description: '[2단계] 토양 수분 센서 GND → GND',
-        hint: '센서 GND를 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '토양 수분 센서 GND → GND',
+        hint: '센서 GND를 GND에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['GND'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -506,8 +831,8 @@ void loop() {
       },
       {
         id: 'soil-ao',
-        description: '[2단계] 토양 수분 센서 SIG(A0) → 아두이노 A0',
-        hint: '센서 신호 핀을 아두이노 A0에 연결하세요.',
+        description: '토양 수분 센서 AO → 아두이노 A0',
+        hint: '센서 AO를 아두이노 A0에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['AO'] },
           { partType: 'arduino-uno', pinIds: ['A0'] },
@@ -515,121 +840,135 @@ void loop() {
       },
       {
         id: 'buz-pos',
-        description: '[3단계] 피에조 부저 (+) → 아두이노 D8',
-        hint: '능동형 피에조 부저의 (+) 핀을 아두이노 D8에 연결하세요.',
+        description: '피에조 부저 (+) → 아두이노 D7',
+        hint: '피에조 부저(+)를 아두이노 D7에 연결하세요.',
         endpoints: [
           { partType: 'buzzer', pinIds: ['POS'] },
-          { partType: 'arduino-uno', pinIds: ['D8'] },
+          { partType: 'arduino-uno', pinIds: ['D7'] },
         ],
       },
       {
         id: 'buz-neg',
-        description: '[3단계] 피에조 부저 (-) → GND',
-        hint: '피에조 부저의 (-) 핀을 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '피에조 부저 (-) → GND',
+        hint: '피에조 부저(-)를 GND에 연결하세요.',
         endpoints: [
           { partType: 'buzzer', pinIds: ['NEG'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
         ],
       },
     ],
-    exampleCode: `// [3단계] LED + 토양 수분 센서 + 피에조 부저 알림 예제
-const int soilPin = A0;       // 토양 수분 센서 (A0)
-const int ledPin = 13;        // 경고 LED (D13)
-const int buzzerPin = 8;      // 능동형 피에조 부저 (D8)
-const int dryThreshold = 600; // 건조 기준값
+    exampleCode: `// [코드 03 · 미션] 물티슈로 읽은 값과 기준치(LIMIT)를 if문에 적용하기
+const int SOIL = A0;
+const int LED = 13;
+const int BUZZER = 7;
+// [도전 미션] 초록 LED(D12)를 연결했다면 아래 주석을 풀어 보세요!
+// const int GREEN = 12;
+
+// ① 내가 측정한 공기 중(DRY) / 물티슈(WET) 값을 넣어 보세요!
+const int DRY = 950;
+const int WET = 250;
+
+// ② 경보가 울릴 건조 기준치(%)를 정해 보세요! (예: 30)
+const int LIMIT = 30;
 
 void setup() {
   Serial.begin(9600);
-  pinMode(ledPin, OUTPUT);
-  pinMode(buzzerPin, OUTPUT);
-  Serial.println("3단계 시작: 수분 부족 LED + 부저 경고!");
+  pinMode(LED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  // [도전 미션] pinMode(GREEN, OUTPUT);
 }
 
 void loop() {
-  int soilValue = analogRead(soilPin);
-  Serial.print("토양 수분값: ");
-  Serial.println(soilValue);
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
 
-  if (soilValue > dryThreshold) {
-    digitalWrite(ledPin, HIGH);
-    digitalWrite(buzzerPin, HIGH);
-    Serial.println("🚨 물이 필요해요! (LED + 부저 ON)");
-    delay(400);
-    digitalWrite(buzzerPin, LOW); // 삐- 삐- 간헐 경고음
-    delay(400);
-  } else {
-    digitalWrite(ledPin, LOW);
-    digitalWrite(buzzerPin, LOW);
-    Serial.println("🌿 수분 충분 (정상)");
-    delay(800);
+  Serial.print("raw: ");
+  Serial.print(raw);
+  Serial.print(" | 수분: ");
+  Serial.print(moisture);
+  Serial.println("%");
+
+  if (moisture < LIMIT) { // 마름
+    digitalWrite(LED, HIGH);
+    // [도전 미션] digitalWrite(GREEN, LOW);
+    digitalWrite(BUZZER, HIGH);
+    delay(100); // 짧게 삑
+    digitalWrite(BUZZER, LOW);
+  } else { // 충분함
+    digitalWrite(LED, LOW);
+    // [도전 미션] 수분이 충분하면 초록 LED 켜기!
+    // digitalWrite(GREEN, HIGH);
   }
+  delay(600);
 }`,
   },
 
   // =========================================================================
-  // 4단계: 3단계 + L9110S + 워터펌프 추가해서 스마트팜 완성하기
+  // 모듈 06: 펌프로 물 주기 (2차시 · 15분)
   // =========================================================================
   {
-    id: 'step4-smartfarm-complete',
-    courseName: '아두이노 스마트팜',
-    title: '4단계. 워터펌프 추가해 스마트팜 완성하기',
-    subtitle: '3단계 회로 + L9110S 모터 드라이버 + 워터펌프 자동 물주기 최종 완성',
+    id: 'mod06-water-pump',
+    courseName: '스마트팜 3차시 · 2차시',
+    title: '모듈 06. 펌프로 물 주기',
+    subtitle: 'L9110S 모터드라이버(D5·D6) + 워터펌프 배선 · 2초 급수 & 5초 대기',
     description:
-      '최종 단계! 3단계 회로에 L9110S 모터 드라이버(D5, D6)와 점퍼선형 워터펌프를 연결해 흙이 건조할 때 LED·부저 알림과 함께 자동으로 물을 공급하는 스마트팜을 완성해 보세요!',
+      '기존 LED(D13)·센서(A0)·부저(D7) 회로에 L9110S 모터드라이버(VCC→5V, GND→GND, A-IA→D5, A-IB→D6)와 워터펌프(A 단자)를 추가 연결하세요. 건조할 때 2초 물 주기 후 5초 스며들기 대기 동작을 확인합니다.',
     theory: [
       {
-        id: 't4-1',
-        title: '1. 워터펌프를 아두이노 핀에 직접 꽂으면 안 되는 이유',
-        body: '아두이노 디지털 핀의 최대 출력 전류는 약 20~40mA로 매우 약합니다. 워터펌프처럼 큰 전류가 필요한 모터를 직접 연결하면 보드가 손상되므로 반드시 L9110S 모터 드라이버를 거쳐 구동합니다.',
+        id: 't06-1',
+        title: '1. 물과 전기 안전 수칙 4가지',
+        body: '• 보드와 건전지는 물컵에서 멀리 두기\n• 선을 교체하기 전 USB·건전지 먼저 분리하기\n• 워터펌프는 반드시 물속에서만 작동시키기\n• 물을 쏟으면 즉시 손 들고 정지하기',
       },
       {
-        id: 't4-2',
-        title: '2. L9110S 제어 원리와 자동 피드백 제어',
-        body: 'A-1A = HIGH, A-1B = LOW 신호를 주면 MOTOR A 단자에 전류가 흘러 워터펌프가 작동합니다. 물이 공급되어 토양 수분이 기준치 이상이 되면 자동으로 펌프를 멈추는 폐루프(Closed-loop) 자동화 시스템입니다.',
+        id: 't06-2',
+        title: '2. 왜 2초 주고 5초 기다리나요?',
+        body: '물이 흙에 스며들어 센서가 수분 변화를 감지할 시간이 필요합니다. 기다리지 않고 바로 또 물을 주면 화분 물이 넘칠 수 있습니다.',
+        tip: '실물에서 물이 안 나올 때 점검 4가지: ① 펌프가 물에 잠겼나 ② 호스가 꺾이거나 빠졌나 ③ % 값이 LIMIT보다 낮은가 ④ 펌프 두 선을 바꿔 꽂아 보기',
       },
     ],
     rubricCriteria: [
       {
-        id: 'r4-1',
+        id: 'r06-1',
         domain: '회로 설계',
-        high: '센서·LED·부저·L9110S·워터펌프 전체 시스템을 합선 없이 완성하고 자동 급수를 구현함',
-        mid: '대부분의 배선을 완료했으나 모터 드라이버 제어 핀 일부를 수정해 완성함',
-        low: '모터 드라이버와 워터펌프 연동을 완성하지 못함',
+        high: 'L9110S 모터드라이버(D5·D6)와 워터펌프를 합선 없이 연결해 자동 물 주기 시스템을 완성함',
+        mid: '피드백을 보고 모터드라이버 제어 핀 또는 펌프 단자 연결을 수정함',
+        low: '모터드라이버 배선을 완성하지 못함',
       },
       {
-        id: 'r4-2',
+        id: 'r06-2',
         domain: '문제 해결',
-        high: '모터 드라이버의 필요성과 피드백 제어 원리를 설명하고 퀴즈·시뮬레이션을 모두 통과함',
-        mid: '시뮬레이션 동작은 확인했으나 원리 이해 문항 일부를 보완함',
-        low: '전체 시스템 동작 원리 보충 학습이 필요함',
+        high: '스며들기 대기 시간(WAIT_TIME)과 물·전기 안전 수칙의 이유를 정확히 이해함',
+        mid: '시뮬레이션 동작은 확인했으나 원리 문항 일부를 보완함',
+        low: '시스템 동작 원리 보충이 필요함',
       },
     ],
     quiz: [
       {
-        id: 'q4-1',
+        id: 'q06-1',
         rubricDomain: '개념 이해',
-        question: '워터펌프를 아두이노 디지털 핀에 직접 연결하지 않고 L9110S 모터 드라이버를 사용하는 이유는?',
+        question: '워터펌프를 2초 작동시킨 뒤 바로 다시 켜지 않고 5초(WAIT_TIME) 기다리는 가장 큰 이유는?',
         options: [
-          '워터펌프가 필요로 하는 큰 구동 전류를 아두이노 핀이 직접 감당할 수 없기 때문에',
-          '전선 색깔을 예쁘게 맞추기 위해서',
-          '토양 수분 센서를 대신하기 위해서',
-          'LED를 더 밝게 켜기 위해서',
+          '물이 흙에 스며들 시간을 확보해 물 넘침을 막기 위해서',
+          '부저 소리를 더 크게 만들기 위해서',
+          'LED 색깔을 바꾸기 위해서',
+          'USB 케이블을 분리하기 위해서',
         ],
         answerIndex: 0,
-        explanation: '모터류는 아두이노 핀의 허용 전류(약 40mA)보다 훨씬 큰 전류를 소모하므로 모터 드라이버를 통해 안전하게 구동해야 합니다.',
+        explanation: '물이 흙 속 센서까지 스며드는 시간이 필요하므로, 대기 시간 없이 반복 급수하면 물이 넘칩니다.',
       },
       {
-        id: 'q4-2',
-        rubricDomain: '코드 응용',
-        question: 'L9110S 채널 A에 연결된 워터펌프를 정지시키려면 A-1A와 A-1B에 어떤 신호를 주어야 하나요?',
+        id: 'q06-2',
+        rubricDomain: '문제 해결',
+        question: '실물 워터펌프를 사용할 때 반드시 지켜야 할 안전 수칙은?',
         options: [
-          'A-1A = HIGH, A-1B = LOW',
-          'A-1A = LOW, A-1B = HIGH',
-          'A-1A = LOW, A-1B = LOW',
-          '둘 다 analogRead 호출',
+          '보드와 건전지를 물컵 바로 옆에 둔다',
+          '선 교체 전 USB와 건전지를 분리하고, 펌프는 물속에서만 작동시킨다',
+          '펌프를 공기 중에서 오래 작동시켜 본다',
+          '전원이 켜진 상태에서 점퍼선을 뽑아 테스트한다',
         ],
-        answerIndex: 2,
-        explanation: '두 입력을 모두 LOW로 만들면 모터 양단에 전위차가 없어져 워터펌프가 안전하게 정지합니다.',
+        answerIndex: 1,
+        explanation: '회로 수정 전에는 반드시 전원을 분리하고, 수중 펌프는 공회전 고장을 막기 위해 물속에서만 작동합니다.',
       },
     ],
     availablePartTypes: KIT_PART_TYPES,
@@ -645,21 +984,16 @@ void loop() {
       { id: 'bat-1', type: 'battery-9v', label: '9V 건전지', x: 830, y: 265 },
     ],
     answerWires: [
-      // 전원 분배
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
       { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
-      // 1단계 LED + 220Ω 저항
       { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
       { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
       { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_22', color: '#1E293B' },
-      // 2단계 토양 수분 센서
       { id: 'w-soil-vcc', fromPartId: 'soil-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_6', color: '#EF4444' },
       { id: 'w-soil-gnd', fromPartId: 'soil-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_6', color: '#1E293B' },
       { id: 'w-soil-ao', fromPartId: 'soil-1', fromPinId: 'AO', toPartId: 'uno-1', toPinId: 'A0', color: '#F59E0B' },
-      // 3단계 피에조 부저
-      { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D8', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
+      { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D7', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
       { id: 'w-buz-neg', fromPartId: 'buz-1', fromPinId: 'NEG', toPartId: 'bb-1', toPinId: 'T_NEG_16', color: '#1E293B' },
-      // 4단계 L9110S + 워터펌프
       { id: 'w-drv-vcc', fromPartId: 'drv-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_12', color: '#EF4444' },
       { id: 'w-drv-gnd', fromPartId: 'drv-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_12', color: '#1E293B' },
       { id: 'w-drv-aia', fromPartId: 'drv-1', fromPinId: 'A_IA', toPartId: 'uno-1', toPinId: 'D5', color: '#22C55E' },
@@ -670,8 +1004,8 @@ void loop() {
     rules: [
       {
         id: 'led-anode',
-        description: '[1단계] 아두이노 D13 → 220Ω 저항 → LED (+)',
-        hint: '아두이노 D13에서 220Ω 저항을 거쳐 LED(+)에 연결하세요.',
+        description: '[기존] 아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: '빨간 LED(+)가 저항을 거쳐 D13에 연결되어 있는지 확인하세요.',
         endpoints: [
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
@@ -679,8 +1013,8 @@ void loop() {
       },
       {
         id: 'led-cathode',
-        description: '[1단계] LED (-) → GND',
-        hint: 'LED(-)를 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '[기존] 빨간 LED (-) → GND',
+        hint: '빨간 LED(-)를 GND에 연결하세요.',
         endpoints: [
           { partType: 'led-red', pinIds: ['CATHODE'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -688,8 +1022,8 @@ void loop() {
       },
       {
         id: 'soil-vcc',
-        description: '[2단계] 토양 수분 센서 VCC → 5V',
-        hint: '센서 VCC를 5V(또는 브레드보드 + 레일)에 연결하세요.',
+        description: '[기존] 토양 수분 센서 VCC → 5V',
+        hint: '센서 VCC를 5V에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['VCC'] },
           { partType: 'arduino-uno', pinIds: ['5V'] },
@@ -697,8 +1031,8 @@ void loop() {
       },
       {
         id: 'soil-gnd',
-        description: '[2단계] 토양 수분 센서 GND → GND',
-        hint: '센서 GND를 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '[기존] 토양 수분 센서 GND → GND',
+        hint: '센서 GND를 GND에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['GND'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -706,8 +1040,8 @@ void loop() {
       },
       {
         id: 'soil-ao',
-        description: '[2단계] 토양 수분 센서 SIG(A0) → 아두이노 A0',
-        hint: '센서 신호 핀을 아두이노 A0에 연결하세요.',
+        description: '[기존] 토양 수분 센서 AO → 아두이노 A0',
+        hint: '센서 AO를 아두이노 A0에 연결하세요.',
         endpoints: [
           { partType: 'soil-moisture', pinIds: ['AO'] },
           { partType: 'arduino-uno', pinIds: ['A0'] },
@@ -715,17 +1049,17 @@ void loop() {
       },
       {
         id: 'buz-pos',
-        description: '[3단계] 피에조 부저 (+) → 아두이노 D8',
-        hint: '피에조 부저(+)를 아두이노 D8에 연결하세요.',
+        description: '[기존] 피에조 부저 (+) → 아두이노 D7',
+        hint: '부저(+)를 D7에 연결하세요.',
         endpoints: [
           { partType: 'buzzer', pinIds: ['POS'] },
-          { partType: 'arduino-uno', pinIds: ['D8'] },
+          { partType: 'arduino-uno', pinIds: ['D7'] },
         ],
       },
       {
         id: 'buz-neg',
-        description: '[3단계] 피에조 부저 (-) → GND',
-        hint: '피에조 부저(-)를 GND에 연결하세요.',
+        description: '[기존] 피에조 부저 (-) → GND',
+        hint: '부저(-)를 GND에 연결하세요.',
         endpoints: [
           { partType: 'buzzer', pinIds: ['NEG'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -733,8 +1067,8 @@ void loop() {
       },
       {
         id: 'drv-vcc',
-        description: '[4단계] L9110S VCC → 5V 전원',
-        hint: 'L9110S 드라이버의 VCC 핀을 5V(또는 브레드보드 + 레일)에 연결하세요.',
+        description: '[추가] L9110S 드라이버 VCC → 5V',
+        hint: '모터드라이버 VCC를 브레드보드 + 줄(5V)에 연결하세요.',
         endpoints: [
           { partType: 'l9110s-driver', pinIds: ['VCC'] },
           { partType: 'arduino-uno', pinIds: ['5V'] },
@@ -742,8 +1076,8 @@ void loop() {
       },
       {
         id: 'drv-gnd',
-        description: '[4단계] L9110S GND → GND',
-        hint: 'L9110S 드라이버의 GND 핀을 GND(또는 브레드보드 - 레일)에 연결하세요.',
+        description: '[추가] L9110S 드라이버 GND → GND',
+        hint: '모터드라이버 GND를 브레드보드 - 줄(GND)에 연결하세요.',
         endpoints: [
           { partType: 'l9110s-driver', pinIds: ['GND'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
@@ -751,8 +1085,8 @@ void loop() {
       },
       {
         id: 'drv-aia',
-        description: '[4단계] L9110S A-1A → 아두이노 D5',
-        hint: 'L9110S의 A-1A 핀을 아두이노 D5에 연결하세요.',
+        description: '[추가] L9110S 드라이버 A-IA → 아두이노 D5',
+        hint: '모터드라이버 A-IA 핀을 아두이노 D5에 연결하세요.',
         endpoints: [
           { partType: 'l9110s-driver', pinIds: ['A_IA'] },
           { partType: 'arduino-uno', pinIds: ['D5'] },
@@ -760,8 +1094,8 @@ void loop() {
       },
       {
         id: 'drv-aib',
-        description: '[4단계] L9110S A-1B → 아두이노 D6',
-        hint: 'L9110S의 A-1B 핀을 아두이노 D6에 연결하세요.',
+        description: '[추가] L9110S 드라이버 A-IB → 아두이노 D6',
+        hint: '모터드라이버 A-IB 핀을 아두이노 D6에 연결하세요.',
         endpoints: [
           { partType: 'l9110s-driver', pinIds: ['A_IB'] },
           { partType: 'arduino-uno', pinIds: ['D6'] },
@@ -769,8 +1103,8 @@ void loop() {
       },
       {
         id: 'pump-pos',
-        description: '[4단계] 워터펌프 (+) → L9110S MOTOR A',
-        hint: '워터펌프의 (+) 빨간선을 L9110S 상단 MOTOR A 단자에 연결하세요.',
+        description: '[추가] 워터펌프 (+) → L9110S A 단자',
+        hint: '워터펌프 빨간선을 L9110S 상단 MOTOR A 단자에 연결하세요.',
         endpoints: [
           { partType: 'water-pump', pinIds: ['POS'] },
           { partType: 'l9110s-driver', pinIds: ['MA_1', 'MA_2'] },
@@ -778,54 +1112,347 @@ void loop() {
       },
       {
         id: 'pump-neg',
-        description: '[4단계] 워터펌프 (-) → L9110S MOTOR A',
-        hint: '워터펌프의 (-) 검정선을 L9110S 상단 나머지 MOTOR A 단자에 연결하세요.',
+        description: '[추가] 워터펌프 (-) → L9110S A 단자',
+        hint: '워터펌프 검정선을 L9110S 상단 나머지 MOTOR A 단자에 연결하세요.',
         endpoints: [
           { partType: 'water-pump', pinIds: ['NEG'] },
           { partType: 'l9110s-driver', pinIds: ['MA_1', 'MA_2'] },
         ],
       },
     ],
-    exampleCode: `// [4단계 최종] 아두이노 스마트팜 자동 물주기 완성 예제
-const int soilPin = A0;       // 토양 수분 센서 (A0)
-const int ledPin = 13;        // 상태 LED (D13)
-const int buzzerPin = 8;      // 알림 부저 (D8)
-const int A_IA = 5;           // L9110S A-1A (D5)
-const int A_IB = 6;           // L9110S A-1B (D6)
-const int dryThreshold = 600; // 건조 기준값
+    exampleCode: `// [코드 04] 건조 시 펌프 2초 작동 + 5초 스며들기 대기
+const int SOIL = A0;
+const int LED = 13;
+const int BUZZER = 7;
+const int A_IA = 5;
+const int A_IB = 6;
+
+const int DRY = 950;
+const int WET = 250;
+const int LIMIT = 30;
+const int WATER_TIME = 2000; // 2초 물 주기
+const int WAIT_TIME = 5000;  // 5초 스며들기 대기
+
+void pumpOn() {
+  digitalWrite(A_IA, HIGH);
+  digitalWrite(A_IB, LOW);
+}
+
+void pumpOff() {
+  digitalWrite(A_IA, LOW);
+  digitalWrite(A_IB, LOW);
+}
 
 void setup() {
   Serial.begin(9600);
-  pinMode(ledPin, OUTPUT);
-  pinMode(buzzerPin, OUTPUT);
+  pinMode(LED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
   pinMode(A_IA, OUTPUT);
   pinMode(A_IB, OUTPUT);
-  digitalWrite(A_IA, LOW);
-  digitalWrite(A_IB, LOW);
-  Serial.println("🌱 4단계 스마트팜 자동 물주기 시스템 가동!");
+  pumpOff();
 }
 
 void loop() {
-  int soilValue = analogRead(soilPin);
-  Serial.print("토양 수분값: ");
-  Serial.println(soilValue);
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
 
-  if (soilValue > dryThreshold) {
-    digitalWrite(ledPin, HIGH);
-    digitalWrite(buzzerPin, HIGH);
-    digitalWrite(A_IA, HIGH);  // 워터펌프 ON!
-    digitalWrite(A_IB, LOW);
-    Serial.println("💧 건조 감지! LED+부저+워터펌프 작동 중...");
-    delay(400);
-    digitalWrite(buzzerPin, LOW);
-    delay(500);
+  Serial.print("수분: ");
+  Serial.print(moisture);
+  Serial.println("%");
+
+  if (moisture < LIMIT) {
+    digitalWrite(LED, HIGH);
+    digitalWrite(BUZZER, HIGH);
+    delay(100);
+    digitalWrite(BUZZER, LOW);
+
+    Serial.println("💧 건조 감지! 2초간 물 주기 시작");
+    pumpOn();          // A-IA HIGH
+    delay(WATER_TIME); // 2초 물 주기
+    pumpOff();
+    Serial.println("⏳ 5초 스며들기 대기...");
+    delay(WAIT_TIME);  // 5초 스며들기
   } else {
-    digitalWrite(ledPin, LOW);
-    digitalWrite(buzzerPin, LOW);
-    digitalWrite(A_IA, LOW);   // 워터펌프 OFF
-    digitalWrite(A_IB, LOW);
-    Serial.println("🌿 수분 충분! 물주기 정지");
-    delay(900);
+    digitalWrite(LED, LOW);
+    pumpOff();
+    delay(800);
+  }
+}`,
+  },
+
+  // =========================================================================
+  // 모듈 07: [개인 프로젝트] 우리 작물 맞춤 화분 (3차시 · 20분)
+  // =========================================================================
+  {
+    id: 'mod07-my-crop-project',
+    courseName: '스마트팜 3차시 · 3차시',
+    title: '모듈 07. [개인 프로젝트] 우리 작물 맞춤 화분',
+    subtitle: '작물 물 요구·과습 조건 조사(농사로·AI) · 코드 직접 수정 & 과습 노란 LED 도전',
+    description:
+      '나만의 스마트팜 작물을 정하고 농사로(nongsaro.go.kr)나 인공지능(AI, 출처 요청 필수)으로 물 요구와 과습 조건을 조사해 보세요. 조사한 작물·출처·적정 수분(%)을 아래에 기록한 뒤, 코드 탭에서 직접 값을 수정하고 과습 시 노란 LED(D11)가 켜지는 조건문도 스스로 구현해 봅니다.',
+    theory: [
+      {
+        id: 't07-1',
+        title: '1. 작물의 물 요구 & 과습 조건 조사 (농사로 · AI 활용)',
+        body: '조사할 4가지 질문:\n• 질문 1) 물은 언제 주나? (건조 기준 %)\n• 질문 2) 과습에 약한가? (과습 기준 %)\n• 질문 3) 건조에 강한가?\n• 질문 4) 조사 근거 출처는 무엇인가?\n※ 농사로(nongsaro.go.kr)뿐만 아니라 인공지능(AI)을 사용해 조사해도 좋습니다. 단, AI에게 물어볼 때는 반드시 "출처도 함께 알려줘"라고 요청해 근거 출처를 꼭 확인하세요!',
+      },
+      {
+        id: 't07-2',
+        title: '2. 적정 수분(%) 기준과 과습 노란 LED(D11) 도전',
+        body: '• 물 요구 참고 예시: 많음(예 50% 이상) / 보통(예 35% 안팎) / 적음(예 20% 안팎)\n• 아래 [내 작물 조사 기록]에 작물 이름·출처·적정 수분(%)을 입력하면 코드 상단 주석에 자동 기록됩니다.\n• 코드 탭에서 주석을 보며 직접 LIMIT 값을 수정하고, 과습(적정 수분 최대치 초과)일 때 노란 LED(D11)가 켜지도록 if / else if / else 조건문도 스스로 추가해 보세요!',
+        tip: '조건문 구조가 잘 떠오르지 않으면 코드 탭 상단의 [💡 힌트] 아이콘을 눌러 간단한 구조만 참고할 수 있습니다.',
+      },
+      {
+        id: 't07-3',
+        title: '3. 모둠 시연 & 프로젝트 정리 포인트',
+        body: '• 내가 고른 작물과 LIMIT 기준치를 정한 이유\n• 건조/습윤 상태에서의 작동 시연\n• 제작 중 어려웠던 점과 해결 방법, 더 넣고 싶은 센서·액추에이터 아이디어',
+      },
+    ],
+    rubricCriteria: [
+      {
+        id: 'r07-1',
+        domain: '문제 해결',
+        high: '농사로 조사 근거를 바탕으로 작물 특성에 맞는 LIMIT·급수/대기 시간을 논리적으로 설정하고 시연함',
+        mid: '작물을 선정하고 예시값을 참고해 코드 상수를 수정·테스트함',
+        low: '작물 특성 조사와 기준치 연결에 추가 안내가 필요함',
+      },
+      {
+        id: 'r07-2',
+        domain: '코드 응용',
+        high: '작물 맞춤 상수 수정 및 조건 제어를 오류 없이 구현하고 시뮬레이션·실물에서 검증함',
+        mid: '기본 완성 코드의 상수를 수정해 동작을 확인함',
+        low: '코드 수정 및 테스트를 추가로 보완함',
+      },
+    ],
+    quiz: [
+      {
+        id: 'q07-1',
+        rubricDomain: '문제 해결',
+        question: '과습에 매우 약하고 건조에 강한 다육이/선인장 화분의 LIMIT(%) 설정으로 가장 알맞은 방향은?',
+        options: [
+          '물 요구가 적으므로 낮게 설정 (예: 20%)',
+          '물 요구가 많으므로 높게 설정 (예: 70%)',
+          '항상 100%로 설정해 계속 물을 준다',
+          'LIMIT 값과 물 주는 시기는 관계가 없다',
+        ],
+        answerIndex: 0,
+        explanation: '건조에 강하고 과습에 약한 작물은 흙이 충분히 마른 뒤에만 물을 주도록 LIMIT를 낮게 설정합니다.',
+      },
+    ],
+    availablePartTypes: KIT_PART_TYPES,
+    initialParts: [
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 65 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 315 },
+      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 465, y: 45 },
+      { id: 'buz-1', type: 'buzzer', label: '피에조 부저', x: 575, y: 70 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 665, y: 85 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 785, y: 55 },
+      { id: 'drv-1', type: 'l9110s-driver', label: 'L9110S 드라이버', x: 475, y: 295 },
+      { id: 'pump-1', type: 'water-pump', label: '워터펌프 (점퍼선형)', x: 645, y: 315 },
+      { id: 'bat-1', type: 'battery-9v', label: '9V 건전지', x: 830, y: 265 },
+    ],
+    answerWires: [
+      { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
+      { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+      { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
+      { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
+      { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_22', color: '#1E293B' },
+      { id: 'w-soil-vcc', fromPartId: 'soil-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_6', color: '#EF4444' },
+      { id: 'w-soil-gnd', fromPartId: 'soil-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_6', color: '#1E293B' },
+      { id: 'w-soil-ao', fromPartId: 'soil-1', fromPinId: 'AO', toPartId: 'uno-1', toPinId: 'A0', color: '#F59E0B' },
+      { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D7', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
+      { id: 'w-buz-neg', fromPartId: 'buz-1', fromPinId: 'NEG', toPartId: 'bb-1', toPinId: 'T_NEG_16', color: '#1E293B' },
+      { id: 'w-drv-vcc', fromPartId: 'drv-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_12', color: '#EF4444' },
+      { id: 'w-drv-gnd', fromPartId: 'drv-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_12', color: '#1E293B' },
+      { id: 'w-drv-aia', fromPartId: 'drv-1', fromPinId: 'A_IA', toPartId: 'uno-1', toPinId: 'D5', color: '#22C55E' },
+      { id: 'w-drv-aib', fromPartId: 'drv-1', fromPinId: 'A_IB', toPartId: 'uno-1', toPinId: 'D6', color: '#3B82F6' },
+      { id: 'w-pump-pos', fromPartId: 'drv-1', fromPinId: 'MA_1', toPartId: 'pump-1', toPinId: 'POS', color: '#EF4444' },
+      { id: 'w-pump-neg', fromPartId: 'drv-1', fromPinId: 'MA_2', toPartId: 'pump-1', toPinId: 'NEG', color: '#1E293B' },
+    ],
+    rules: [
+      {
+        id: 'led-anode',
+        description: '아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: 'D13 → 220Ω 저항 → 빨간 LED(+) 연결을 확인하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D13'] },
+          { partType: 'led-red', pinIds: ['ANODE'] },
+        ],
+      },
+      {
+        id: 'led-cathode',
+        description: '빨간 LED (-) → GND',
+        hint: '빨간 LED(-)를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'led-red', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+      {
+        id: 'soil-vcc',
+        description: '토양 수분 센서 VCC → 5V',
+        hint: '센서 VCC를 5V에 연결하세요.',
+        endpoints: [
+          { partType: 'soil-moisture', pinIds: ['VCC'] },
+          { partType: 'arduino-uno', pinIds: ['5V'] },
+        ],
+      },
+      {
+        id: 'soil-gnd',
+        description: '토양 수분 센서 GND → GND',
+        hint: '센서 GND를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'soil-moisture', pinIds: ['GND'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+      {
+        id: 'soil-ao',
+        description: '토양 수분 센서 AO → 아두이노 A0',
+        hint: '센서 AO를 A0에 연결하세요.',
+        endpoints: [
+          { partType: 'soil-moisture', pinIds: ['AO'] },
+          { partType: 'arduino-uno', pinIds: ['A0'] },
+        ],
+      },
+      {
+        id: 'buz-pos',
+        description: '피에조 부저 (+) → 아두이노 D7',
+        hint: '부저(+)를 D7에 연결하세요.',
+        endpoints: [
+          { partType: 'buzzer', pinIds: ['POS'] },
+          { partType: 'arduino-uno', pinIds: ['D7'] },
+        ],
+      },
+      {
+        id: 'buz-neg',
+        description: '피에조 부저 (-) → GND',
+        hint: '부저(-)를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'buzzer', pinIds: ['NEG'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+      {
+        id: 'drv-vcc',
+        description: 'L9110S 드라이버 VCC → 5V',
+        hint: '모터드라이버 VCC를 5V에 연결하세요.',
+        endpoints: [
+          { partType: 'l9110s-driver', pinIds: ['VCC'] },
+          { partType: 'arduino-uno', pinIds: ['5V'] },
+        ],
+      },
+      {
+        id: 'drv-gnd',
+        description: 'L9110S 드라이버 GND → GND',
+        hint: '모터드라이버 GND를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'l9110s-driver', pinIds: ['GND'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
+      {
+        id: 'drv-aia',
+        description: 'L9110S 드라이버 A-IA → 아두이노 D5',
+        hint: '모터드라이버 A-IA를 D5에 연결하세요.',
+        endpoints: [
+          { partType: 'l9110s-driver', pinIds: ['A_IA'] },
+          { partType: 'arduino-uno', pinIds: ['D5'] },
+        ],
+      },
+      {
+        id: 'drv-aib',
+        description: 'L9110S 드라이버 A-IB → 아두이노 D6',
+        hint: '모터드라이버 A-IB를 D6에 연결하세요.',
+        endpoints: [
+          { partType: 'l9110s-driver', pinIds: ['A_IB'] },
+          { partType: 'arduino-uno', pinIds: ['D6'] },
+        ],
+      },
+      {
+        id: 'pump-pos',
+        description: '워터펌프 (+) → L9110S A 단자',
+        hint: '워터펌프 (+)를 MOTOR A 단자에 연결하세요.',
+        endpoints: [
+          { partType: 'water-pump', pinIds: ['POS'] },
+          { partType: 'l9110s-driver', pinIds: ['MA_1', 'MA_2'] },
+        ],
+      },
+      {
+        id: 'pump-neg',
+        description: '워터펌프 (-) → L9110S A 단자',
+        hint: '워터펌프 (-)를 MOTOR A 단자에 연결하세요.',
+        endpoints: [
+          { partType: 'water-pump', pinIds: ['NEG'] },
+          { partType: 'l9110s-driver', pinIds: ['MA_1', 'MA_2'] },
+        ],
+      },
+    ],
+    exampleCode: `// [개인 프로젝트 조사 기록]
+// 작물: (미입력) | 출처: (미입력)
+// 적정 수분 기준: (미입력)% ~ (미입력)%
+// --------------------------------------------------
+// 위 조사 기록을 참고해 아래 코드(LIMIT, 과습 조건 등)를 직접 수정해 보세요!
+const int LIMIT = 35;        // 건조 기준 (%)
+const int WATER_TIME = 2000; // 물 주는 시간 (ms)
+const int WAIT_TIME = 5000;  // 흙에 스며들기 대기 시간 (ms)
+
+const int SOIL = A0;
+const int LED = 13;
+const int BUZZER = 7;
+const int A_IA = 5;
+const int A_IB = 6;
+const int DRY = 950;
+const int WET = 250;
+
+void pumpOn() {
+  digitalWrite(A_IA, HIGH);
+  digitalWrite(A_IB, LOW);
+}
+
+void pumpOff() {
+  digitalWrite(A_IA, LOW);
+  digitalWrite(A_IB, LOW);
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+  pinMode(A_IA, OUTPUT);
+  pinMode(A_IB, OUTPUT);
+  pumpOff();
+  Serial.println("🌱 나의 맞춤 스마트 화분 가동!");
+}
+
+void loop() {
+  int raw = analogRead(SOIL);
+  int moisture = map(raw, DRY, WET, 0, 100);
+  moisture = constrain(moisture, 0, 100);
+
+  Serial.print("현재 수분: ");
+  Serial.print(moisture);
+  Serial.print("% (기준 LIMIT: ");
+  Serial.print(LIMIT);
+  Serial.println("%)");
+
+  if (moisture < LIMIT) {
+    digitalWrite(LED, HIGH);
+    digitalWrite(BUZZER, HIGH);
+    delay(100);
+    digitalWrite(BUZZER, LOW);
+
+    Serial.println("💧 맞춤 급수 시작!");
+    pumpOn();
+    delay(WATER_TIME);
+    pumpOff();
+    Serial.println("⏳ 스며들기 대기 중...");
+    delay(WAIT_TIME);
+  } else {
+    digitalWrite(LED, LOW);
+    pumpOff();
+    delay(800);
   }
 }`,
   },

@@ -183,6 +183,29 @@ export interface CropProfile {
   researchNotes: string;
 }
 
+export interface CodeDiagnosticError {
+  line: number;
+  message: string;
+}
+
+export type StepCompletionStatus = 'completed' | 'partial' | 'skipped';
+
+export interface StepRecord {
+  lessonId: string;
+  lessonTitle: string;
+  isMission: boolean;
+  status: StepCompletionStatus;
+  circuitScore: number;
+  passedRules: number;
+  totalRules: number;
+  hasShortCircuit: boolean;
+  codeModified: boolean;
+  codePassed: boolean;
+  codeNote: string;
+  codeSnapshot: string;
+  recordedAt: number;
+}
+
 export interface SimulationState {
   isRunning: boolean;
   /** 0 (완전 건조) ~ 100 (완전 습함) */
@@ -211,4 +234,5 @@ export interface SimulationState {
   lcdLines: [string, string];
   serialLogs: Array<{ time: string; text: string }>;
   runtimeError: string | null;
+  codeErrors?: CodeDiagnosticError[];
 }

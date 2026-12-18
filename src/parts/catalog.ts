@@ -55,19 +55,20 @@ function buildFritzingBreadboard400Pins(): PartPin[] {
     }
   }
 
-  // Main matrix: 30 columns x 5 upper rows (36..64.8) + 5 lower rows (86.4..115.2)
+  // Main matrix: 32 columns (cx=10.92..234.12 in breadboard-400.svg) x 5 upper rows + 5 lower rows
   const upperSvgY = [36, 43.2, 50.4, 57.6, 64.8];
   const upperNames = ['a', 'b', 'c', 'd', 'e'];
   const lowerSvgY = [86.4, 93.6, 100.8, 108, 115.2];
   const lowerNames = ['f', 'g', 'h', 'i', 'j'];
 
-  for (let c = 0; c < 30; c++) {
-    const svgX = 18.12 + c * 7.2;
+  for (let c = 0; c < 32; c++) {
+    const svgX = 10.92 + c * 7.2;
     const x = r(svgX * sx);
+    const colLabel = c >= 2 ? String(c - 1) : `L${c + 1}`;
     upperSvgY.forEach((svgY, rIdx) => {
       pins.push({
         id: `U_${c}_${upperNames[rIdx]}`,
-        label: `브레드보드 ${c + 1}${upperNames[rIdx]}`,
+        label: `브레드보드 ${colLabel}${upperNames[rIdx]}`,
         x,
         y: r(svgY * sy),
         role: 'breadboard',
@@ -77,7 +78,7 @@ function buildFritzingBreadboard400Pins(): PartPin[] {
     lowerSvgY.forEach((svgY, rIdx) => {
       pins.push({
         id: `L_${c}_${lowerNames[rIdx]}`,
-        label: `브레드보드 ${c + 1}${lowerNames[rIdx]}`,
+        label: `브레드보드 ${colLabel}${lowerNames[rIdx]}`,
         x,
         y: r(svgY * sy),
         role: 'breadboard',
@@ -118,8 +119,8 @@ function makeLedPart(
   const scale = (2 * BB_PITCH) / (16.29 - 6.287);
   const w = Math.round(21.467 * scale * 10) / 10;
   const h = Math.round(40.565 * scale * 10) / 10;
-  const cathode = mapPin(6.287, 35.8, 21.467, 40.565, w, h);
-  const anode = mapPin(16.29, 35.8, 21.467, 40.565, w, h);
+  const cathode = mapPin(6.287, 40.565, 21.467, 40.565, w, h);
+  const anode = mapPin(16.29, 40.565, 21.467, 40.565, w, h);
   return {
     type,
     name: `5mm LED (${colorKo})`,
@@ -284,8 +285,8 @@ export const BUILTIN_PARTS: PartDefinition[] = [
     height: PUMP_H,
     kitQty: 1,
     pins: [
-      { id: 'POS', label: '+ (빨간 점퍼선)', ...pumpPin(4, 25), role: 'motor' },
-      { id: 'NEG', label: '- (검정 점퍼선)', ...pumpPin(4, 33), role: 'gnd' },
+      { id: 'POS', label: '+ (빨간 점퍼선)', ...pumpPin(0, 25.573), role: 'motor' },
+      { id: 'NEG', label: '- (검정 점퍼선)', ...pumpPin(0, 33.057), role: 'gnd' },
     ],
   },
   {
@@ -312,8 +313,8 @@ export const BUILTIN_PARTS: PartDefinition[] = [
     height: BAT_H,
     kitQty: 1,
     pins: [
-      { id: 'POS', label: '+ (9V 빨간선)', ...batPin(93.5, 10.46), role: 'power' },
-      { id: 'NEG', label: '- (GND 검정선)', ...batPin(93.5, 17.66), role: 'gnd' },
+      { id: 'POS', label: '+ (9V 빨간선)', ...batPin(95.269, 10.47), role: 'power' },
+      { id: 'NEG', label: '- (GND 검정선)', ...batPin(95.269, 17.65), role: 'gnd' },
     ],
   },
   {
@@ -326,8 +327,8 @@ export const BUILTIN_PARTS: PartDefinition[] = [
     height: RES_H,
     kitQty: 5,
     pins: [
-      { id: 'P1', label: '저항 다리 1', ...resPin(1.5, 4.85), role: 'generic' },
-      { id: 'P2', label: '저항 다리 2', ...resPin(41.4, 4.85), role: 'generic' },
+      { id: 'P1', label: '저항 다리 1', ...resPin(1.455, 5.045), role: 'generic' },
+      { id: 'P2', label: '저항 다리 2', ...resPin(41.462, 5.045), role: 'generic' },
     ],
   },
   makeLedPart('led-red', '빨강', 'Red', 5),
