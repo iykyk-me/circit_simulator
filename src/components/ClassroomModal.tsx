@@ -1,22 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   Radio,
   Users,
-  Send,
   Download,
   RefreshCw,
   Copy,
   Check,
-  Settings,
   Eye,
   CheckCircle2,
+  AlertTriangle,
+  Archive,
+  Wrench,
+  Code2,
+  Play,
 } from 'lucide-react';
+import { Lesson } from '../types/circuit';
 import {
   exportSubmissionsToCsv,
   fetchRoomSubmissions,
   getSupabaseConfig,
-  saveLocalSupabaseConfig,
+  StudentLiveStatus,
   StudentSubmissionRecord,
 } from '../engine/supabaseClassroom';
 
@@ -32,6 +36,12 @@ interface ClassroomModalProps {
   isOpen: boolean;
   onClose: () => void;
   session: ClassroomSession;
+  isDemoLive: boolean;
+  liveStudents: Record<string, StudentLiveStatus>;
+  lessons: Lesson[];
+  currentLessonId: string;
+  onToggleDemoLive: (nextLive: boolean) => void;
+  onCollectStudentRecords: () => void;
   onStartTeacherRoom: (roomCode: string) => void;
   onJoinStudentRoom: (roomCode: string, studentId: string, studentName: string) => void;
   onLeaveRoom: () => void;
@@ -41,51 +51,56 @@ interface ClassroomModalProps {
   currentLessonTitle: string;
 }
 
+function formatRelativeTime(ts: number, now: number): string {
+  const diffSec = Math.max(0, Math.floor((now - ts) / 1000));
+  if (diffSec < 5) return '방금 전';
+  if (diffSec < 60) return `${diffSec}초 전`;
+  const diffMin = Math.floor(diffSec / 60);
+  return `${diffMin}분 전`;
+}
+
+function shortLessonLabel(title: string): string {
+  const match = title.match(/모듈\s*[\d-]+/);
+  return match ? match[0] : title.slice(0, 14);
+}
+
 export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   isOpen,
   onClose,
   session,
+  isDemoLive,
+  liveStudents,
+  lessons,
+  currentLessonId,
+  onToggleDemoLive,
+  onCollectStudentRecords,
   onStartTeacherRoom,
-  onJoinStudentRoom,
   onLeaveRoom,
-  onSubmitWork,
   onInspectStudentCircuit,
-  currentScore,
-  currentLessonTitle,
 }) => {
-  const [tab, setTab] = useState<'student' | 'teacher' | 'settings'>(
-    session.role === 'teacher' ? 'teacher' : 'student'
-  );
-
-  // Student form
-  const [roomInput, setRoomInput] = useState(session.roomCode || '');
-  const [studentIdInput, setStudentIdInput] = useState(session.studentId || '');
-  const [studentNameInput, setStudentNameInput] = useState(session.studentName || '');
-  const [reflection, setReflection] = useState('');
-  const [submitStatus, setSubmitStatus] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  // Teacher dashboard
+  const [tab, setTab] = useState<'live' | 'records'>('live');
   const [teacherRoomInput, setTeacherRoomInput] = useState(
     session.roomCode || String(Math.floor(1000 + Math.random() * 9000))
   );
   const [records, setRecords] = useState<StudentSubmissionRecord[]>([]);
   const [recordsMode, setRecordsMode] = useState<'supabase' | 'local'>('local');
   const [loadingRecords, setLoadingRecords] = useState(false);
+  const [recordFilterLesson, setRecordFilterLesson] = useState<string>('ALL');
   const [copiedLink, setCopiedLink] = useState(false);
-
-  // Supabase settings
-  const initialCfg = getSupabaseConfig();
-  const [sbUrl, setSbUrl] = useState(initialCfg.url);
-  const [sbKey, setSbKey] = useState(initialCfg.anonKey);
-  const [sbSaved, setSbSaved] = useState(false);
+  const [collectNotice, setCollectNotice] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(Date.now());
 
   useEffect(() => {
     if (session.roomCode) {
-      setRoomInput(session.roomCode);
       setTeacherRoomInput(session.roomCode);
     }
   }, [session.roomCode]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const iv = window.setInterval(() => setNowTick(Date.now()), 3000);
+    return () => window.clearInterval(iv);
+  }, [isOpen]);
 
   const loadRecords = async (codeToQuery: string) => {
     setLoadingRecords(true);
@@ -96,18 +111,70 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen && tab === 'teacher') {
+    if (isOpen && (tab === 'records' || tab === 'live')) {
       loadRecords(session.role === 'teacher' ? session.roomCode : teacherRoomInput);
     }
   }, [isOpen, tab, session.role, session.roomCode, teacherRoomInput]);
 
+  const studentList = useMemo(() => {
+    return Object.values(liveStudents).sort((a, b) => {
+      if (a.eventType === 'leave' && b.eventType !== 'leave') return 1;
+      if (a.eventType !== 'leave' && b.eventType === 'leave') return -1;
+      return a.studentId.localeCompare(b.studentId);
+    });
+  }, [liveStudents]);
+
+  const onlineStudents = useMemo(
+    () => studentList.filter((s) => s.eventType !== 'leave'),
+    [studentList]
+  );
+
+  const avgScore = useMemo(() => {
+    if (onlineStudents.length === 0) return 0;
+    const sum = onlineStudents.reduce((acc, s) => acc + s.score, 0);
+    return Math.round(sum / onlineStudents.length);
+  }, [onlineStudents]);
+
+  const shortCircuitCount = useMemo(
+    () => onlineStudents.filter((s) => s.hasShortCircuit).length,
+    [onlineStudents]
+  );
+
+  const onCurrentLessonCount = useMemo(
+    () => onlineStudents.filter((s) => s.lessonId === currentLessonId).length,
+    [onlineStudents, currentLessonId]
+  );
+
+  const moduleDistribution = useMemo(() => {
+    const counts = new Map<string, { title: string; count: number }>();
+    for (const s of onlineStudents) {
+      const existing = counts.get(s.lessonId);
+      if (existing) existing.count += 1;
+      else counts.set(s.lessonId, { title: s.lessonTitle, count: 1 });
+    }
+    return Array.from(counts.entries()).map(([lessonId, info]) => ({
+      lessonId,
+      ...info,
+    }));
+  }, [onlineStudents]);
+
+  const currentLessonObj = useMemo(
+    () => lessons.find((l) => l.id === currentLessonId),
+    [lessons, currentLessonId]
+  );
+
+  const filteredRecords = useMemo(() => {
+    if (recordFilterLesson === 'ALL') return records;
+    return records.filter((r) => r.lesson_id === recordFilterLesson);
+  }, [records, recordFilterLesson]);
+
   if (!isOpen) return null;
 
   const cfg = getSupabaseConfig();
+  const activeRoomCode = session.role === 'teacher' ? session.roomCode : teacherRoomInput;
 
   const handleCopyInviteLink = async () => {
-    const code = session.role === 'teacher' ? session.roomCode : teacherRoomInput;
-    const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
+    const url = `${window.location.origin}/?room=${encodeURIComponent(activeRoomCode)}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
@@ -117,42 +184,34 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
     }
   };
 
-  const handleStudentSubmit = async () => {
-    setSubmitting(true);
-    setSubmitStatus(null);
-    const res = await onSubmitWork(reflection);
-    setSubmitting(false);
-    if (res.ok) {
-      setSubmitStatus(
-        res.mode === 'supabase'
-          ? '✅ 제출 완료! 선생님의 생기부 기록 DB에 안전하게 저장되었습니다.'
-          : '✅ 로컬 테스트 저장 완료! (Supabase 연결 시 선생님 클라우드 DB에 저장됩니다)'
-      );
-      setReflection('');
-    } else {
-      setSubmitStatus(`❌ 제출 오류: ${res.error || '알 수 없는 오류'}`);
-    }
+  const handleCollectAll = () => {
+    onCollectStudentRecords();
+    setCollectNotice('접속 중인 학생에게 미션·프로젝트 기록 저장을 요청했습니다.');
+    window.setTimeout(() => {
+      void loadRecords(activeRoomCode);
+    }, 900);
+    window.setTimeout(() => setCollectNotice(null), 3500);
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] text-[#0F172A]">
+      <div className="w-full max-w-4xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-[#0F172A]">
         {/* Header */}
         <div className="px-5 py-3.5 bg-white border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#E0F5FE] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#E0F5FE] flex items-center justify-center">
               <Radio
-                className={`w-4 h-4 ${
+                className={`w-4.5 h-4.5 ${
                   session.isConnected ? 'text-emerald-600 animate-pulse' : 'text-[#02A2EC]'
                 }`}
               />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">실시간 수업 방 & 평가 기록 관리</h2>
+              <h2 className="text-sm font-bold text-[#0F172A]">실시간 학생 현황 대시보드 & 수업 방 관리</h2>
               <p className="text-[11px] text-slate-500">
                 {cfg.isConfigured
-                  ? 'Supabase 클라우드 실시간 동기화 + DB 기록 활성화'
-                  : '로컬 테스트 모드 (Supabase 키 입력 시 실시간 방송·클라우드 저장)'}
+                  ? '실시간 수업 동기화 · 자동 기록 활성화'
+                  : '로컬 테스트 모드 (같은 브라우저 탭 간 실시간 연동 지원)'}
               </p>
             </div>
           </div>
@@ -167,148 +226,39 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
         {/* Tabs */}
         <div className="flex border-b border-slate-100 text-xs font-semibold bg-slate-50/70">
           <button
-            onClick={() => setTab('student')}
+            onClick={() => setTab('live')}
             className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              tab === 'student'
+              tab === 'live'
                 ? 'border-[#02A2EC] text-[#0284C7] bg-white'
                 : 'border-transparent text-slate-500 hover:text-[#0F172A]'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            학생 입장 · 과제 제출
+            실시간 학생 현황 ({onlineStudents.length}명)
           </button>
           <button
-            onClick={() => setTab('teacher')}
+            onClick={() => setTab('records')}
             className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              tab === 'teacher'
+              tab === 'records'
                 ? 'border-[#02A2EC] text-[#0284C7] bg-white'
                 : 'border-transparent text-slate-500 hover:text-[#0F172A]'
             }`}
           >
-            <Radio className="w-3.5 h-3.5" />
-            선생님 방송 · 기록 ({records.length})
-          </button>
-          <button
-            onClick={() => setTab('settings')}
-            className={`px-4 py-2.5 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-              tab === 'settings'
-                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
-                : 'border-transparent text-slate-500 hover:text-[#0F172A]'
-            }`}
-          >
-            <Settings className="w-3.5 h-3.5" />
-            Supabase 설정
+            <Archive className="w-3.5 h-3.5" />
+            미션·프로젝트 저장 기록 ({records.length})
           </button>
         </div>
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs bg-slate-50/40">
-          {tab === 'student' && (
+          {tab === 'live' && (
             <div className="space-y-4">
-              {session.role === 'student' ? (
-                <div className="p-4 rounded-xl bg-[#E0F5FE]/60 border border-[#02A2EC]/30 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[#0F172A] font-bold text-sm">
-                        {session.studentId} {session.studentName}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#02A2EC]/30 text-[#0284C7] font-mono font-semibold">
-                        방 {session.roomCode}
-                      </span>
-                    </div>
-                    <button
-                      onClick={onLeaveRoom}
-                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-medium"
-                    >
-                      방 나가기
-                    </button>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-2.5">
-                    <div className="flex items-center justify-between text-slate-700">
-                      <span className="font-semibold">현재 실습: {currentLessonTitle}</span>
-                      <span className="font-bold text-emerald-600">완성도 {currentScore}%</span>
-                    </div>
-                    <textarea
-                      value={reflection}
-                      onChange={(e) => setReflection(e.target.value)}
-                      placeholder="(선택) 오늘 배운 점이나 직접 수정한 코드·회로 내용을 한 줄로 적어주세요."
-                      rows={2}
-                      className="w-full p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[#02A2EC] focus:bg-white resize-none"
-                    />
-                    <button
-                      onClick={handleStudentSubmit}
-                      disabled={submitting}
-                      className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold transition-colors disabled:opacity-50"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      {submitting ? '제출 중...' : '현재 회로 + 코드 과제 제출'}
-                    </button>
-                    {submitStatus && (
-                      <p className="text-xs text-emerald-700 font-medium pt-1">{submitStatus}</p>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3 bg-white p-4 rounded-xl border border-slate-200/80">
-                  <p className="text-slate-600 leading-relaxed">
-                    회원가입 없이 <strong className="text-[#0F172A]">방 코드(4자리)</strong>와{' '}
-                    <strong className="text-[#0F172A]">학번·이름</strong>을 입력하면 실시간 시범 화면을 보고 과제를 제출할 수 있습니다.
-                  </p>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">방 코드 (4자리)</label>
-                      <input
-                        value={roomInput}
-                        onChange={(e) => setRoomInput(e.target.value.trim())}
-                        placeholder="예: 4821"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">학번</label>
-                      <input
-                        value={studentIdInput}
-                        onChange={(e) => setStudentIdInput(e.target.value)}
-                        placeholder="예: 20315"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">이름</label>
-                      <input
-                        value={studentNameInput}
-                        onChange={(e) => setStudentNameInput(e.target.value)}
-                        placeholder="예: 김민준"
-                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] focus:outline-none focus:border-[#02A2EC] focus:bg-white"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (!roomInput || !studentIdInput.trim() || !studentNameInput.trim()) {
-                        alert('방 코드, 학번, 이름을 모두 입력해 주세요.');
-                        return;
-                      }
-                      onJoinStudentRoom(roomInput, studentIdInput.trim(), studentNameInput.trim());
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold transition-colors"
-                  >
-                    수업 방 입장하기
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {tab === 'teacher' && (
-            <div className="space-y-4">
-              {/* Broadcast Control */}
+              {/* Room & Broadcast Control Bar */}
               <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-slate-700 font-semibold">수업 방 코드:</span>
                   <input
-                    value={session.role === 'teacher' ? session.roomCode : teacherRoomInput}
+                    value={activeRoomCode}
                     disabled={session.role === 'teacher'}
                     onChange={(e) => setTeacherRoomInput(e.target.value.trim())}
                     className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[#0284C7] font-mono font-bold text-center focus:outline-none focus:border-[#02A2EC]"
@@ -322,167 +272,387 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                   </button>
                 </div>
 
-                {session.role === 'teacher' ? (
-                  <button
-                    onClick={onLeaveRoom}
-                    className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold"
-                  >
-                    실시간 방송 종료
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => {
-                      if (!teacherRoomInput) return;
-                      onStartTeacherRoom(teacherRoomInput);
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
-                  >
-                    실시간 방송 시작
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {session.role === 'teacher' ? (
+                    <>
+                      <button
+                        onClick={() => onToggleDemoLive(!isDemoLive)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold border transition-colors ${
+                          isDemoLive
+                            ? 'bg-rose-500 hover:bg-rose-600 text-white border-rose-500'
+                            : 'bg-[#02A2EC] hover:bg-[#0284C7] text-white border-[#02A2EC]'
+                        }`}
+                      >
+                        {isDemoLive ? (
+                          <>
+                            <Wrench className="w-3.5 h-3.5" />
+                            방송 끄기 (실습·미션 전환)
+                          </>
+                        ) : (
+                          <>
+                            <Radio className="w-3.5 h-3.5" />
+                            시연 방송 켜기
+                          </>
+                        )}
+                      </button>
+                      <button
+                        onClick={handleCollectAll}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F] text-emerald-800 font-semibold"
+                        title="현재 미션 또는 마지막 프로젝트에 있는 접속 학생들의 상태를 일괄 저장합니다"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        기록 일괄 수집
+                      </button>
+                      <button
+                        onClick={onLeaveRoom}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold"
+                      >
+                        수업 방 종료
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        if (!teacherRoomInput) return;
+                        onStartTeacherRoom(teacherRoomInput);
+                      }}
+                      className="px-4 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
+                    >
+                      수업 방 열기 (시연 방송 시작)
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* Records Dashboard */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-[#0F172A]">학생 제출 기록</h3>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600 font-medium">
-                      {recordsMode === 'supabase' ? 'Supabase DB' : '로컬 테스트'}
+              {session.role === 'teacher' && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+                    isDemoLive
+                      ? 'bg-rose-50/70 border-rose-200 text-rose-900'
+                      : 'bg-[#E0F5FE]/70 border-[#02A2EC]/30 text-sky-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-medium">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold text-white ${
+                        isDemoLive ? 'bg-rose-500' : 'bg-[#02A2EC]'
+                      }`}
+                    >
+                      {isDemoLive ? '시연 중' : '실습/미션 시간'}
+                    </span>
+                    <span>
+                      {isDemoLive
+                        ? '지금 다음 모듈로 이동하면 모든 학생이 본인 회로·코드를 유지한 채 강제로 함께 이동합니다.'
+                        : '학생들이 자유롭게 실습 중입니다. 학생 현황은 계속 실시간 수신되며, 늦게 입장한 학생만 현재 모듈로 이동합니다.'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() =>
-                        loadRecords(session.role === 'teacher' ? session.roomCode : teacherRoomInput)
-                      }
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingRecords ? 'animate-spin' : ''}`} />
-                      새로고침
-                    </button>
-                    <button
-                      onClick={() =>
-                        exportSubmissionsToCsv(
-                          records,
-                          session.role === 'teacher' ? session.roomCode : teacherRoomInput
-                        )
-                      }
-                      disabled={records.length === 0}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 font-semibold disabled:opacity-40"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      CSV 다운로드
-                    </button>
-                  </div>
+                  <span className="font-semibold text-[11px] opacity-80">
+                    현재 모듈: {currentLessonObj?.title || currentLessonId}
+                  </span>
                 </div>
+              )}
 
-                {records.length === 0 ? (
-                  <div className="p-6 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400">
-                    아직 제출된 학생 기록이 없습니다. 학생이 [과제 제출]을 누르면 이곳에 자동으로 기록됩니다.
-                  </div>
-                ) : (
-                  <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-                    <table className="w-full text-left border-collapse">
-                      <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
-                        <tr>
-                          <th className="px-3 py-2">학번/이름</th>
-                          <th className="px-3 py-2">단계</th>
-                          <th className="px-3 py-2">완성도</th>
-                          <th className="px-3 py-2">활동 소감</th>
-                          <th className="px-3 py-2 text-right">회로 보기</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {records.map((rec) => (
-                          <tr key={rec.id} className="hover:bg-slate-50/70">
-                            <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
-                              {rec.student_id} {rec.student_name}
+              {collectNotice && (
+                <div className="px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  {collectNotice}
+                </div>
+              )}
+
+              {/* Summary KPIs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <p className="text-[11px] text-slate-500">접속 중 학생</p>
+                  <p className="text-xl font-extrabold text-[#0F172A] mt-0.5">
+                    {onlineStudents.length}
+                    <span className="text-xs font-medium text-slate-400 ml-1">명</span>
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <p className="text-[11px] text-slate-500">현재 모듈 일치</p>
+                  <p className="text-xl font-extrabold text-[#0284C7] mt-0.5">
+                    {onCurrentLessonCount}
+                    <span className="text-xs font-medium text-slate-400 ml-1">
+                      / {onlineStudents.length}명
+                    </span>
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <p className="text-[11px] text-slate-500">평균 회로 완성도</p>
+                  <p className="text-xl font-extrabold text-emerald-600 mt-0.5">
+                    {avgScore}
+                    <span className="text-xs font-medium text-slate-400 ml-0.5">%</span>
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-slate-200/80">
+                  <p className="text-[11px] text-slate-500">합선 경고</p>
+                  <p
+                    className={`text-xl font-extrabold mt-0.5 ${
+                      shortCircuitCount > 0 ? 'text-rose-600' : 'text-slate-400'
+                    }`}
+                  >
+                    {shortCircuitCount}
+                    <span className="text-xs font-medium text-slate-400 ml-1">명</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Module Distribution Chips */}
+              {moduleDistribution.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-500 mr-1">모듈별 분포:</span>
+                  {moduleDistribution.map((m) => (
+                    <span
+                      key={m.lessonId}
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                        m.lessonId === currentLessonId
+                          ? 'bg-[#E0F5FE] border-[#02A2EC]/40 text-[#0284C7]'
+                          : 'bg-white border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {shortLessonLabel(m.title)} · {m.count}명
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Live Student Table */}
+              {studentList.length === 0 ? (
+                <div className="p-8 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400 space-y-1">
+                  <Users className="w-7 h-7 mx-auto text-slate-300" />
+                  <p className="font-semibold text-slate-600">
+                    {session.role === 'teacher'
+                      ? `방 코드 ${session.roomCode}로 입장한 학생을 기다리는 중입니다.`
+                      : '먼저 [수업 방 열기] 버튼을 눌러 수업 방을 열어 주세요.'}
+                  </p>
+                  <p className="text-[11px]">
+                    학생이 입장하면 현재 모듈, 회로 완성도, 합선 여부, 코드 수정 상태가 자동으로 표시됩니다.
+                  </p>
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-2.5">학번 / 이름</th>
+                        <th className="px-3 py-2.5">현재 모듈</th>
+                        <th className="px-3 py-2.5">회로 판별</th>
+                        <th className="px-3 py-2.5">코드 상태</th>
+                        <th className="px-3 py-2.5">접속 / 실행</th>
+                        <th className="px-3 py-2.5 text-right">업데이트</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {studentList.map((stu) => {
+                        const isOffline = stu.eventType === 'leave';
+                        const isBehind = stu.lessonId !== currentLessonId;
+                        return (
+                          <tr
+                            key={stu.studentId}
+                            className={isOffline ? 'opacity-50 bg-slate-50/60' : 'hover:bg-slate-50/70'}
+                          >
+                            <td className="px-3 py-2.5 font-semibold text-[#0F172A] whitespace-nowrap">
+                              {stu.studentId} {stu.studentName}
                             </td>
-                            <td className="px-3 py-2 text-slate-600 max-w-[140px] truncate">
-                              {rec.lesson_title}
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap">
+                            <td className="px-3 py-2.5">
                               <span
-                                className={`font-bold ${
-                                  rec.score === 100 ? 'text-emerald-600' : 'text-amber-600'
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                                  isBehind
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : 'bg-[#E0F5FE] text-[#0284C7]'
                                 }`}
                               >
-                                {rec.score}%
-                              </span>
-                              <span className="text-slate-400 ml-1">
-                                ({rec.passed_rules}/{rec.total_rules})
+                                {shortLessonLabel(stu.lessonTitle)}
+                                {isBehind && ' (다른 단계)'}
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-slate-500 max-w-[160px] truncate">
-                              {rec.reflection || '-'}
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {stu.hasShortCircuit ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px]">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  합선 주의
+                                </span>
+                              ) : (
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`font-bold ${
+                                      stu.score === 100
+                                        ? 'text-emerald-600'
+                                        : stu.score >= 50
+                                        ? 'text-[#0284C7]'
+                                        : 'text-amber-600'
+                                    }`}
+                                  >
+                                    {stu.score}%
+                                  </span>
+                                  <span className="text-slate-400">
+                                    ({stu.passedRules}/{stu.totalRules})
+                                  </span>
+                                </div>
+                              )}
                             </td>
-                            <td className="px-3 py-2 text-right">
-                              <button
-                                onClick={() => {
-                                  onInspectStudentCircuit(rec);
-                                  onClose();
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
-                              >
-                                <Eye className="w-3 h-3" />
-                                열기
-                              </button>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {stu.codeModified ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                                  <Code2 className="w-3 h-3" />
+                                  수정됨 ({stu.codeChangedLines}줄)
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 text-[11px]">변경 없음</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {isOffline ? (
+                                <span className="text-[11px] text-slate-400 font-medium">나감</span>
+                              ) : (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                    접속 중
+                                  </span>
+                                  {stu.isRunning && (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-[#0284C7] text-[10px] font-semibold">
+                                      <Play className="w-2.5 h-2.5 fill-current" />
+                                      실행
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right text-slate-400 text-[11px] whitespace-nowrap">
+                              {formatRelativeTime(stu.updatedAt, nowTick)}
                             </td>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
-          {tab === 'settings' && (
-            <div className="space-y-3 bg-white p-4 rounded-xl border border-slate-200/80">
-              <p className="text-slate-600 leading-relaxed">
-                Supabase 프로젝트의 <strong className="text-[#0F172A]">Project URL</strong>과{' '}
-                <strong className="text-[#0F172A]">anon public key</strong>를 입력하면 실시간 수업 방송과 학생 DB 저장이 활성화됩니다.
-                <br />
-                <span className="text-slate-400">
-                  (Vercel 배포 시 환경변수 <code>VITE_SUPABASE_URL</code>,{' '}
-                  <code>VITE_SUPABASE_ANON_KEY</code>에 설정하면 자동 적용됩니다.)
-                </span>
-              </p>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Supabase Project URL</label>
-                <input
-                  value={sbUrl}
-                  onChange={(e) => setSbUrl(e.target.value)}
-                  placeholder="https://xxxxxxxx.supabase.co"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
-                />
+          {tab === 'records' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-bold text-[#0F172A]">미션 · 프로젝트 자동 저장 기록</h3>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600 font-medium">
+                    {recordsMode === 'supabase' ? 'Supabase DB' : '로컬 테스트'}
+                  </span>
+                  <select
+                    value={recordFilterLesson}
+                    onChange={(e) => setRecordFilterLesson(e.target.value)}
+                    className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] focus:outline-none focus:border-[#02A2EC]"
+                  >
+                    <option value="ALL">전체 저장 모듈</option>
+                    <option value="mod03-2-green-led">미션 1: 초록 LED</option>
+                    <option value="mod03-3-yellow-led">미션 2: 노란 LED</option>
+                    <option value="mod05-2-dry-alert">모듈 05-2: 기준치 미션</option>
+                    <option value="mod07-my-crop-project">모듈 07: 개인 프로젝트</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {session.role === 'teacher' && (
+                    <button
+                      onClick={handleCollectAll}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      일괄 수집
+                    </button>
+                  )}
+                  <button
+                    onClick={() => loadRecords(activeRoomCode)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingRecords ? 'animate-spin' : ''}`} />
+                    새로고침
+                  </button>
+                  <button
+                    onClick={() => exportSubmissionsToCsv(filteredRecords, activeRoomCode)}
+                    disabled={filteredRecords.length === 0}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 font-semibold disabled:opacity-40"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    CSV 다운로드
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Supabase Anon Public Key</label>
-                <input
-                  value={sbKey}
-                  onChange={(e) => setSbKey(e.target.value)}
-                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-mono focus:outline-none focus:border-[#02A2EC] focus:bg-white"
-                />
-              </div>
-              <button
-                onClick={() => {
-                  saveLocalSupabaseConfig(sbUrl, sbKey);
-                  setSbSaved(true);
-                  window.setTimeout(() => setSbSaved(false), 2000);
-                }}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                {sbSaved ? '저장 완료!' : '이 브라우저에 Supabase 설정 저장'}
-              </button>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-500 leading-relaxed">
-                Supabase SQL Editor에서 프로젝트 내 <code>supabase/schema.sql</code> 파일을 한 번
-                실행해 <code>student_submissions</code> 테이블을 만들어 주세요.
-              </div>
+
+              {filteredRecords.length === 0 ? (
+                <div className="p-8 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400">
+                  아직 저장된 미션·프로젝트 기록이 없습니다. 학생이 미션에서 다음 단계로 이동(본인/강사 전환)하거나 강사가 [기록 일괄 수집]을 누르면 자동으로 기록됩니다.
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
+                      <tr>
+                        <th className="px-3 py-2">학번/이름</th>
+                        <th className="px-3 py-2">모듈</th>
+                        <th className="px-3 py-2">완성도</th>
+                        <th className="px-3 py-2">전환 · 코드 변경 요약</th>
+                        <th className="px-3 py-2">시각</th>
+                        <th className="px-3 py-2 text-right">회로</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredRecords.map((rec) => (
+                        <tr key={rec.id} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
+                            {rec.student_id} {rec.student_name}
+                          </td>
+                          <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                            {shortLessonLabel(rec.lesson_title)}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`font-bold ${
+                                rec.has_short_circuit
+                                  ? 'text-rose-600'
+                                  : rec.score === 100
+                                  ? 'text-emerald-600'
+                                  : 'text-amber-600'
+                              }`}
+                            >
+                              {rec.has_short_circuit ? '합선' : `${rec.score}%`}
+                            </span>
+                            <span className="text-slate-400 ml-1">
+                              ({rec.passed_rules}/{rec.total_rules})
+                            </span>
+                          </td>
+                          <td
+                            className="px-3 py-2 text-slate-600 max-w-[260px] truncate font-mono text-[10px]"
+                            title={rec.reflection || rec.rubric_summary}
+                          >
+                            {rec.reflection || rec.rubric_summary || '-'}
+                          </td>
+                          <td className="px-3 py-2 text-slate-400 text-[11px] whitespace-nowrap">
+                            {new Date(rec.created_at).toLocaleTimeString('ko-KR', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              onClick={() => {
+                                onInspectStudentCircuit(rec);
+                                onClose();
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
+                            >
+                              <Eye className="w-3 h-3" />
+                              열기
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>

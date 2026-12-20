@@ -2,6 +2,82 @@ import { Lesson, StepCompletionStatus, StepRecord, ValidationResult } from '../t
 
 const MISSION_IDS = new Set(['mod03-2-green-led', 'mod03-3-yellow-led']);
 
+/** Modules whose circuit validation & code changes are persisted to DB automatically */
+const SAVE_TARGET_IDS = new Set([
+  'mod03-2-green-led',
+  'mod03-3-yellow-led',
+  'mod05-2-dry-alert',
+  'mod07-my-crop-project',
+]);
+
+export function isSaveTargetLessonId(lessonId: string): boolean {
+  return SAVE_TARGET_IDS.has(lessonId);
+}
+
+/** Summarize added/removed/modified non-empty lines compared to the step starter code */
+export function summarizeCodeDiff(
+  starterCode: string,
+  currentCode: string
+): { changedCount: number; summary: string } {
+  const norm = (s: string) =>
+    s
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+
+  const before = norm(starterCode);
+  const after = norm(currentCode);
+  if (before.join('\n') === after.join('\n')) {
+    return { changedCount: 0, summary: '코드 변경 없음' };
+  }
+
+  const beforeCounts = new Map<string, number>();
+  for (const line of before) {
+    beforeCounts.set(line, (beforeCounts.get(line) || 0) + 1);
+  }
+  const afterCounts = new Map<string, number>();
+  for (const line of after) {
+    afterCounts.set(line, (afterCounts.get(line) || 0) + 1);
+  }
+
+  const added: string[] = [];
+  const tempBefore = new Map(beforeCounts);
+  for (const line of after) {
+    const cnt = tempBefore.get(line) || 0;
+    if (cnt > 0) tempBefore.set(line, cnt - 1);
+    else added.push(line);
+  }
+
+  const removed: string[] = [];
+  const tempAfter = new Map(afterCounts);
+  for (const line of before) {
+    const cnt = tempAfter.get(line) || 0;
+    if (cnt > 0) tempAfter.set(line, cnt - 1);
+    else removed.push(line);
+  }
+
+  const parts: string[] = [];
+  const maxItems = 6;
+  for (const line of added.slice(0, maxItems)) {
+    parts.push(`+ ${line.slice(0, 70)}`);
+  }
+  if (added.length > maxItems) {
+    parts.push(`+ ... 외 ${added.length - maxItems}줄`);
+  }
+  for (const line of removed.slice(0, 4)) {
+    parts.push(`- ${line.slice(0, 70)}`);
+  }
+  if (removed.length > 4) {
+    parts.push(`- ... 외 ${removed.length - 4}줄`);
+  }
+
+  return {
+    changedCount: added.length + removed.length,
+    summary: parts.length > 0 ? parts.join(' | ') : '코드 순서/공백 변경',
+  };
+}
+
 /** Pin/config identifiers managed by required (non-mission) modules */
 const CORE_IDENTIFIERS = new Set([
   'LED',

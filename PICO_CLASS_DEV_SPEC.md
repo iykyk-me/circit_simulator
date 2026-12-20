@@ -357,17 +357,23 @@ absY = cy + dx * Math.sin(rad) + dy * Math.cos(rad);
 
 ## 8. 실시간 동기화 & 생기부 세특 DB (`supabase/schema.sql`, `supabaseClassroom.ts`)
 
-### 8.1 Supabase Realtime Broadcast (Zero-dependency WebSocket)
-- 접속: `wss://<project>.supabase.co/realtime/v1/websocket?apikey=<anonKey>&vsn=1.0.0`
+### 8.1 Supabase Realtime Broadcast (Zero-dependency WebSocket + 동일 브라우저 탭 `BroadcastChannel` 폴백)
+- 접속: `wss://<project>.supabase.co/realtime/v1/websocket?apikey=<anonKey>&vsn=1.0.0` (Supabase 미설정 시 같은 브라우저 탭 간 `BroadcastChannel` 자동 폴백)
 - 채널 토픽: `realtime:smartfarm-<roomCode>`
-- 강사가 회로/코드를 변경하면 120ms 디바운스 후 `circuit_sync` 이벤트 브로드캐스트
-- 학생 화면: **`👀 선생님 화면 실시간 보기`** ↔ **`🛠️ 내 회로로 복사해 실습하기`** 토글 지원
+- **수업 방 연결 vs 시연 방송(`isDemoLive`) 분리**:
+  - `teacher_state` (`lessonId`, `isDemoLive`, `reason`): 강사가 방송 `ON`(시연 중)일 때 다음 모듈로 이동하면 학생의 회로·코드를 **그대로 유지**한 채 강제 단계 이동(미션에서 변경한 코드·상수는 `composeCumulativeCode()`로 보존). 방송 `OFF`(실습/미션 시간)로 전환해도 WebSocket 연결은 유지되어 학생 현황 대시보드가 계속 갱신됨.
+  - **늦게 입장 · 재입장 자동 동기화**: 학생이 `join`을 전송하면 강사가 즉시 `sync_reply`를 회신해 `isDemoLive`와 무관하게 현재 진행 중인 모듈로 이동. 학생의 작업 상태는 `sessionStorage`(`pico_student_state_v1:<room>:<studentId>`)에 자동 백업되어 재입장 시 회로·코드가 복원됨.
+  - `student_status`: 학생별 현재 모듈, 회로 완성도(`%`), 합선 여부, 코드 수정 줄 수, 시뮬레이션 실행 상태, 접속 상태를 강사 실시간 현황 대시보드로 전송.
+  - `collect_now`: 강사가 **`[기록 일괄 수집]`** 클릭 시 접속 중인 미션·프로젝트 단계 학생들의 상태를 자동 저장.
+- **학생 모드 UI 잠금**: 학생 화면에서는 `ClassroomModal` 팝업, 모드 전환 토글, 일반 `과제 제출` 버튼이 모두 비노출되며, 상단 배너에 강사 상태(`선생님 시연 중` / `학생 실습 · 미션 시간`)만 표시. 마지막 모듈(`mod07-my-crop-project`)에서만 학생용 **`[프로젝트 완료 저장]`** 버튼을 제공.
 
-### 8.2 생기부 세특 DB 테이블 (`supabase/schema.sql`)
-- 테이블명: `public.student_submissions`
-- 주요 컬럼: `room_code`, `student_id`, `student_name`, `lesson_id`, `lesson_title`, `score`, `passed_rules`, `total_rules`, `has_short_circuit`, `sim_runs`, `quiz_score`, `quiz_correct`, `quiz_total`, `rubric_level('상'|'중'|'하')`, `rubric_summary`, `reflection`, `code`, `parts_json`, `wires_json`, `created_at`
+### 8.2 미션·프로젝트 자동 저장 & 생기부 세특 DB (`supabase/schema.sql`)
+- **자동 저장 대상 (`SAVE_TARGET_IDS`)**: 미션 1(`mod03-2-green-led`), 미션 2(`mod03-3-yellow-led`), 기준치 미션(`mod05-2-dry-alert`), 개인 프로젝트(`mod07-my-crop-project`)만 DB 저장 (일반 모듈은 회로 연결 연습용으로 실시간 현황에만 표시).
+- **저장 시점**: 본인 `[다음 단계]`(`본인이동`), 강사 강제 이동(`강사전환`), 강사 `[기록 일괄 수집]`(`일괄수집`), `mod07` 학생 **`[프로젝트 완료 저장]`**(`본인완료`).
+- **저장 내용**: 판별 점수(`score`, `passed_rules/total_rules`, `has_short_circuit`), 코드 원문(`code`), 시작 코드 대비 변경된 줄 diff 요약(`summarizeCodeDiff()` → `reflection` 필드에 전환 구분과 함께 기록, 별도 DB 스키마 변경 불필요), 회로(`parts_json`, `wires_json`).
+- **강사 대시보드 (`ClassroomModal.tsx`)**: `[실시간 학생 현황]`(접속 수, 모듈 일치 수, 평균 완성도, 합선 경고 KPI, 모듈별 분포, 실시간 학생 표) · `[미션·프로젝트 저장 기록]`(모듈 필터, 회로 열기, CSV 다운로드) 2탭으로 구성. (Supabase URL/키 설정 UI 제거, 환경변수로만 관리)
 - **종합 루브릭 수준 산출**: 회로 완성도와 퀴즈 점수의 평균이 85점 이상(합선 없음) → `상`, 50점 이상 → `중`, 미만 → `하`
-- **세특 참고 초안(`rubric_summary`) 자동 생성**: 완료 차시, 회로 완성도, 퀴즈 정답률, 시뮬레이션 검증 횟수, 성취 수준, 학생 성찰 소감을 한 문장으로 조합해 **UTF-8 BOM 엑셀(CSV)**로 내보내기
+- **세특 참고 초안(`rubric_summary`) 자동 생성**: 전환 구분, 완료 차시, 회로 완성도, 코드 변경 줄 수, 퀴즈 정답률, 시뮬레이션 검증 횟수, 성취 수준을 조합해 **UTF-8 BOM 엑셀(CSV)**로 내보내기
 
 ---
 

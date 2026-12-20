@@ -9,6 +9,41 @@ export interface ClassroomBroadcastPayload {
   updatedAt: number;
 }
 
+export interface TeacherStatePayload {
+  lessonId: string;
+  isDemoLive: boolean;
+  reason: 'lesson_change' | 'demo_toggle' | 'sync_reply' | 'room_open';
+  updatedAt: number;
+}
+
+export interface StudentLiveStatus {
+  studentId: string;
+  studentName: string;
+  lessonId: string;
+  lessonTitle: string;
+  score: number;
+  passedRules: number;
+  totalRules: number;
+  hasShortCircuit: boolean;
+  codeModified: boolean;
+  codeChangedLines: number;
+  isRunning: boolean;
+  eventType: 'join' | 'update' | 'leave';
+  updatedAt: number;
+}
+
+export interface CollectRequestPayload {
+  requestedAt: number;
+  onlySaveTargets?: boolean;
+}
+
+export interface ClassroomChannelCallbacks {
+  onTeacherState?: (payload: TeacherStatePayload) => void;
+  onStudentStatus?: (payload: StudentLiveStatus) => void;
+  onCollectRequest?: (payload: CollectRequestPayload) => void;
+  onLegacyCircuitSync?: (payload: ClassroomBroadcastPayload) => void;
+}
+
 export interface StudentSubmissionRecord {
   id: string;
   room_code: string;
@@ -38,18 +73,11 @@ const LOCAL_STORAGE_KEY = 'smartfarm_sim_submissions_v1';
 export function getSupabaseConfig(): { url: string; anonKey: string; isConfigured: boolean } {
   const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
-  const localUrl = localStorage.getItem('smartfarm_sb_url')?.trim() || '';
-  const localKey = localStorage.getItem('smartfarm_sb_key')?.trim() || '';
 
-  const url = (envUrl || localUrl).replace(/\/+$/, '');
-  const anonKey = envKey || localKey;
+  const url = envUrl.replace(/\/+$/, '');
+  const anonKey = envKey;
   const isConfigured = Boolean(url.startsWith('http') && anonKey.length > 20);
   return { url, anonKey, isConfigured };
-}
-
-export function saveLocalSupabaseConfig(url: string, anonKey: string) {
-  localStorage.setItem('smartfarm_sb_url', url.trim());
-  localStorage.setItem('smartfarm_sb_key', anonKey.trim());
 }
 
 export interface TeacherAuthSession {
@@ -222,26 +250,56 @@ export async function saveTeacherWorkspace(
  */
 export class ClassroomRealtimeChannel {
   private ws: WebSocket | null = null;
+  private localChannel: BroadcastChannel | null = null;
   private heartbeatTimer: number | null = null;
   private refCounter = 1;
   private topic: string;
+  private roomCode: string;
   private closed = false;
-  private onState: (payload: ClassroomBroadcastPayload) => void;
+  private callbacks: ClassroomChannelCallbacks;
   private onStatus: (connected: boolean) => void;
 
   constructor(
     roomCode: string,
-    onState: (payload: ClassroomBroadcastPayload) => void,
+    callbacks: ClassroomChannelCallbacks,
     onStatus: (connected: boolean) => void
   ) {
+    this.roomCode = roomCode;
     this.topic = `realtime:smartfarm-${roomCode}`;
-    this.onState = onState;
+    this.callbacks = callbacks;
     this.onStatus = onStatus;
+  }
+
+  private dispatchEvent(event: string, payload: unknown) {
+    if (event === 'teacher_state' && this.callbacks.onTeacherState) {
+      this.callbacks.onTeacherState(payload as TeacherStatePayload);
+    } else if (event === 'student_status' && this.callbacks.onStudentStatus) {
+      this.callbacks.onStudentStatus(payload as StudentLiveStatus);
+    } else if (event === 'collect_now' && this.callbacks.onCollectRequest) {
+      this.callbacks.onCollectRequest(payload as CollectRequestPayload);
+    } else if (event === 'circuit_sync' && this.callbacks.onLegacyCircuitSync) {
+      this.callbacks.onLegacyCircuitSync(payload as ClassroomBroadcastPayload);
+    }
   }
 
   connect() {
     const { url, anonKey, isConfigured } = getSupabaseConfig();
     if (!isConfigured) {
+      // Same-browser tab fallback for local classroom testing without Supabase keys
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          const bc = new BroadcastChannel(`smartfarm-local-${this.roomCode}`);
+          this.localChannel = bc;
+          bc.onmessage = (ev) => {
+            const msg = ev.data as { event?: string; payload?: unknown } | null;
+            if (msg?.event) this.dispatchEvent(msg.event, msg.payload);
+          };
+          this.onStatus(true);
+          return;
+        } catch {
+          // ignore and report disconnected
+        }
+      }
       this.onStatus(false);
       return;
     }
@@ -285,8 +343,8 @@ export class ClassroomRealtimeChannel {
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(String(ev.data));
-          if (msg.event === 'broadcast' && msg.payload?.event === 'circuit_sync') {
-            this.onState(msg.payload.payload as ClassroomBroadcastPayload);
+          if (msg.event === 'broadcast' && msg.payload?.event) {
+            this.dispatchEvent(String(msg.payload.event), msg.payload.payload);
           }
         } catch {
           // ignore malformed frame
@@ -309,18 +367,38 @@ export class ClassroomRealtimeChannel {
     }
   }
 
-  broadcast(payload: ClassroomBroadcastPayload) {
+  private emit(event: string, payload: unknown) {
+    if (this.localChannel) {
+      this.localChannel.postMessage({ event, payload });
+      return;
+    }
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.sendRaw({
       topic: this.topic,
       event: 'broadcast',
       payload: {
         type: 'broadcast',
-        event: 'circuit_sync',
+        event,
         payload,
       },
       ref: String(this.refCounter++),
     });
+  }
+
+  broadcastTeacherState(payload: TeacherStatePayload) {
+    this.emit('teacher_state', payload);
+  }
+
+  broadcastStudentStatus(payload: StudentLiveStatus) {
+    this.emit('student_status', payload);
+  }
+
+  broadcastCollectRequest(payload: CollectRequestPayload) {
+    this.emit('collect_now', payload);
+  }
+
+  broadcast(payload: ClassroomBroadcastPayload) {
+    this.emit('circuit_sync', payload);
   }
 
   disconnect() {
@@ -328,6 +406,10 @@ export class ClassroomRealtimeChannel {
     if (this.heartbeatTimer !== null) {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+    if (this.localChannel) {
+      this.localChannel.close();
+      this.localChannel = null;
     }
     if (this.ws) {
       this.ws.close();
