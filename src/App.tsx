@@ -20,6 +20,7 @@ import { getPartDefinition } from './parts/catalog';
 import {
   buildNetlist,
   evaluateHardwareState,
+  extractConnectionRulesFromCircuit,
   validateCircuit,
 } from './engine/netlist';
 import { analyzeCodeVsCircuit } from './engine/codeCircuitMatcher';
@@ -39,7 +40,7 @@ import { PartsSidebar } from './components/PartsSidebar';
 import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { RightPanel } from './components/RightPanel';
 import { ClassroomModal, ClassroomSession } from './components/ClassroomModal';
-import { LessonStudioModal } from './components/LessonStudioModal';
+import { LessonStudioModal, StudioSectionTab } from './components/LessonStudioModal';
 import { LandingPage } from './components/LandingPage';
 import { StudentLandingPage } from './components/StudentLandingPage';
 import { TeacherLoginModal } from './components/TeacherLoginModal';
@@ -292,7 +293,19 @@ export default function App() {
     getSavedTeacherAuth()
   );
   const [teacherLoginOpen, setTeacherLoginOpen] = useState<boolean>(false);
+  const [pendingOpenStudioAfterLogin, setPendingOpenStudioAfterLogin] = useState<boolean>(false);
   const [isTeacherMode, setIsTeacherMode] = useState<boolean>(false);
+  const [canvasEditSession, setCanvasEditSession] = useState<{
+    lessonId: string;
+    mode: 'initial' | 'answer';
+    returnToView: 'teacher-landing' | 'workspace';
+  } | null>(null);
+  const [studioReturnContext, setStudioReturnContext] = useState<{
+    mode?: 'schedules' | 'library';
+    sectionTab?: StudioSectionTab;
+    editingLessonId?: string;
+    statusBanner?: string | null;
+  } | null>(null);
   const cloudLoadedRef = useRef<boolean>(false);
 
   // Load instructor's cloud lessons & school schedules upon Supabase login
@@ -1497,6 +1510,116 @@ export default function App() {
     );
   };
 
+  const handleOpenLessonStudio = () => {
+    if (!teacherAuth) {
+      setPendingOpenStudioAfterLogin(true);
+      setTeacherLoginOpen(true);
+      return;
+    }
+    setIsDemoPreview(false);
+    setIsTeacherMode(true);
+    setLessonStudioOpen(true);
+  };
+
+  const handleStartCanvasEdit = (lessonId: string, mode: 'initial' | 'answer') => {
+    if (!teacherAuth) {
+      setPendingOpenStudioAfterLogin(true);
+      setTeacherLoginOpen(true);
+      return;
+    }
+    const targetLesson = lessons.find((l) => l.id === lessonId);
+    if (!targetLesson) return;
+    setCurrentLessonId(targetLesson.id);
+    setParts(targetLesson.initialParts.map((p) => ({ ...p })));
+    const wiresToLoad =
+      mode === 'answer' && targetLesson.answerWires && targetLesson.answerWires.length > 0
+        ? targetLesson.answerWires
+        : targetLesson.initialWires || [];
+    setWires(wiresToLoad.map((w) => ({ ...w })));
+    setCode(targetLesson.exampleCode);
+    setIsTeacherMode(true);
+    setCanvasEditSession({
+      lessonId: targetLesson.id,
+      mode,
+      returnToView: viewMode === 'teacher-landing' ? 'teacher-landing' : 'workspace',
+    });
+    setLessonStudioOpen(false);
+    if (viewMode !== 'workspace') {
+      navigateTo('workspace');
+    }
+  };
+
+  const handleSaveCanvasEdit = () => {
+    if (!canvasEditSession) return;
+    const { lessonId, mode } = canvasEditSession;
+    const targetLesson = lessons.find((l) => l.id === lessonId);
+    if (!targetLesson) {
+      setCanvasEditSession(null);
+      return;
+    }
+
+    const placedTypes = Array.from(
+      new Set([...(targetLesson.availablePartTypes || []), ...parts.map((p) => p.type)])
+    );
+    const isFreeLab = targetLesson.moduleType === 'free-lab';
+    const extractedRules =
+      mode === 'answer' && !isFreeLab
+        ? extractConnectionRulesFromCircuit(parts, wires, customParts)
+        : targetLesson.rules || [];
+
+    setLessons((prev) =>
+      prev.map((l) => {
+        if (l.id !== lessonId) return l;
+        if (mode === 'initial') {
+          return {
+            ...l,
+            availablePartTypes: placedTypes,
+            initialParts: parts.map((p) => ({ ...p })),
+            initialWires: wires.map((w) => ({ ...w })),
+            exampleCode: code,
+          };
+        }
+        return {
+          ...l,
+          availablePartTypes: placedTypes,
+          initialParts: parts.map((p) => ({ ...p })),
+          answerWires: wires.map((w) => ({ ...w })),
+          rules: extractedRules,
+          exampleCode: code,
+        };
+      })
+    );
+
+    const bannerMsg =
+      mode === 'initial'
+        ? `시작 회로(부품 ${parts.length}개 · 배선 ${wires.length}개)와 코드가 저장되었습니다.`
+        : isFreeLab
+        ? `회로(부품 ${parts.length}개 · 배선 ${wires.length}개)와 코드가 저장되었습니다. (자유 실습 모드)`
+        : `정답 회로(배선 ${wires.length}개)가 저장되었고 자동 채점 규칙 ${extractedRules.length}개가 생성되었습니다!`;
+
+    setCanvasEditSession(null);
+    setStudioReturnContext({
+      mode: 'library',
+      sectionTab: 'circuit',
+      editingLessonId: lessonId,
+      statusBanner: bannerMsg,
+    });
+    setLessonStudioOpen(true);
+  };
+
+  const handleCancelCanvasEdit = () => {
+    if (!canvasEditSession) return;
+    const { lessonId } = canvasEditSession;
+    setCanvasEditSession(null);
+    setStudioReturnContext({
+      mode: 'library',
+      sectionTab: 'circuit',
+      editingLessonId: lessonId,
+      statusBanner: null,
+    });
+    setLessonStudioOpen(true);
+  };
+
   const handleCaptureAnswerCircuit = () => {
     setLessons((prev) =>
       prev.map((l) =>
@@ -1593,6 +1716,10 @@ export default function App() {
             setTeacherAuth(null);
             setIsTeacherMode(false);
             setIsDemoPreview(false);
+            setLessonStudioOpen(false);
+            setCanvasEditSession(null);
+            setStudioReturnContext(null);
+            setPendingOpenStudioAfterLogin(false);
             handleLeaveRoom();
           }}
           onStartDemoPreview={() => {
@@ -1626,15 +1753,7 @@ export default function App() {
             setIsTeacherMode(true);
             navigateTo('workspace');
           }}
-          onOpenLessonStudio={() => {
-            if (!teacherAuth) {
-              setTeacherLoginOpen(true);
-              return;
-            }
-            setIsDemoPreview(false);
-            setIsTeacherMode(true);
-            setLessonStudioOpen(true);
-          }}
+          onOpenLessonStudio={handleOpenLessonStudio}
           onActivateSchedule={(sched) => {
             if (!teacherAuth) {
               setTeacherLoginOpen(true);
@@ -1658,15 +1777,26 @@ export default function App() {
 
       <TeacherLoginModal
           isOpen={teacherLoginOpen}
-          onClose={() => setTeacherLoginOpen(false)}
+          onClose={() => {
+            setTeacherLoginOpen(false);
+            setPendingOpenStudioAfterLogin(false);
+          }}
           onLoggedIn={(sess) => {
-          setTeacherAuth(sess);
-          setIsDemoPreview(false);
-        }}
+            setTeacherAuth(sess);
+            setIsDemoPreview(false);
+            if (pendingOpenStudioAfterLogin) {
+              setIsTeacherMode(true);
+              setLessonStudioOpen(true);
+              setPendingOpenStudioAfterLogin(false);
+            }
+          }}
         />
         <LessonStudioModal
-          isOpen={lessonStudioOpen}
-          onClose={() => setLessonStudioOpen(false)}
+          isOpen={lessonStudioOpen && Boolean(teacherAuth)}
+          onClose={() => {
+            setLessonStudioOpen(false);
+            setStudioReturnContext(null);
+          }}
           lessons={lessons}
           schedules={schedules}
           activeScheduleId={activeScheduleId}
@@ -1678,6 +1808,15 @@ export default function App() {
             handleActivateSchedule(sched);
             navigateTo('workspace');
           }}
+          initialStudioMode={studioReturnContext?.mode}
+          initialSectionTab={studioReturnContext?.sectionTab}
+          initialEditingLessonId={studioReturnContext?.editingLessonId}
+          statusBanner={studioReturnContext?.statusBanner}
+          onClearStatusBanner={() =>
+            setStudioReturnContext((prev) => (prev ? { ...prev, statusBanner: null } : null))
+          }
+          currentEditorCode={code}
+          onStartCanvasEdit={handleStartCanvasEdit}
         />
       </>
     );
@@ -1961,6 +2100,61 @@ export default function App() {
         </div>
       )}
 
+      {/* Canvas Circuit Authoring Bar (when editing a module's initial/answer circuit from Studio) */}
+      {canvasEditSession && (() => {
+        const editingLesson = lessons.find((l) => l.id === canvasEditSession.lessonId);
+        const isAnswer = canvasEditSession.mode === 'answer';
+        return (
+          <div
+            className={`px-4 py-2 border-b flex items-center justify-between gap-3 text-xs shrink-0 ${
+              isAnswer
+                ? 'bg-[#0284C7] text-white border-[#0369A1]'
+                : 'bg-amber-50 text-amber-950 border-amber-300'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`px-2 py-0.5 rounded-full font-bold text-[11px] shrink-0 ${
+                  isAnswer ? 'bg-white/20 text-white' : 'bg-amber-200 text-amber-900'
+                }`}
+              >
+                {isAnswer ? '정답 회로 편집 중' : '시작 회로 편집 중'}
+              </span>
+              <span className="font-bold truncate">{editingLesson?.title || '모듈'}</span>
+              <span className={`hidden md:inline ${isAnswer ? 'text-sky-100' : 'text-amber-800'}`}>
+                —{' '}
+                {isAnswer
+                  ? '캔버스에서 완성 배선을 연결한 뒤 저장하면 자동 채점 규칙이 함께 생성됩니다.'
+                  : '학생이 모듈을 열었을 때 미리 놓여 있을 부품과 초기 배선을 구성하세요.'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={handleSaveCanvasEdit}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-bold shadow-sm transition-colors ${
+                  isAnswer
+                    ? 'bg-white hover:bg-sky-50 text-[#0284C7]'
+                    : 'bg-amber-600 hover:bg-amber-700 text-white'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                저장하고 스튜디오로 돌아가기
+              </button>
+              <button
+                onClick={handleCancelCanvasEdit}
+                className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                  isAnswer
+                    ? 'bg-white/15 hover:bg-white/25 text-white'
+                    : 'bg-white hover:bg-amber-100 text-amber-900 border border-amber-300'
+                }`}
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Main Workspace */}
       <div className="relative flex flex-1 overflow-hidden">
         <PartsSidebar
@@ -2020,7 +2214,7 @@ export default function App() {
             onClearLogs={() => setSim((prev) => ({ ...prev, serialLogs: [] }))}
             onCaptureAnswerCircuit={handleCaptureAnswerCircuit}
             onCopyShareLink={handleCopyShareLink}
-            onOpenLessonStudio={() => setLessonStudioOpen(true)}
+            onOpenLessonStudio={handleOpenLessonStudio}
             onExportLessonJson={handleExportLessonJson}
             onImportLessonJson={handleImportLessonJson}
             quizAnswers={quizAnswers}
@@ -2060,11 +2254,18 @@ export default function App() {
 
       <TeacherLoginModal
         isOpen={teacherLoginOpen}
-        onClose={() => setTeacherLoginOpen(false)}
+        onClose={() => {
+          setTeacherLoginOpen(false);
+          setPendingOpenStudioAfterLogin(false);
+        }}
         onLoggedIn={(sess) => {
           setTeacherAuth(sess);
           setIsDemoPreview(false);
           setIsTeacherMode(true);
+          if (pendingOpenStudioAfterLogin) {
+            setLessonStudioOpen(true);
+            setPendingOpenStudioAfterLogin(false);
+          }
         }}
       />
 
@@ -2090,8 +2291,11 @@ export default function App() {
       )}
 
       <LessonStudioModal
-        isOpen={lessonStudioOpen}
-        onClose={() => setLessonStudioOpen(false)}
+        isOpen={lessonStudioOpen && Boolean(teacherAuth)}
+        onClose={() => {
+          setLessonStudioOpen(false);
+          setStudioReturnContext(null);
+        }}
         lessons={lessons}
         schedules={schedules}
         activeScheduleId={activeScheduleId}
@@ -2100,6 +2304,15 @@ export default function App() {
         onUpdateLessons={setLessons}
         onUpdateSchedules={setSchedules}
         onActivateSchedule={handleActivateSchedule}
+        initialStudioMode={studioReturnContext?.mode}
+        initialSectionTab={studioReturnContext?.sectionTab}
+        initialEditingLessonId={studioReturnContext?.editingLessonId}
+        statusBanner={studioReturnContext?.statusBanner}
+        onClearStatusBanner={() =>
+          setStudioReturnContext((prev) => (prev ? { ...prev, statusBanner: null } : null))
+        }
+        currentEditorCode={code}
+        onStartCanvasEdit={handleStartCanvasEdit}
       />
     </div>
   );

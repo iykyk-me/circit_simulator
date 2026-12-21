@@ -89,8 +89,21 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const filteredEnabled = (enabledModules || []).filter((k): k is StudioModuleKey =>
     CORE_TABS.includes(k)
   );
-  const allowedTabs: StudioModuleKey[] =
+  const scheduleTabs: StudioModuleKey[] =
     filteredEnabled.length > 0 ? filteredEnabled : CORE_TABS;
+  const lessonFilteredTabs = scheduleTabs.filter((tab) => {
+    const blocks = lesson.enabledBlocks;
+    if (tab === 'theory') return blocks?.theory !== false;
+    if (tab === 'check') {
+      if (lesson.moduleType === 'free-lab') return false;
+      return blocks?.mission !== false;
+    }
+    if (tab === 'code') return blocks?.code !== false;
+    if (tab === 'quiz') return blocks?.quiz !== false;
+    return true;
+  });
+  const allowedTabs: StudioModuleKey[] =
+    lessonFilteredTabs.length > 0 ? lessonFilteredTabs : scheduleTabs;
   const [activeTab, setActiveTab] = useState<StudioModuleKey>('theory');
   const effectiveTab = allowedTabs.includes(activeTab) ? activeTab : allowedTabs[0];
 
@@ -316,6 +329,14 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         </div>
       )}
 
+      {/* Free-lab Mode Notice Banner */}
+      {lesson.moduleType === 'free-lab' && (
+        <div className="px-3 py-2 bg-emerald-50 border-b border-emerald-200 text-[11px] text-emerald-800 flex items-center justify-between gap-2">
+          <span className="font-bold">🧪 자유 실습 모드</span>
+          <span className="text-emerald-700 truncate">채점 없이 자유롭게 회로·코드를 실험하세요</span>
+        </div>
+      )}
+
       {/* Tabs (filtered by instructor's assembled modular blocks!) */}
       <div
         className="grid border-b border-[#BAE6FD] text-[11px] font-semibold bg-white"
@@ -380,10 +401,38 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         {effectiveTab === 'theory' && (
           <div className="space-y-3 text-xs">
             <div className="p-3 rounded-xl bg-[#E0F5FE]/60 border border-[#02A2EC]/30">
-              <div className="text-[10px] font-bold text-[#0284C7]">{lesson.courseName || '피지컬 코딩 수업'}</div>
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="text-[10px] font-bold text-[#0284C7]">{lesson.courseName || '피지컬 코딩 수업'}</div>
+                {lesson.moduleType && lesson.moduleType !== 'lesson' && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold shrink-0 ${
+                      lesson.moduleType === 'mission'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : lesson.moduleType === 'free-lab'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-violet-50 text-violet-700 border-violet-200'
+                    }`}
+                  >
+                    {lesson.moduleType === 'mission'
+                      ? '미션 과제'
+                      : lesson.moduleType === 'free-lab'
+                      ? '자유 실습'
+                      : '프로젝트'}
+                  </span>
+                )}
+              </div>
               <div className="text-sm font-bold text-[#0F172A] mt-0.5">{lesson.title}</div>
               <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{lesson.description}</p>
             </div>
+
+            {lesson.moduleType === 'project' && lesson.projectPrompt && (
+              <div className="p-3 rounded-xl bg-violet-50/80 border border-violet-200 space-y-1.5">
+                <div className="text-xs font-bold text-violet-900">🚀 프로젝트 주제 · 조건</div>
+                <p className="text-[11px] text-violet-950/90 whitespace-pre-line leading-relaxed">
+                  {lesson.projectPrompt}
+                </p>
+              </div>
+            )}
 
             {lesson.id === 'mod07-my-crop-project' && (
               <div className="p-3 rounded-xl bg-emerald-50/80 border border-[#2DD48F]/60 space-y-2.5">

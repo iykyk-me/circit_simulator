@@ -171,7 +171,7 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
                   type="password"
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="PIN 입력 (기본값: 1234)"
+                  placeholder="강사 PIN 입력"
                   autoFocus
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-mono text-center tracking-[0.25em] focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
                 />
@@ -187,10 +187,6 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
               >
                 PIN으로 로그인
               </button>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                환경변수 <code>VITE_TEACHER_PIN</code>으로 강사 PIN을 설정할 수 있습니다. (미설정 시
-                기본값 <code>1234</code>)
-              </p>
             </form>
           )}
         </div>

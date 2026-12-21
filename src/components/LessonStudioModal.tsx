@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Plus,
@@ -20,16 +20,37 @@ import {
   FileSpreadsheet,
   Presentation,
   FileUp,
+  Cpu,
+  Code2,
+  Sparkles,
+  Wrench,
+  FolderKanban,
+  Target,
+  CheckCircle2,
+  FileText,
 } from 'lucide-react';
 import {
+  downloadMissionDocxTemplate,
+  downloadQuizDocxTemplate,
+  downloadTheoryDocxTemplate,
+  parseMissionDocument,
+  parseQuizDocument,
+  parseTheoryDocument,
+  readDocumentLines,
+} from '../engine/docTemplate';
+import {
   ClassSchedule,
+  ConnectionRule,
   Lesson,
+  LessonEnabledBlocks,
+  ModuleType,
   QuizQuestion,
   RubricCriterion,
   StudioModuleKey,
   TheoryMedia,
   TheorySection,
 } from '../types/circuit';
+import { BUILTIN_PARTS } from '../parts/catalog';
 
 const ALL_MODULES: Array<{ key: StudioModuleKey; label: string }> = [
   { key: 'theory', label: '📖 수업 이론(영상·슬라이드)' },
@@ -44,6 +65,55 @@ import {
   parseLessonExcelCsv,
 } from '../engine/excelTemplate';
 
+const ALL_BUILTIN_PART_TYPES = BUILTIN_PARTS.map((p) => p.type);
+const DEFAULT_KIT_PART_TYPES = [
+  'arduino-uno',
+  'breadboard-half',
+  'resistor-220',
+  'led-red',
+  'led-yellow',
+  'led-green',
+  'led-blue',
+  'led-white',
+  'soil-moisture',
+  'buzzer',
+  'l9110s-driver',
+  'water-pump',
+  'battery-9v',
+];
+
+const MODULE_TYPE_META: Record<
+  ModuleType,
+  { label: string; shortLabel: string; badgeClass: string; desc: string }
+> = {
+  lesson: {
+    label: '기본 실습',
+    shortLabel: '기본',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    desc: '이론과 회로·코드를 함께 따라 해보는 기본 수업',
+  },
+  mission: {
+    label: '미션 과제',
+    shortLabel: '미션',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    desc: '배운 회로를 바탕으로 한 가지씩 추가해 푸는 과제',
+  },
+  'free-lab': {
+    label: '자유 실습',
+    shortLabel: '자유실습',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    desc: '자동 채점 없이 원하는 부품과 코드로 자유 실험',
+  },
+  project: {
+    label: '프로젝트',
+    shortLabel: '프로젝트',
+    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+    desc: '주제·조건을 바탕으로 나만의 작품을 설계·구현',
+  },
+};
+
+export type StudioSectionTab = 'basic' | 'circuit' | 'code' | 'theory' | 'rubric' | 'quiz';
+
 interface LessonStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -55,6 +125,13 @@ interface LessonStudioModalProps {
   onUpdateLessons: (nextLessons: Lesson[]) => void;
   onUpdateSchedules: (nextSchedules: ClassSchedule[]) => void;
   onActivateSchedule: (schedule: ClassSchedule) => void;
+  initialStudioMode?: 'schedules' | 'library';
+  initialSectionTab?: StudioSectionTab;
+  initialEditingLessonId?: string;
+  statusBanner?: string | null;
+  onClearStatusBanner?: () => void;
+  currentEditorCode?: string;
+  onStartCanvasEdit?: (lessonId: string, mode: 'initial' | 'answer') => void;
 }
 
 export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
@@ -68,18 +145,39 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
   onUpdateLessons,
   onUpdateSchedules,
   onActivateSchedule,
+  initialStudioMode,
+  initialSectionTab,
+  initialEditingLessonId,
+  statusBanner,
+  onClearStatusBanner,
+  currentEditorCode,
+  onStartCanvasEdit,
 }) => {
   const [studioMode, setStudioMode] = useState<'schedules' | 'library'>('schedules');
   const [editingId, setEditingId] = useState<string>(currentLessonId);
   const [editingScheduleId, setEditingScheduleId] = useState<string>(
     activeScheduleId || schedules[0]?.id || ''
   );
-  const [sectionTab, setSectionTab] = useState<'basic' | 'theory' | 'rubric' | 'quiz'>('basic');
+  const [sectionTab, setSectionTab] = useState<StudioSectionTab>('basic');
+  const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
+  const [createTab, setCreateTab] = useState<'blank' | 'derive'>('derive');
+  const [deriveSourceId, setDeriveSourceId] = useState<string>(currentLessonId);
+  const [importSourceId, setImportSourceId] = useState<string>(lessons[0]?.id || '');
+  const [localBanner, setLocalBanner] = useState<string | null>(null);
   const [mediaKind, setMediaKind] = useState<TheoryMedia['kind']>('google-slides');
   const [mediaTitle, setMediaTitle] = useState<string>('');
   const [mediaUrl, setMediaUrl] = useState<string>('');
   const [sheetUrl, setSheetUrl] = useState<string>('');
   const [importingSheet, setImportingSheet] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialStudioMode) setStudioMode(initialStudioMode);
+    if (initialSectionTab) setSectionTab(initialSectionTab);
+    if (initialEditingLessonId) setEditingId(initialEditingLessonId);
+    setDeriveSourceId(initialEditingLessonId || currentLessonId || lessons[0]?.id || '');
+    setImportSourceId(lessons[0]?.id || '');
+  }, [isOpen, initialStudioMode, initialSectionTab, initialEditingLessonId, currentLessonId, lessons]);
 
   if (!isOpen) return null;
 
@@ -89,44 +187,96 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
     onUpdateLessons(lessons.map((l) => (l.id === target.id ? { ...l, ...patch } : l)));
   };
 
-  const handleCreateLesson = () => {
+  const getEffectiveBlocks = (lesson: Lesson): Required<LessonEnabledBlocks> => {
+    const isFree = lesson.moduleType === 'free-lab';
+    return {
+      theory: lesson.enabledBlocks?.theory ?? !isFree,
+      circuit: lesson.enabledBlocks?.circuit ?? true,
+      code: lesson.enabledBlocks?.code ?? true,
+      mission: lesson.enabledBlocks?.mission ?? !isFree,
+      quiz: lesson.enabledBlocks?.quiz ?? !isFree,
+    };
+  };
+
+  const handleCreateFromPreset = (
+    preset: 'lesson' | 'theory-quiz' | 'mission' | 'free-lab' | 'project'
+  ) => {
     const newId = `lesson-${Date.now().toString(36)}`;
+    const isTheoryOnly = preset === 'theory-quiz';
+    const moduleType: ModuleType = isTheoryOnly ? 'lesson' : preset;
+    const presetConfig: Record<
+      typeof preset,
+      {
+        title: string;
+        subtitle: string;
+        description: string;
+        enabledBlocks: LessonEnabledBlocks;
+        parts: string[];
+        projectPrompt?: string;
+      }
+    > = {
+      lesson: {
+        title: `새 기본 실습 ${lessons.length + 1}`,
+        subtitle: '핵심 원리 · 기본 배선 및 코드 실행',
+        description: '안내를 따라 회로를 연결하고 [코드 실행]으로 동작을 확인해 보세요.',
+        enabledBlocks: { theory: true, circuit: true, code: true, mission: true, quiz: true },
+        parts: DEFAULT_KIT_PART_TYPES,
+      },
+      'theory-quiz': {
+        title: `새 이론 · 퀴즈 ${lessons.length + 1}`,
+        subtitle: '개념 이해 및 형성평가',
+        description: '이론 자료를 살펴본 뒤 퀴즈 탭에서 핵심 개념을 확인해 보세요.',
+        enabledBlocks: { theory: true, circuit: false, code: false, mission: false, quiz: true },
+        parts: ['arduino-uno', 'breadboard-half'],
+      },
+      mission: {
+        title: `새 미션 ${lessons.length + 1}`,
+        subtitle: '배운 내용을 응용해 회로·코드 추가하기',
+        description: '주어진 시작 회로에 필요한 부품과 코드를 추가해 미션을 완성해 보세요.',
+        enabledBlocks: { theory: true, circuit: true, code: true, mission: true, quiz: false },
+        parts: DEFAULT_KIT_PART_TYPES,
+      },
+      'free-lab': {
+        title: `자유 실습 ${lessons.length + 1}`,
+        subtitle: '채점 없이 자유롭게 회로와 코드를 실험하는 공간',
+        description: '원하는 부품을 자유롭게 배치하고 나만의 아두이노 코드를 실행해 보세요.',
+        enabledBlocks: { theory: false, circuit: true, code: true, mission: false, quiz: false },
+        parts: ALL_BUILTIN_PART_TYPES,
+      },
+      project: {
+        title: `나만의 프로젝트 ${lessons.length + 1}`,
+        subtitle: '기획 · 회로 제작 · 코드 구현 · 결과 정리',
+        description: '프로젝트 조건에 맞춰 회로를 구성하고 코드를 완성해 보세요.',
+        enabledBlocks: { theory: true, circuit: true, code: true, mission: true, quiz: false },
+        parts: ALL_BUILTIN_PART_TYPES,
+        projectPrompt:
+          '1) 만들고 싶은 작품의 주제를 정하세요.\n2) 필요한 센서와 출력 부품을 연결하세요.\n3) 동작 조건을 코드로 구현하고 시뮬레이션으로 검증하세요.',
+      },
+    };
+
+    const cfg = presetConfig[preset];
     const newLesson: Lesson = {
       id: newId,
-      courseName: target?.courseName || '새 피지컬 코딩 수업',
-      title: `새 차시 ${lessons.length + 1}`,
-      subtitle: '수업 부제목을 입력하세요',
-      description: '학생들에게 제시할 실습 미션 설명을 입력하세요.',
-      theory: [
-        {
-          id: `t-${Date.now()}`,
-          title: '1. 핵심 원리',
-          body: '이 수업에서 학생들이 이해해야 할 핵심 회로/코딩 원리를 작성하세요.',
-        },
-      ],
-      rubricCriteria: [
-        {
-          id: `r-${Date.now()}`,
-          domain: '회로 설계',
-          high: '회로를 합선 없이 정확히 구성하고 동작을 검증함',
-          mid: '일부 배선 오류를 수정하여 회로를 완성함',
-          low: '기본 회로 연결에 추가 안내가 필요함',
-        },
-      ],
+      courseName: target?.courseName || '내 맞춤 수업',
+      moduleType,
+      enabledBlocks: cfg.enabledBlocks,
+      projectPrompt: cfg.projectPrompt,
+      title: cfg.title,
+      subtitle: cfg.subtitle,
+      description: cfg.description,
+      theory:
+        cfg.enabledBlocks.theory
+          ? [
+              {
+                id: `t-${Date.now()}`,
+                title: '1. 핵심 원리',
+                body: '이 모듈에서 학생들이 이해해야 할 핵심 내용을 작성하세요.',
+              },
+            ]
+          : [],
+      rubricCriteria: [],
       quiz: [],
-      availablePartTypes: [
-        'arduino-uno',
-        'breadboard-half',
-        'resistor-220',
-        'led-red',
-        'led-yellow',
-        'led-green',
-        'soil-moisture',
-        'buzzer',
-        'l9110s-driver',
-        'water-pump',
-        'battery-9v',
-      ],
+      availablePartTypes: cfg.parts,
       initialParts: [
         { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
         { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
@@ -139,6 +289,87 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
     onUpdateLessons([...lessons, newLesson]);
     setEditingId(newId);
     onSelectLesson(newId);
+    setShowCreateModal(false);
+    setSectionTab('basic');
+  };
+
+  const handleDeriveFromExisting = (mode: 'copy' | 'mission' | 'free-lab' | 'project') => {
+    const src = lessons.find((l) => l.id === deriveSourceId) || target;
+    if (!src) return;
+    const cloned: Lesson = JSON.parse(JSON.stringify(src));
+    const newId = `${src.id}-${mode}-${Date.now().toString(36).slice(-4)}`;
+    const baseWires =
+      cloned.answerWires && cloned.answerWires.length > 0
+        ? cloned.answerWires
+        : cloned.initialWires || [];
+
+    let derived: Lesson;
+    if (mode === 'copy') {
+      derived = {
+        ...cloned,
+        id: newId,
+        basedOnLessonId: src.id,
+        title: `${src.title} (복사본)`,
+      };
+    } else if (mode === 'mission') {
+      derived = {
+        ...cloned,
+        id: newId,
+        moduleType: 'mission',
+        basedOnLessonId: src.id,
+        enabledBlocks: { theory: true, circuit: true, code: true, mission: true, quiz: false },
+        title: `[미션] ${src.title} 확장하기`,
+        subtitle: `${src.title} 회로를 바탕으로 추가 과제 완성하기`,
+        description: `앞선 단계(${src.title})의 완성 회로를 바탕으로 새로운 부품 또는 코드 조건을 추가해 미션을 완성해 보세요.`,
+        initialWires: baseWires,
+        answerWires: baseWires,
+        quiz: [],
+      };
+    } else if (mode === 'free-lab') {
+      derived = {
+        ...cloned,
+        id: newId,
+        moduleType: 'free-lab',
+        basedOnLessonId: src.id,
+        enabledBlocks: { theory: false, circuit: true, code: true, mission: false, quiz: false },
+        title: `[자유 실습] ${src.title}`,
+        subtitle: '채점 없이 자유롭게 부품과 코드를 응용해 보는 실습',
+        description: `${src.title} 회로를 바탕으로 원하는 부품을 추가하거나 코드를 자유롭게 바꿔 실험해 보세요.`,
+        availablePartTypes: Array.from(
+          new Set([...(cloned.availablePartTypes || []), ...ALL_BUILTIN_PART_TYPES])
+        ),
+        initialWires: baseWires,
+        answerWires: [],
+        rules: [],
+        quiz: [],
+      };
+    } else {
+      derived = {
+        ...cloned,
+        id: newId,
+        moduleType: 'project',
+        basedOnLessonId: src.id,
+        enabledBlocks: { theory: true, circuit: true, code: true, mission: true, quiz: false },
+        title: `[프로젝트] ${src.title} 응용 작품`,
+        subtitle: '기존 회로를 응용해 나만의 프로젝트 완성하기',
+        description: `${src.title}에서 배운 회로와 코드를 발전시켜 나만의 작품을 설계하고 구현해 보세요.`,
+        projectPrompt:
+          src.projectPrompt ||
+          `1) 기반 모듈(${src.title})의 회로를 바탕으로 추가할 기능을 정하세요.\n2) 필요한 부품을 연결하고 동작 조건을 코드로 작성하세요.\n3) [코드 실행]으로 시뮬레이션 동작을 검증해 보세요.`,
+        availablePartTypes: Array.from(
+          new Set([...(cloned.availablePartTypes || []), ...ALL_BUILTIN_PART_TYPES])
+        ),
+        initialWires: baseWires,
+        answerWires: baseWires,
+        quiz: [],
+      };
+    }
+
+    onUpdateLessons([...lessons, derived]);
+    setEditingId(newId);
+    onSelectLesson(newId);
+    setShowCreateModal(false);
+    setSectionTab(mode === 'free-lab' || mode === 'mission' ? 'circuit' : 'basic');
   };
 
   const handleDuplicateLesson = () => {
@@ -729,25 +960,31 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
           <div className="w-64 border-r border-slate-200/80 bg-slate-50/70 flex flex-col shrink-0">
             <div className="p-3 border-b border-slate-200/80">
               <button
-                onClick={handleCreateLesson}
+                onClick={() => {
+                  setDeriveSourceId(target?.id || lessons[0]?.id || '');
+                  setShowCreateModal((v) => !v);
+                }}
                 className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-xs transition-colors"
               >
-                <Plus className="w-4 h-4" />새 수업 컨텐츠 만들기
+                <Plus className="w-4 h-4" />새 모듈 만들기
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
               <div className="px-1.5 py-1 text-[10px] text-slate-500">
-                체크된 차시만 오늘의 학생 학습 흐름에 순서대로 노출됩니다.
+                체크된 모듈만 오늘의 학생 학습 흐름에 순서대로 노출됩니다.
               </div>
               {lessons.map((l, idx) => {
                 const active = l.id === target.id;
                 const enabled = l.enabledInFlow !== false;
+                const mType: ModuleType = l.moduleType || 'lesson';
+                const mMeta = MODULE_TYPE_META[mType];
                 return (
                   <div
                     key={l.id}
                     onClick={() => {
                       setEditingId(l.id);
                       onSelectLesson(l.id);
+                      setShowCreateModal(false);
                     }}
                     className={`p-2.5 rounded-xl cursor-pointer border transition-colors ${
                       active
@@ -773,8 +1010,15 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[10px] text-[#0284C7] font-semibold truncate">
-                          {l.courseName || '기본 코스'}
+                        <div className="flex items-center gap-1">
+                          <span
+                            className={`px-1.5 py-0.2 rounded border text-[9px] font-bold shrink-0 ${mMeta.badgeClass}`}
+                          >
+                            {mMeta.shortLabel}
+                          </span>
+                          <span className="text-[10px] text-[#0284C7] font-semibold truncate">
+                            {l.courseName || '기본 코스'}
+                          </span>
                         </div>
                         <div className="text-xs font-bold text-[#0F172A] truncate mt-0.5">{l.title}</div>
                       </div>
@@ -813,12 +1057,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 mt-1.5 pl-5 text-[10px] text-slate-500">
+                    <div className="flex items-center gap-1.5 mt-1.5 pl-5 text-[10px] text-slate-500">
+                      <span>규칙 {(l.rules || []).length}</span>
+                      <span>·</span>
                       <span>이론 {(l.theory || []).length}</span>
                       <span>·</span>
                       <span>퀴즈 {(l.quiz || []).length}</span>
-                      <span>·</span>
-                      <span>루브릭 {(l.rubricCriteria || []).length}</span>
                     </div>
                   </div>
                 );
@@ -828,20 +1072,352 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
 
           {/* Right Editor */}
           <div className="flex-1 flex flex-col overflow-hidden bg-white">
-            {/* Sub-tabs */}
-            <div className="px-5 pt-3 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/50">
-              <div className="flex gap-1 text-xs font-semibold">
-                {[
-                  ['basic', '기본 정보'],
-                  ['theory', `수업 이론 (${theoryList.length})`],
-                  ['rubric', `루브릭 기준 (${rubricList.length})`],
-                  ['quiz', `형성평가 퀴즈 (${quizList.length})`],
-                ].map(([key, label]) => (
+            {/* Status Banner (canvas edit return OR local template/file import) */}
+            {(statusBanner || localBanner) && (
+              <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between gap-2 text-xs text-emerald-800">
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  {localBanner || statusBanner}
+                </span>
+                <button
+                  onClick={() => {
+                    setLocalBanner(null);
+                    onClearStatusBanner?.();
+                  }}
+                  className="p-0.5 rounded hover:bg-emerald-100 text-emerald-700"
+                  title="닫기"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* New Module Creation Panel (Blank Preset OR Derive from Existing Module) */}
+            {showCreateModal ? (
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs bg-slate-50/40">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#02A2EC]" />새 모듈 만들기
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      기존 모듈을 바탕으로 미션·자유 실습·프로젝트를 빠르게 만들거나, 빈 템플릿에서 새로 시작하세요.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowCreateModal(false)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-[11px] font-medium"
+                  >
+                    닫기
+                  </button>
+                </div>
+
+                {/* Creation Mode Switch */}
+                <div className="inline-flex p-1 rounded-xl bg-slate-200/70 gap-1">
+                  <button
+                    onClick={() => setCreateTab('derive')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      createTab === 'derive'
+                        ? 'bg-white text-[#0284C7] shadow-sm'
+                        : 'text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    기존 모듈에서 가져오기 (추천)
+                  </button>
+                  <button
+                    onClick={() => setCreateTab('blank')}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      createTab === 'blank'
+                        ? 'bg-white text-[#0284C7] shadow-sm'
+                        : 'text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    빈 템플릿으로 새로 시작
+                  </button>
+                </div>
+
+                {createTab === 'derive' ? (
+                  <div className="space-y-4 max-w-3xl">
+                    <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
+                      <label className="block text-[11px] font-bold text-[#0F172A]">
+                        1. 바탕이 될 기존 모듈 선택
+                      </label>
+                      <select
+                        value={deriveSourceId}
+                        onChange={(e) => setDeriveSourceId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] font-medium focus:outline-none focus:border-[#02A2EC]"
+                      >
+                        {lessons.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            [{MODULE_TYPE_META[l.moduleType || 'lesson'].shortLabel}] {l.title} (규칙{' '}
+                            {(l.rules || []).length}개)
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-slate-500">
+                        선택한 모듈의 회로·코드·부품 구성을 자동으로 가져온 뒤, 원하는 성격의 모듈로 변환해 바로 편집할 수 있습니다.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold text-[#0F172A]">
+                        2. 어떤 모듈로 만들까요?
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button
+                          onClick={() => handleDeriveFromExisting('mission')}
+                          className="text-left p-4 rounded-xl bg-white hover:bg-amber-50/50 border border-slate-200 hover:border-amber-300 transition-all space-y-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 font-bold text-amber-800">
+                            <Target className="w-4 h-4 text-amber-600" />
+                            미션으로 이어 만들기
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">
+                            원본의 <strong>정답 회로를 시작 회로</strong>로 깔아 줍니다. 강사는 추가할 부품·배선 1개만 더 연결해 미션을 완성하세요.
+                          </p>
+                        </button>
+
+                        <button
+                          onClick={() => handleDeriveFromExisting('free-lab')}
+                          className="text-left p-4 rounded-xl bg-white hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 transition-all space-y-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                            <Wrench className="w-4 h-4 text-emerald-600" />
+                            자유 실습 모드로 변환
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">
+                            원본 회로·코드를 가져오되 <strong>자동 채점을 끄고 전체 부품을 개방</strong>해 자유롭게 실험하도록 만듭니다.
+                          </p>
+                        </button>
+
+                        <button
+                          onClick={() => handleDeriveFromExisting('project')}
+                          className="text-left p-4 rounded-xl bg-white hover:bg-violet-50/50 border border-slate-200 hover:border-violet-300 transition-all space-y-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 font-bold text-violet-800">
+                            <FolderKanban className="w-4 h-4 text-violet-600" />
+                            프로젝트로 변환
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">
+                            원본 완성 회로를 바탕으로 <strong>프로젝트 주제·조건 안내</strong>를 추가해 종합 작품 단계로 만듭니다.
+                          </p>
+                        </button>
+
+                        <button
+                          onClick={() => handleDeriveFromExisting('copy')}
+                          className="text-left p-4 rounded-xl bg-white hover:bg-sky-50/50 border border-slate-200 hover:border-sky-300 transition-all space-y-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 font-bold text-sky-800">
+                            <Copy className="w-4 h-4 text-sky-600" />
+                            그대로 복제해서 편집
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">
+                            이론·회로·코드·퀴즈를 원본 그대로 복제한 뒤 필요한 부분만 수정합니다.
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-3xl">
+                    {[
+                      {
+                        key: 'lesson' as const,
+                        title: '기본 실습 모듈',
+                        badge: '이론 · 회로 · 코드 · 퀴즈',
+                        desc: '강사와 함께 개념을 배우고 회로를 연결·실행해 보는 표준 차시',
+                        color: 'hover:border-sky-300 hover:bg-sky-50/40',
+                      },
+                      {
+                        key: 'mission' as const,
+                        title: '미션 과제 모듈',
+                        badge: '회로 · 코드 · 자동 채점',
+                        desc: '학생이 스스로 조건에 맞게 회로를 완성하고 배선 판별(%)을 확인',
+                        color: 'hover:border-amber-300 hover:bg-amber-50/40',
+                      },
+                      {
+                        key: 'free-lab' as const,
+                        title: '자유 실습 모드',
+                        badge: '채점 없음 · 전체 부품 개방',
+                        desc: '정답 없이 브레드보드와 코드를 자유롭게 실험하는 샌드박스',
+                        color: 'hover:border-emerald-300 hover:bg-emerald-50/40',
+                      },
+                      {
+                        key: 'project' as const,
+                        title: '프로젝트 모듈',
+                        badge: '주제 안내 · 종합 제작',
+                        desc: '학생이 주제와 조건에 맞춰 나만의 회로를 설계·구현하는 종합 단계',
+                        color: 'hover:border-violet-300 hover:bg-violet-50/40',
+                      },
+                      {
+                        key: 'theory-quiz' as const,
+                        title: '이론 · 퀴즈 전용',
+                        badge: '이론 · 퀴즈',
+                        desc: '회로 배선 없이 영상·슬라이드 설명과 개념 퀴즈로 구성된 모듈',
+                        color: 'hover:border-indigo-300 hover:bg-indigo-50/40',
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.key}
+                        onClick={() => handleCreateFromPreset(item.key)}
+                        className={`text-left p-4 rounded-xl bg-white border border-slate-200 transition-all space-y-1.5 ${item.color}`}
+                      >
+                        <div className="font-bold text-[#0F172A]">{item.title}</div>
+                        <div className="text-[10px] font-semibold text-[#0284C7]">{item.badge}</div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">{item.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (() => {
+              const targetBlocks = getEffectiveBlocks(target);
+              const visibleTabs: Array<[StudioSectionTab, string]> = [
+                ['basic', '기본 정보'],
+                ...(targetBlocks.circuit || targetBlocks.mission
+                  ? ([['circuit', `회로·미션 (${(target.rules || []).length})`]] as Array<
+                      [StudioSectionTab, string]
+                    >)
+                  : []),
+                ...(targetBlocks.code
+                  ? ([['code', '시작 코드']] as Array<[StudioSectionTab, string]>)
+                  : []),
+                ...(targetBlocks.theory
+                  ? ([['theory', `수업 이론 (${theoryList.length})`]] as Array<
+                      [StudioSectionTab, string]
+                    >)
+                  : []),
+                ...(targetBlocks.quiz
+                  ? ([['quiz', `퀴즈 (${quizList.length})`]] as Array<[StudioSectionTab, string]>)
+                  : []),
+                ['rubric', `루브릭 (${rubricList.length})`],
+              ];
+              const activeSectionTab: StudioSectionTab = visibleTabs.some(
+                ([k]) => k === sectionTab
+              )
+                ? sectionTab
+                : 'basic';
+
+              const handleImportInoFile = async (file: File) => {
+                try {
+                  const text = await file.text();
+                  patchTarget({ exampleCode: text.replace(/^\uFEFF/, '') });
+                  setLocalBanner(`'${file.name}' 코드 파일을 불러왔습니다.`);
+                } catch {
+                  alert('코드 파일을 읽는 중 오류가 발생했습니다.');
+                }
+              };
+
+              const handleDownloadInoFile = () => {
+                const safeName = (target.title || 'sketch').replace(/[\\/:*?"<>|]/g, '_');
+                const blob = new Blob([target.exampleCode || ''], {
+                  type: 'text/plain;charset=utf-8',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${safeName}.ino`;
+                a.click();
+                URL.revokeObjectURL(url);
+              };
+
+              const handleImportCircuitFromLesson = (kind: 'initial' | 'answer') => {
+                const src = lessons.find((l) => l.id === importSourceId);
+                if (!src) return;
+                const cloned: Lesson = JSON.parse(JSON.stringify(src));
+                if (kind === 'initial') {
+                  patchTarget({
+                    availablePartTypes: Array.from(
+                      new Set([...(target.availablePartTypes || []), ...(cloned.availablePartTypes || [])])
+                    ),
+                    initialParts: cloned.initialParts || [],
+                    initialWires: cloned.initialWires || [],
+                  });
+                  setLocalBanner(`'${src.title}'의 시작 회로를 가져왔습니다.`);
+                } else {
+                  const answerWires =
+                    cloned.answerWires && cloned.answerWires.length > 0
+                      ? cloned.answerWires
+                      : cloned.initialWires || [];
+                  patchTarget({
+                    availablePartTypes: Array.from(
+                      new Set([...(target.availablePartTypes || []), ...(cloned.availablePartTypes || [])])
+                    ),
+                    initialParts: cloned.initialParts || [],
+                    answerWires,
+                    rules: target.moduleType === 'free-lab' ? [] : cloned.rules || [],
+                  });
+                  setLocalBanner(
+                    `'${src.title}'의 정답 회로와 채점 규칙(${
+                      target.moduleType === 'free-lab' ? 0 : (cloned.rules || []).length
+                    }개)을 가져왔습니다.`
+                  );
+                }
+              };
+
+              const handleUploadTheoryDoc = async (file: File) => {
+                try {
+                  const lines = await readDocumentLines(file);
+                  const parsed = parseTheoryDocument(lines);
+                  if (parsed.length === 0) {
+                    alert('문서에서 [이론] 항목을 찾지 못했습니다. 템플릿 양식을 확인해 주세요.');
+                    return;
+                  }
+                  patchTarget({ theory: [...theoryList, ...parsed] });
+                  setLocalBanner(`'${file.name}'에서 이론 카드 ${parsed.length}개를 불러왔습니다.`);
+                } catch (err) {
+                  alert(err instanceof Error ? err.message : '문서 파싱 중 오류가 발생했습니다.');
+                }
+              };
+
+              const handleUploadMissionDoc = async (file: File) => {
+                try {
+                  const lines = await readDocumentLines(file);
+                  const parsed = parseMissionDocument(lines);
+                  if (!parsed.title && !parsed.description && !parsed.hintSection) {
+                    alert('문서에서 [미션] 항목(제목/목표/힌트)을 찾지 못했습니다.');
+                    return;
+                  }
+                  patchTarget({
+                    ...(parsed.title ? { title: parsed.title } : {}),
+                    ...(parsed.subtitle ? { subtitle: parsed.subtitle } : {}),
+                    ...(parsed.description ? { description: parsed.description } : {}),
+                    ...(parsed.hintSection
+                      ? { theory: [...theoryList, parsed.hintSection] }
+                      : {}),
+                  });
+                  setLocalBanner(`'${file.name}'에서 미션 내용을 불러왔습니다.`);
+                } catch (err) {
+                  alert(err instanceof Error ? err.message : '문서 파싱 중 오류가 발생했습니다.');
+                }
+              };
+
+              const handleUploadQuizDoc = async (file: File) => {
+                try {
+                  const lines = await readDocumentLines(file);
+                  const parsed = parseQuizDocument(lines);
+                  if (parsed.length === 0) {
+                    alert('문서에서 퀴즈 문항(Q. / 1)~4))을 찾지 못했습니다. 템플릿 양식을 확인해 주세요.');
+                    return;
+                  }
+                  patchTarget({ quiz: [...quizList, ...parsed] });
+                  setLocalBanner(`'${file.name}'에서 퀴즈 ${parsed.length}문항을 불러왔습니다.`);
+                } catch (err) {
+                  alert(err instanceof Error ? err.message : '문서 파싱 중 오류가 발생했습니다.');
+                }
+              };
+
+              return (
+            <>
+            {/* Sub-tabs (automatically filtered by enabledBlocks ON/OFF!) */}
+            <div className="px-5 pt-3 border-b border-slate-200/80 flex items-center justify-between gap-2 bg-slate-50/50">
+              <div className="flex flex-wrap gap-1 text-xs font-semibold">
+                {visibleTabs.map(([key, label]) => (
                   <button
                     key={key}
-                    onClick={() => setSectionTab(key as typeof sectionTab)}
-                    className={`px-3.5 py-2 rounded-t-lg border-b-2 transition-colors ${
-                      sectionTab === key
+                    onClick={() => setSectionTab(key)}
+                    className={`px-3 py-2 rounded-t-lg border-b-2 transition-colors ${
+                      activeSectionTab === key
                         ? 'border-[#02A2EC] text-[#0284C7] bg-white'
                         : 'border-transparent text-slate-500 hover:text-[#0F172A]'
                     }`}
@@ -852,16 +1428,96 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
               </div>
               <button
                 onClick={handleDuplicateLesson}
-                className="flex items-center gap-1 px-2.5 py-1 mb-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-medium"
+                className="flex items-center gap-1 px-2.5 py-1 mb-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-[11px] font-medium shrink-0"
               >
-                <Copy className="w-3 h-3" />이 수업 복제
+                <Copy className="w-3 h-3" />복제
               </button>
             </div>
 
             {/* Editor Content */}
             <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-              {sectionTab === 'basic' && (
-                <div className="space-y-3 max-w-2xl">
+              {activeSectionTab === 'basic' && (() => {
+                const currentType: ModuleType = target.moduleType || 'lesson';
+                const blocks = getEffectiveBlocks(target);
+                return (
+                <div className="space-y-4 max-w-2xl">
+                  {/* Module Type Picker */}
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1.5">모듈 유형</label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(['lesson', 'mission', 'free-lab', 'project'] as ModuleType[]).map((mt) => {
+                        const meta = MODULE_TYPE_META[mt];
+                        const active = currentType === mt;
+                        return (
+                          <button
+                            key={mt}
+                            onClick={() => {
+                              const nextPatch: Partial<Lesson> = { moduleType: mt };
+                              if (mt === 'free-lab') {
+                                nextPatch.enabledBlocks = {
+                                  ...blocks,
+                                  circuit: true,
+                                  code: true,
+                                  mission: false,
+                                };
+                              }
+                              patchTarget(nextPatch);
+                            }}
+                            className={`p-2.5 rounded-xl border text-left transition-all ${
+                              active
+                                ? 'bg-[#E0F5FE]/70 border-[#02A2EC] ring-1 ring-[#02A2EC]/30'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="font-bold text-[#0F172A] text-[11px]">{meta.label}</div>
+                            <div className="text-[10px] text-slate-500 mt-0.5 leading-snug">{meta.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Per-module Enabled Blocks */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <div className="text-[11px] font-bold text-[#0F172A]">
+                      이 모듈에서 사용할 구성 요소 (ON / OFF)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          ['theory', '📖 이론'],
+                          ['circuit', '🔌 회로 캔버스'],
+                          ['code', '💻 코드 · 시리얼'],
+                          ['mission', '✅ 미션 (자동 채점)'],
+                          ['quiz', '📝 퀴즈'],
+                        ] as Array<[keyof LessonEnabledBlocks, string]>
+                      ).map(([k, label]) => {
+                        const isOn = blocks[k];
+                        return (
+                          <button
+                            key={k}
+                            onClick={() =>
+                              patchTarget({
+                                enabledBlocks: {
+                                  ...blocks,
+                                  [k]: !isOn,
+                                },
+                              })
+                            }
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                              isOn
+                                ? 'bg-[#E0F5FE] border-[#02A2EC]/50 text-[#0284C7]'
+                                : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'
+                            }`}
+                          >
+                            {isOn ? '✓ ' : '+ '}
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">코스 / 단원명</label>
@@ -873,7 +1529,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">수업 차시 제목</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">모듈 제목</label>
                       <input
                         value={target.title}
                         onChange={(e) => patchTarget({ title: e.target.value })}
@@ -890,23 +1546,453 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">학생 미션 안내문</label>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">학생 활동 안내문</label>
                     <textarea
-                      rows={4}
+                      rows={3}
                       value={target.description}
                       onChange={(e) => patchTarget({ description: e.target.value })}
                       className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[#0F172A] resize-none focus:outline-none focus:border-[#02A2EC] focus:bg-white"
                     />
                   </div>
-                  <p className="text-[11px] text-slate-500">
-                    기본 제공 회로(부품+배선)와 예제 코드는 메인 캔버스에서 구성한 뒤 우측 하단의{' '}
-                    <strong className="text-[#0F172A]">[기본 회로로 저장]</strong> 버튼을 누르면 이 차시에 저장됩니다.
-                  </p>
+
+                  {currentType === 'project' && (
+                    <div className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 space-y-1.5">
+                      <label className="block text-[11px] font-bold text-violet-900">
+                        프로젝트 주제 · 조건 안내 (학생 화면에 강조 표시)
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={target.projectPrompt || ''}
+                        onChange={(e) => patchTarget({ projectPrompt: e.target.value })}
+                        placeholder="예: 1) 자신만의 조건을 정하세요. 2) 센서 1개와 출력 2개를 조합하세요."
+                        className="w-full px-3 py-2 rounded-lg bg-white border border-violet-200 text-[#0F172A] resize-none focus:outline-none focus:border-violet-400"
+                      />
+                    </div>
+                  )}
+                </div>
+                );
+              })()}
+
+              {activeSectionTab === 'circuit' && (() => {
+                const isFreeLab = target.moduleType === 'free-lab';
+                const currentRules: ConnectionRule[] = target.rules || [];
+                const availParts = target.availablePartTypes || [];
+                return (
+                <div className="space-y-4 max-w-3xl">
+                  {/* Import Circuit from Another Module */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <div className="font-bold text-[#0F172A] text-[11px]">
+                      다른 모듈에서 회로 불러오기
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={importSourceId}
+                        onChange={(e) => setImportSourceId(e.target.value)}
+                        className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A]"
+                      >
+                        {lessons.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.title} (부품 {(l.initialParts || []).length} · 규칙 {(l.rules || []).length})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => handleImportCircuitFromLesson('initial')}
+                        className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[11px]"
+                      >
+                        시작 회로 복사
+                      </button>
+                      <button
+                        onClick={() => handleImportCircuitFromLesson('answer')}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold text-[11px]"
+                      >
+                        정답 회로·규칙 복사
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mission Document Template & Online 1-Click Templates */}
+                  <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="font-bold text-amber-900 flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 text-amber-600" />
+                        미션 템플릿 (온라인 작성 · Word 문서 양식)
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          onClick={() => void downloadMissionDocxTemplate(target)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-amber-300 text-amber-800 font-semibold text-[11px]"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          미션 양식 받기 (.docx)
+                        </button>
+                        <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" />
+                          문서 올리기 (.docx / .txt)
+                          <input
+                            type="file"
+                            accept=".docx,.txt,.md"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleUploadMissionDoc(f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10.5px] text-amber-800 font-medium mr-1">온라인 빠른 적용:</span>
+                      <button
+                        onClick={() => {
+                          patchTarget({
+                            moduleType: 'mission',
+                            description:
+                              '기존 완성 회로에 [부품명]을 [핀 번호]에 추가로 연결하고, [코드 실행]으로 동작을 확인해 보세요.',
+                          });
+                          setLocalBanner('부품 추가 미션 템플릿을 적용했습니다. 기본 정보 탭에서 세부 내용을 다듬어 보세요.');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]"
+                      >
+                        + 부품 추가 미션
+                      </button>
+                      <button
+                        onClick={() => {
+                          patchTarget({
+                            moduleType: 'mission',
+                            description:
+                              '회로는 그대로 두고, 코드에서 [기준값/대기 시간]을 수정해 원하는 조건으로 동작시켜 보세요.',
+                          });
+                          setLocalBanner('코드 수정 미션 템플릿을 적용했습니다.');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]"
+                      >
+                        + 코드 수정 미션
+                      </button>
+                      <button
+                        onClick={() => {
+                          patchTarget({
+                            moduleType: 'mission',
+                            description:
+                              '[도전 과제] 기본 미션을 완성했다면 [추가 LED/부저 알림] 기능까지 직접 확장해 보세요.',
+                          });
+                          setLocalBanner('도전 확장 미션 템플릿을 적용했습니다.');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]"
+                      >
+                        + 도전 확장 미션
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Visual Canvas Authoring Card */}
+                  <div className="p-4 rounded-xl bg-[#E0F5FE]/50 border border-[#02A2EC]/30 space-y-3">
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <div>
+                        <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5 text-xs">
+                          <Cpu className="w-4 h-4 text-[#02A2EC]" />
+                          캔버스에서 직접 회로 만들기
+                        </h4>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          버튼을 누르면 스튜디오가 잠시 닫히고 캔버스 상단에 편집 바가 나타납니다. 배선을 마친 뒤 저장하면 이 화면으로 바로 돌아옵니다.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 text-[10px] text-slate-600">
+                        <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
+                          시작 부품 <strong>{(target.initialParts || []).length}</strong>
+                        </span>
+                        <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
+                          시작 배선 <strong>{(target.initialWires || []).length}</strong>
+                        </span>
+                        <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
+                          정답 배선 <strong>{(target.answerWires || []).length}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        onClick={() => onStartCanvasEdit?.(target.id, 'initial')}
+                        disabled={!onStartCanvasEdit}
+                        className="p-3 rounded-xl bg-white hover:bg-slate-50 border border-[#02A2EC]/40 text-left transition-colors disabled:opacity-50"
+                      >
+                        <div className="font-bold text-[#0284C7] text-xs">
+                          1) 캔버스에서 시작 회로 편집 →
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          학생이 모듈을 열었을 때 미리 놓여 있을 부품과 초기 배선을 설정합니다.
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => onStartCanvasEdit?.(target.id, 'answer')}
+                        disabled={!onStartCanvasEdit}
+                        className="p-3 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white text-left transition-colors disabled:opacity-50"
+                      >
+                        <div className="font-bold text-xs">
+                          2) 캔버스에서 정답 회로 편집 (+자동 채점) →
+                        </div>
+                        <div className="text-[11px] text-sky-100 mt-0.5">
+                          완성 배선을 저장하면 브레드보드·저항 경유까지 추적해 채점 규칙이 자동 생성됩니다.
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Available Parts Picker */}
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="font-bold text-[#0F172A]">
+                        학생 부품함에 열어줄 부품 ({availParts.length}개 선택)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => patchTarget({ availablePartTypes: ALL_BUILTIN_PART_TYPES })}
+                          className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700"
+                        >
+                          전체 선택
+                        </button>
+                        <button
+                          onClick={() => patchTarget({ availablePartTypes: DEFAULT_KIT_PART_TYPES })}
+                          className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700"
+                        >
+                          스마트팜 기본 키트
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {BUILTIN_PARTS.map((p) => {
+                        const checked = availParts.includes(p.type);
+                        return (
+                          <button
+                            key={p.type}
+                            onClick={() => {
+                              const next = checked
+                                ? availParts.filter((t) => t !== p.type)
+                                : [...availParts, p.type];
+                              patchTarget({ availablePartTypes: next });
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-left text-[11px] flex items-center gap-1.5 transition-colors ${
+                              checked
+                                ? 'bg-white border-[#02A2EC]/50 text-[#0F172A] font-medium'
+                                : 'bg-slate-100/70 border-slate-200/60 text-slate-400'
+                            }`}
+                          >
+                            {checked ? (
+                              <CheckSquare className="w-3.5 h-3.5 text-[#02A2EC] shrink-0" />
+                            ) : (
+                              <Square className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                            )}
+                            <span className="truncate">{p.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Auto-generated Connection Rules List */}
+                  <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-[#0F172A]">
+                          자동 배선 채점 규칙 ({currentRules.length}개)
+                        </span>
+                        {isFreeLab && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
+                            자유 실습 모드에서는 채점 미사용
+                          </span>
+                        )}
+                      </div>
+                      {currentRules.length > 0 && (
+                        <button
+                          onClick={() => patchTarget({ rules: [] })}
+                          className="text-[11px] text-rose-500 hover:underline font-medium"
+                        >
+                          규칙 전체 비우기
+                        </button>
+                      )}
+                    </div>
+
+                    {currentRules.length === 0 ? (
+                      <p className="text-[11px] text-slate-500 py-3 text-center bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                        등록된 채점 규칙이 없습니다. 위의{' '}
+                        <strong className="text-[#0F172A]">[캔버스에서 정답 회로 편집 (+자동 채점)]</strong>으로 배선을 저장하면 자동으로 생성됩니다.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {currentRules.map((rule, idx) => (
+                          <div
+                            key={rule.id}
+                            className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold text-[#0284C7]">규칙 {idx + 1}</span>
+                              <button
+                                onClick={() =>
+                                  patchTarget({
+                                    rules: currentRules.filter((r) => r.id !== rule.id),
+                                  })
+                                }
+                                className="text-slate-400 hover:text-rose-500 p-0.5"
+                                title="규칙 삭제"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <input
+                              value={rule.description}
+                              onChange={(e) =>
+                                patchTarget({
+                                  rules: currentRules.map((r) =>
+                                    r.id === rule.id ? { ...r, description: e.target.value } : r
+                                  ),
+                                })
+                              }
+                              placeholder="규칙 설명"
+                              className="w-full px-2.5 py-1.5 rounded bg-white border border-slate-200 text-[#0F172A] font-medium"
+                            />
+                            <input
+                              value={rule.hint}
+                              onChange={(e) =>
+                                patchTarget({
+                                  rules: currentRules.map((r) =>
+                                    r.id === rule.id ? { ...r, hint: e.target.value } : r
+                                  ),
+                                })
+                              }
+                              placeholder="미연결 시 학생에게 보여줄 힌트"
+                              className="w-full px-2.5 py-1.5 rounded bg-white border border-slate-200 text-slate-600 text-[11px]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                );
+              })()}
+
+              {activeSectionTab === 'code' && (
+                <div className="space-y-3 max-w-3xl">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                        <Code2 className="w-4 h-4 text-[#02A2EC]" />
+                        학생 시작 코드 (예제 / 스타터 코드)
+                      </h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        아두이노 <code>.ino</code> 파일을 올리거나, 다른 모듈·현재 에디터에서 코드를 바로 가져올 수 있습니다.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-[11px] cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5" />
+                        .ino 파일 올리기
+                        <input
+                          type="file"
+                          accept=".ino,.txt,.cpp,.c"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleImportInoFile(f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <button
+                        onClick={handleDownloadInoFile}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold text-[11px] transition-colors"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        .ino 받기
+                      </button>
+                      {currentEditorCode !== undefined && (
+                        <button
+                          onClick={() => {
+                            patchTarget({ exampleCode: currentEditorCode });
+                            setLocalBanner('현재 워크스페이스 코드 에디터 내용을 가져왔습니다.');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] border border-[#02A2EC]/40 font-semibold text-[11px] transition-colors"
+                        >
+                          현재 에디터 가져오기
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Import Code from Another Module */}
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 shrink-0">
+                      다른 모듈 코드 불러오기:
+                    </span>
+                    <select
+                      value={importSourceId}
+                      onChange={(e) => setImportSourceId(e.target.value)}
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0F172A]"
+                    >
+                      {lessons.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.title}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => {
+                        const src = lessons.find((l) => l.id === importSourceId);
+                        if (!src) return;
+                        patchTarget({ exampleCode: src.exampleCode });
+                        setLocalBanner(`'${src.title}'의 시작 코드를 가져왔습니다.`);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[#0284C7] font-semibold text-[11px]"
+                    >
+                      코드 복사
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={16}
+                    value={target.exampleCode}
+                    onChange={(e) => patchTarget({ exampleCode: e.target.value })}
+                    spellCheck={false}
+                    className="w-full p-3.5 rounded-xl bg-slate-900 text-slate-100 font-mono text-xs leading-relaxed border border-slate-700 focus:outline-none focus:border-[#02A2EC]"
+                  />
                 </div>
               )}
 
-              {sectionTab === 'theory' && (
+              {activeSectionTab === 'theory' && (
                 <div className="space-y-4">
+                  {/* Theory Document Template Bar (.docx download / upload) */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
+                      <FileText className="w-4 h-4 text-[#02A2EC]" />
+                      이론 문서 템플릿 (Word · 텍스트)
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        onClick={() => void downloadTheoryDocxTemplate(target)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[11px]"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        이론 양식 받기 (.docx)
+                      </button>
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-[11px] cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        이론 문서 올리기 (.docx / .txt)
+                        <input
+                          type="file"
+                          accept=".docx,.txt,.md"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleUploadTheoryDoc(f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
                   {/* PDF / PPTX / Google Slides Linker */}
                   <div className="p-3.5 rounded-xl bg-[#E0F5FE]/50 border border-[#02A2EC]/30 space-y-2.5">
                     <div className="flex items-center justify-between flex-wrap gap-2">
@@ -992,28 +2078,65 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <span className="text-[#0F172A] font-bold flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4 text-[#02A2EC]" />
                       학생 [이론] 탭에 표시되는 개념 카드
                     </span>
-                    <button
-                      onClick={() =>
-                        patchTarget({
-                          theory: [
-                            ...theoryList,
-                            {
-                              id: `t-${Date.now()}`,
-                              title: `${theoryList.length + 1}. 새 이론 항목`,
-                              body: '설명을 입력하세요.',
-                            },
-                          ],
-                        })
-                      }
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold"
-                    >
-                      <Plus className="w-3.5 h-3.5" />이론 카드 추가
-                    </button>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        onClick={() =>
+                          patchTarget({
+                            theory: [
+                              ...theoryList,
+                              {
+                                id: `t-${Date.now()}`,
+                                title: `${theoryList.length + 1}. [부품명] 원리와 배선`,
+                                body: '• 역할: \n• 연결: (+) → D__, (−) → GND\n• 주의: 극성과 보호 저항(220Ω)을 확인하세요.',
+                                tip: '캔버스에서 부품을 클릭한 뒤 F 키로 좌우 반전할 수 있습니다.',
+                              },
+                            ],
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-[11px]"
+                      >
+                        + 부품·배선 카드
+                      </button>
+                      <button
+                        onClick={() =>
+                          patchTarget({
+                            theory: [
+                              ...theoryList,
+                              {
+                                id: `t-${Date.now()}`,
+                                title: `${theoryList.length + 1}. 오늘의 핵심 코드`,
+                                body: '• 명령어 1: digitalWrite(핀, HIGH/LOW)\n• 명령어 2: delay(ms)\n• 바꿔볼 값: 숫자를 바꿔 동작 변화를 관찰해 보세요.',
+                              },
+                            ],
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-[11px]"
+                      >
+                        + 코드 명령어 카드
+                      </button>
+                      <button
+                        onClick={() =>
+                          patchTarget({
+                            theory: [
+                              ...theoryList,
+                              {
+                                id: `t-${Date.now()}`,
+                                title: `${theoryList.length + 1}. 3줄 핵심 요약`,
+                                body: '1) \n2) \n3) ',
+                              },
+                            ],
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold text-[11px]"
+                      >
+                        + 3줄 요약 카드
+                      </button>
+                    </div>
                   </div>
                   {theoryList.map((sec, idx) => (
                     <div
@@ -1096,7 +2219,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                 </div>
               )}
 
-              {sectionTab === 'rubric' && (
+              {activeSectionTab === 'rubric' && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[#0F172A] font-bold flex items-center gap-1.5">
@@ -1173,33 +2296,86 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                 </div>
               )}
 
-              {sectionTab === 'quiz' && (
+              {activeSectionTab === 'quiz' && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  {/* Quiz Document Template Bar */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
+                      <FileText className="w-4 h-4 text-[#02A2EC]" />
+                      퀴즈 문서 템플릿 (Word · 텍스트)
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        onClick={() => void downloadQuizDocxTemplate(target)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-[11px]"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        퀴즈 양식 받기 (.docx)
+                      </button>
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-[11px] cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        퀴즈 문서 올리기 (.docx / .txt)
+                        <input
+                          type="file"
+                          accept=".docx,.txt,.md"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleUploadQuizDoc(f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <span className="text-[#0F172A] font-bold flex items-center gap-1.5">
                       <HelpCircle className="w-4 h-4 text-[#02A2EC]" />
-                      루브릭 연계 형성평가 퀴즈
+                      형성평가 퀴즈 ({quizList.length}문항)
                     </span>
-                    <button
-                      onClick={() =>
-                        patchTarget({
-                          quiz: [
-                            ...quizList,
-                            {
-                              id: `q-${Date.now()}`,
-                              rubricDomain: '개념 이해',
-                              question: '새 질문을 입력하세요.',
-                              options: ['보기 1', '보기 2', '보기 3', '보기 4'],
-                              answerIndex: 0,
-                              explanation: '정답 해설을 입력하세요.',
-                            },
-                          ],
-                        })
-                      }
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold"
-                    >
-                      <Plus className="w-3.5 h-3.5" />퀴즈 문항 추가
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() =>
+                          patchTarget({
+                            quiz: [
+                              ...quizList,
+                              {
+                                id: `q-${Date.now()}`,
+                                rubricDomain: '개념 이해',
+                                question: '(O/X) 질문을 입력하세요.',
+                                options: ['O (그렇다)', 'X (아니다)'],
+                                answerIndex: 0,
+                                explanation: '정답 해설을 입력하세요.',
+                              },
+                            ],
+                          })
+                        }
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold"
+                      >
+                        <Plus className="w-3.5 h-3.5" />O / X 퀴즈
+                      </button>
+                      <button
+                        onClick={() =>
+                          patchTarget({
+                            quiz: [
+                              ...quizList,
+                              {
+                                id: `q-${Date.now()}`,
+                                rubricDomain: '개념 이해',
+                                question: '새 질문을 입력하세요.',
+                                options: ['보기 1', '보기 2', '보기 3', '보기 4'],
+                                answerIndex: 0,
+                                explanation: '정답 해설을 입력하세요.',
+                              },
+                            ],
+                          })
+                        }
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] font-semibold"
+                      >
+                        <Plus className="w-3.5 h-3.5" />4지선다 퀴즈
+                      </button>
+                    </div>
                   </div>
                   {quizList.map((q, idx) => (
                     <div
@@ -1278,6 +2454,9 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                 </div>
               )}
             </div>
+            </>
+              );
+            })()}
           </div>
         </div>
         )}

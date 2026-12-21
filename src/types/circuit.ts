@@ -133,11 +133,29 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+export type ModuleType = 'lesson' | 'mission' | 'free-lab' | 'project';
+
+export interface LessonEnabledBlocks {
+  theory?: boolean;
+  circuit?: boolean;
+  code?: boolean;
+  mission?: boolean;
+  quiz?: boolean;
+}
+
 export interface Lesson {
   id: string;
   courseName?: string;
   /** Whether this lesson is included in today's active student learning flow (default true) */
   enabledInFlow?: boolean;
+  /** Semantic category of the module (default: 'lesson') */
+  moduleType?: ModuleType;
+  /** Per-module visibility toggles for activity blocks (defaults to all enabled unless free-lab) */
+  enabledBlocks?: LessonEnabledBlocks;
+  /** Optional source lesson ID when derived/forked from an existing module */
+  basedOnLessonId?: string;
+  /** Optional prompt / design criteria shown in Project modules */
+  projectPrompt?: string;
   title: string;
   subtitle: string;
   description: string;

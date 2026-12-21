@@ -606,3 +606,146 @@ export function evaluateHardwareState(
     soilSensorPowered,
   };
 }
+
+/**
+ * Automatically extracts ConnectionRule[] from a teacher-built answer circuit,
+ * tracing electrical continuity through breadboard strips/rails, plugged pins,
+ * and series 220Ω resistors.
+ */
+export function extractConnectionRulesFromCircuit(
+  parts: PlacedPart[],
+  wires: Wire[],
+  customParts: PartDefinition[] = []
+): ConnectionRule[] {
+  const ctx = buildNetlist(parts, wires, customParts);
+  const bridgedUf = buildResistorBridgedNetlist(ctx);
+  const PASSIVE_TYPES = new Set(['breadboard-half', 'resistor-220']);
+
+  type PinEntry = {
+    part: PlacedPart;
+    partName: string;
+    pinId: string;
+    pinIds: string[];
+    pinLabel: string;
+  };
+
+  const partPriority = (type: string): number => {
+    if (type === 'arduino-uno') return 0;
+    if (type === 'battery-9v') return 1;
+    if (type === 'l9110s-driver' || type === 'relay-1ch') return 2;
+    return 3;
+  };
+
+  const nets = new Map<string, PinEntry[]>();
+
+  for (const part of parts) {
+    if (PASSIVE_TYPES.has(part.type)) continue;
+    const def = getPartDefinition(part.type, customParts);
+    if (!def) continue;
+    const seenBusOnPart = new Set<string>();
+
+    for (const pin of def.pins) {
+      // Collapse linked GND pins on Arduino Uno into a single logical entry
+      const isUnoGnd =
+        part.type === 'arduino-uno' &&
+        (pin.id === 'GND1' || pin.id === 'GND2' || pin.id === 'GND3');
+      if (isUnoGnd) {
+        if (seenBusOnPart.has('uno-gnd')) continue;
+        seenBusOnPart.add('uno-gnd');
+      } else if (pin.busId) {
+        if (seenBusOnPart.has(pin.busId)) continue;
+        seenBusOnPart.add(pin.busId);
+      }
+
+      const root = bridgedUf.find(pinKey(part.id, pin.id));
+      const list = nets.get(root) || [];
+      list.push({
+        part,
+        partName: def.name.split('(')[0].trim() || part.label,
+        pinId: pin.id,
+        pinIds: isUnoGnd ? ['GND1', 'GND2', 'GND3'] : [pin.id],
+        pinLabel: isUnoGnd ? 'GND' : pin.label || pin.id,
+      });
+      nets.set(root, list);
+    }
+  }
+
+  const rules: ConnectionRule[] = [];
+  const seenRuleKeys = new Set<string>();
+
+  for (const entries of nets.values()) {
+    const distinctParts = new Set(entries.map((e) => e.part.id));
+    if (distinctParts.size < 2) continue;
+
+    // Sort so power/controller anchors come first
+    const sorted = [...entries].sort((a, b) => partPriority(a.part.type) - partPriority(b.part.type));
+    const anchor = sorted[0];
+
+    for (let i = 1; i < sorted.length; i++) {
+      const other = sorted[i];
+      if (other.part.id === anchor.part.id) continue;
+
+      const sigA = `${anchor.part.type}:${anchor.pinIds.join(',')}`;
+      const sigB = `${other.part.type}:${other.pinIds.join(',')}`;
+      const ruleKey = sigA < sigB ? `${sigA}<->${sigB}` : `${sigB}<->${sigA}`;
+      if (seenRuleKeys.has(ruleKey)) continue;
+      seenRuleKeys.add(ruleKey);
+
+      const isPower =
+        anchor.pinLabel === '5V' ||
+        anchor.pinLabel === '3.3V' ||
+        anchor.pinLabel === 'GND' ||
+        anchor.part.type === 'battery-9v';
+      const tag = isPower ? '[전원]' : '[신호]';
+
+      rules.push({
+        id: `auto-${rules.length + 1}-${anchor.part.type}-${other.part.type}-${other.pinId}`,
+        description: `${tag} ${other.partName}(${other.pinLabel}) ↔ ${anchor.partName}(${anchor.pinLabel})`,
+        hint: `${other.partName}의 ${other.pinLabel} 핀을 ${anchor.partName}의 ${anchor.pinLabel} 핀과 연결하세요 (브레드보드·저항 경유 가능).`,
+        endpoints: [
+          { partType: anchor.part.type, pinIds: anchor.pinIds },
+          { partType: other.part.type, pinIds: other.pinIds },
+        ],
+      });
+    }
+  }
+
+  // Fallback: if only Arduino Uno + Breadboard are wired (e.g. power rail practice)
+  if (rules.length === 0) {
+    const uno = parts.find((p) => p.type === 'arduino-uno');
+    const bb = parts.find((p) => p.type === 'breadboard-half');
+    if (uno && bb) {
+      const railPins = ['T_POS_1', 'T_NEG_1', 'B_POS_1', 'B_NEG_1'];
+      const has5v = railPins.some((rp) =>
+        ctx.uf.connected(pinKey(uno.id, '5V'), pinKey(bb.id, rp))
+      );
+      const hasGnd = railPins.some((rp) =>
+        ctx.uf.connected(pinKey(uno.id, 'GND1'), pinKey(bb.id, rp))
+      );
+      if (has5v) {
+        rules.push({
+          id: 'auto-bb-5v',
+          description: '[전원] 아두이노 5V → 브레드보드 전원 줄',
+          hint: '아두이노 5V 핀에서 브레드보드 가로 전원 줄(+/-)로 점퍼선을 연결하세요.',
+          endpoints: [
+            { partType: 'arduino-uno', pinIds: ['5V'] },
+            { partType: 'breadboard-half', pinIds: railPins },
+          ],
+        });
+      }
+      if (hasGnd) {
+        rules.push({
+          id: 'auto-bb-gnd',
+          description: '[전원] 아두이노 GND → 브레드보드 전원 줄',
+          hint: '아두이노 GND 핀에서 브레드보드 가로 전원 줄(+/-)로 점퍼선을 연결하세요.',
+          endpoints: [
+            { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+            { partType: 'breadboard-half', pinIds: railPins },
+          ],
+        });
+      }
+    }
+  }
+
+  return rules;
+}
