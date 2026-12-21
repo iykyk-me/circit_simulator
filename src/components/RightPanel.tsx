@@ -14,7 +14,6 @@ import {
   Share2,
   BookOpen,
   HelpCircle,
-  Award,
   FolderKanban,
   ExternalLink,
   Presentation,
@@ -585,43 +584,17 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 </div>
               ))
             )}
-
-            {(lesson.rubricCriteria || []).length > 0 && (
-              <div className="space-y-2 pt-2">
-                <h4 className="text-[11px] font-bold text-amber-700 flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-[#FBBF24]" />
-                  이 차시의 루브릭 평가 기준 (생기부 연계)
-                </h4>
-                {(lesson.rubricCriteria || []).map((r) => (
-                  <div
-                    key={r.id}
-                    className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1 text-[11px]"
-                  >
-                    <div className="font-bold text-[#0F172A]">{r.domain}</div>
-                    <div className="text-emerald-700">• 상: {r.high}</div>
-                    <div className="text-slate-600">• 중: {r.mid}</div>
-                    <div className="text-slate-400">• 하: {r.low}</div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
 
         {effectiveTab === 'quiz' && (
           <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-xl bg-amber-50/80 border border-[#FBBF24]/60 flex items-center justify-between">
-              <div>
-                <div className="font-bold text-[#0F172A]">루브릭 형성평가 퀴즈</div>
-                <div className="text-[11px] text-slate-600 mt-0.5">
-                  문제를 풀면 생기부 제출 기록에 자동 반영됩니다.
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="text-lg font-extrabold text-amber-700">
+            <div className="flex justify-end">
+              <div className="px-3 py-1.5 rounded-xl bg-amber-50/80 border border-[#FBBF24]/60 flex items-baseline gap-1.5">
+                <span className="text-base font-extrabold text-amber-700">
                   {quizCorrectCount}/{quizList.length}
-                </div>
-                <div className="text-[10px] text-slate-500">정답</div>
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500">정답</span>
               </div>
             </div>
 
