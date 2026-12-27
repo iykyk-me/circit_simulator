@@ -13,6 +13,7 @@ export interface TeacherStatePayload {
   lessonId: string;
   isDemoLive: boolean;
   reason: 'lesson_change' | 'demo_toggle' | 'sync_reply' | 'room_open';
+  targetStudentId?: string;
   updatedAt: number;
 }
 

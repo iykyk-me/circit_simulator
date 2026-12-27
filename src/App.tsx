@@ -140,7 +140,7 @@ function findOpenCanvasSpot(
   for (const zone of candidateZones) {
     for (let y = zone.yMin; y <= zone.yMax; y += zone.stepY) {
       for (let x = zone.xMin; x <= zone.xMax; x += zone.stepX) {
-        const cand = { x, y, w: newDef.width, h: newDef.height };
+        const cand = getPartBox({ id: '_cand', type: newDef.type, label: '', x, y }, customParts);
         if (!existingBoxes.some((b) => boxesOverlap(cand, b, 12))) {
           return { x, y };
         }
@@ -148,6 +148,27 @@ function findOpenCanvasSpot(
     }
   }
   return { x: 400 + (existingParts.length % 5) * 28, y: 535 + (existingParts.length % 3) * 32 };
+}
+
+function buildWorkSignature(
+  parts: PlacedPart[],
+  wires: Wire[],
+  code: string,
+  quizAnswers: Record<string, number>
+): string {
+  const partSig = parts
+    .map((p) => `${p.id}:${p.type}`)
+    .sort()
+    .join(',');
+  const wireSig = wires
+    .map((w) => `${w.fromPartId}.${w.fromPinId}-${w.toPartId}.${w.toPinId}`)
+    .sort()
+    .join(',');
+  const quizSig = Object.keys(quizAnswers)
+    .sort()
+    .map((k) => `${k}:${quizAnswers[k]}`)
+    .join(',');
+  return `${partSig}|${wireSig}|${quizSig}|${code}`;
 }
 
 function saveActiveStudentSessionMeta(meta: ActiveStudentSessionMeta | null) {
@@ -504,6 +525,7 @@ export default function App() {
   const floatingToastTimerRef = useRef<number | null>(null);
   const [isSavingProject, setIsSavingProject] = useState<boolean>(false);
   const [savedLessonIds, setSavedLessonIds] = useState<string[]>([]);
+  const [savedWorkSignatureByLesson, setSavedWorkSignatureByLesson] = useState<Record<string, string>>({});
   const [lastSavedAt, setLastSavedAt] = useState<number | undefined>(undefined);
   const [cropResearch, setCropResearch] = useState<CropResearch>(EMPTY_CROP_RESEARCH);
   const [inspectingStudent, setInspectingStudent] = useState<{
@@ -579,6 +601,7 @@ export default function App() {
   stepRecordsRef.current = stepRecords;
   const currentLessonIdRef = useRef(currentLessonId);
   currentLessonIdRef.current = currentLessonId;
+  const teacherBroadcastLessonIdRef = useRef<string>(currentLessonId);
   const currentLessonRef = useRef(currentLesson);
   currentLessonRef.current = currentLesson;
   const lessonsRef = useRef(lessons);
@@ -599,6 +622,8 @@ export default function App() {
   cropResearchRef.current = cropResearch;
   const savedLessonIdsRef = useRef(savedLessonIds);
   savedLessonIdsRef.current = savedLessonIds;
+  const savedWorkSignatureByLessonRef = useRef(savedWorkSignatureByLesson);
+  savedWorkSignatureByLessonRef.current = savedWorkSignatureByLesson;
   const lastSavedAtRef = useRef(lastSavedAt);
   lastSavedAtRef.current = lastSavedAt;
   const inspectingStudentRef = useRef(inspectingStudent);
@@ -838,7 +863,7 @@ export default function App() {
     isDemoLiveRef.current = nextLive;
     if (classroomSessionRef.current.role === 'teacher') {
       channelRef.current?.broadcastTeacherState({
-        lessonId: currentLessonIdRef.current,
+        lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
         isDemoLive: nextLive,
         reason: 'demo_toggle',
         updatedAt: Date.now(),
@@ -859,6 +884,7 @@ export default function App() {
     setIsTeacherMode(true);
     setIsDemoLive(true);
     isDemoLiveRef.current = true;
+    teacherBroadcastLessonIdRef.current = currentLessonIdRef.current;
     setLiveStudents({});
     const ch = new ClassroomRealtimeChannel(
       roomCode,
@@ -874,12 +900,13 @@ export default function App() {
             }
             return { ...prev, [status.studentId]: status };
           });
-          // Late joiner or rejoining student: immediately reply with teacher's current module & broadcast mode
+          // Late joiner or rejoining student: reply targeting only that student with teacher's active lesson
           if (status.eventType === 'join') {
             ch.broadcastTeacherState({
-              lessonId: currentLessonIdRef.current,
+              lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
               isDemoLive: isDemoLiveRef.current,
               reason: 'sync_reply',
+              targetStudentId: status.studentId,
               updatedAt: Date.now(),
             });
           }
@@ -889,7 +916,7 @@ export default function App() {
         setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
         if (connected) {
           ch.broadcastTeacherState({
-            lessonId: currentLessonIdRef.current,
+            lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
             isDemoLive: isDemoLiveRef.current,
             reason: 'room_open',
             updatedAt: Date.now(),
@@ -1038,12 +1065,28 @@ export default function App() {
           });
         };
 
+        const isBehindTeacherLesson = (targetLessonId: string): boolean => {
+          const all = lessonsRef.current;
+          const currIdx = all.findIndex((l) => l.id === currentLessonIdRef.current);
+          const nextIdx = all.findIndex((l) => l.id === targetLessonId);
+          if (nextIdx === -1) return false;
+          if (currIdx === -1) return true;
+          return nextIdx > currIdx;
+        };
+
         const ch = new ClassroomRealtimeChannel(
           roomCode,
           {
             onTeacherState: (payload: TeacherStatePayload) => {
               // First valid response from active teacher room confirms room exists
               if (!settled) {
+                if (
+                  payload.reason === 'sync_reply' &&
+                  payload.targetStudentId &&
+                  payload.targetStudentId !== studentId
+                ) {
+                  return;
+                }
                 settled = true;
                 clearTimers();
                 joinHandshakeCancelRef.current = null;
@@ -1068,7 +1111,7 @@ export default function App() {
 
                 if (
                   payload.lessonId &&
-                  payload.lessonId !== currentLessonIdRef.current &&
+                  isBehindTeacherLesson(payload.lessonId) &&
                   (payload.reason === 'sync_reply' ||
                     payload.reason === 'room_open' ||
                     (payload.reason === 'lesson_change' && payload.isDemoLive))
@@ -1081,12 +1124,16 @@ export default function App() {
                 return;
               }
 
+              // Existing students ignore sync_reply triggered by another student's join/F5
+              if (payload.reason === 'sync_reply') {
+                return;
+              }
+
               setTeacherDemoLive(payload.isDemoLive);
               const shouldMove =
-                payload.lessonId &&
-                payload.lessonId !== currentLessonIdRef.current &&
-                (payload.reason === 'sync_reply' ||
-                  payload.reason === 'room_open' ||
+                Boolean(payload.lessonId) &&
+                isBehindTeacherLesson(payload.lessonId) &&
+                (payload.reason === 'room_open' ||
                   (payload.reason === 'lesson_change' && payload.isDemoLive));
 
               if (shouldMove) {
@@ -1175,6 +1222,8 @@ export default function App() {
     setLiveStudents({});
     setInspectingStudent(null);
     setSavedLessonIds([]);
+    setSavedWorkSignatureByLesson({});
+    savedWorkSignatureByLessonRef.current = {};
     setLastSavedAt(undefined);
     setIsDemoLive(true);
     setTeacherDemoLive(false);
@@ -1289,9 +1338,13 @@ export default function App() {
         if (res.ok) {
           const ts = Date.now();
           const nextSavedIds = Array.from(new Set([...savedLessonIdsRef.current, targetLesson.id]));
+          const savedSig = buildWorkSignature(currentParts, currentWires, currentCode, quizAnswersRef.current);
+          const nextSigs = { ...savedWorkSignatureByLessonRef.current, [targetLesson.id]: savedSig };
           savedLessonIdsRef.current = nextSavedIds;
+          savedWorkSignatureByLessonRef.current = nextSigs;
           lastSavedAtRef.current = ts;
           setSavedLessonIds(nextSavedIds);
+          setSavedWorkSignatureByLesson(nextSigs);
           setLastSavedAt(ts);
           emitStudentStatus('update');
 
@@ -1329,16 +1382,17 @@ export default function App() {
 
   const handleInspectStudentCircuit = (record: StudentSubmissionRecord) => {
     stopSimulation({ clearLogs: true });
-    setInspectingStudent((prev) => ({
-      record,
-      teacherBackup: prev?.teacherBackup ?? {
-        lessonId: currentLessonIdRef.current,
-        parts: partsRef.current.map((p) => ({ ...p })),
-        wires: wiresRef.current.map((w) => ({ ...w })),
-        code: codeRef.current,
-        stepStarterCode: stepStarterCodeRef.current,
-      },
-    }));
+    // Capture teacher backup synchronously BEFORE overwriting workspace refs with student data
+    const teacherBackup = inspectingStudentRef.current?.teacherBackup ?? {
+      lessonId: currentLessonIdRef.current,
+      parts: partsRef.current.map((p) => ({ ...p })),
+      wires: wiresRef.current.map((w) => ({ ...w })),
+      code: codeRef.current,
+      stepStarterCode: stepStarterCodeRef.current,
+    };
+    const nextInspect = { record, teacherBackup };
+    inspectingStudentRef.current = nextInspect;
+    setInspectingStudent(nextInspect);
     if (lessons.some((l) => l.id === record.lesson_id)) {
       setCurrentLessonId(record.lesson_id);
       currentLessonIdRef.current = record.lesson_id;
@@ -1372,6 +1426,7 @@ export default function App() {
     codeRef.current = bk.code;
     setStepStarterCode(bk.stepStarterCode);
     stepStarterCodeRef.current = bk.stepStarterCode;
+    inspectingStudentRef.current = null;
     setInspectingStudent(null);
     if (reopenDashboard) {
       setClassroomModalOpen(true);
@@ -1381,9 +1436,11 @@ export default function App() {
 
   const handleActivateSchedule = (schedule: ClassSchedule) => {
     setActiveScheduleId(schedule.id);
+    inspectingStudentRef.current = null;
     setInspectingStudent(null);
     const firstId = schedule.lessonIds[0];
     if (firstId) {
+      teacherBroadcastLessonIdRef.current = firstId;
       const firstLesson = lessons.find((l) => l.id === firstId);
       if (firstLesson) {
         stopSimulation({ clearLogs: true });
@@ -1424,6 +1481,11 @@ export default function App() {
       const currIdx = allLessons.findIndex((l) => l.id === curr.id);
       const nextIdx = allLessons.findIndex((l) => l.id === next.id);
       const isBackward = nextIdx !== -1 && currIdx !== -1 && nextIdx < currIdx;
+
+      // Students never move backward from any trigger (self, teacher broadcast, or sync)
+      if (!allowBackward && isBackward && classroomSessionRef.current.role === 'student') {
+        return;
+      }
 
       // Self navigation stays forward-only for students; teachers may revisit past modules freely
       if (trigger === 'self' && !allowBackward && nextIdx !== -1 && currIdx !== -1 && nextIdx <= currIdx) {
@@ -1539,6 +1601,13 @@ export default function App() {
       }
       return;
     }
+    if (classroomSessionRef.current.role === 'teacher') {
+      const prevBroadcastIdx = lessonsRef.current.findIndex((l) => l.id === teacherBroadcastLessonIdRef.current);
+      const targetIdx = lessonsRef.current.findIndex((l) => l.id === lessonId);
+      if (prevBroadcastIdx === -1 || targetIdx >= prevBroadcastIdx) {
+        teacherBroadcastLessonIdRef.current = lessonId;
+      }
+    }
     if (classroomSessionRef.current.role === 'teacher' && isDemoLiveRef.current) {
       broadcastTeacherLessonChange(lessonId);
     }
@@ -1617,6 +1686,7 @@ export default function App() {
         ...prev,
         runtimeError: '⚠️ 합선(단락)이 감지되어 시뮬레이션을 시작할 수 없습니다. 5V와 GND 배선을 확인하세요!',
       }));
+      showFloatingToast('⚠️ 합선(단락)이 감지되어 실행할 수 없습니다. 5V와 GND 배선을 확인하세요!', 'error', 4000);
       return;
     }
 
@@ -1788,6 +1858,7 @@ export default function App() {
           codeErrors: err.diagnostics,
           isRunning: false,
         }));
+        showFloatingToast('코드 오류가 있어 실행할 수 없습니다. [코드] 탭을 확인하세요.', 'warning', 3500);
       } else {
         const diag = diagnoseRuntimeError(code, err);
         setSim((prev) => ({
@@ -2617,35 +2688,46 @@ export default function App() {
                 {autoSaveNotice}
               </span>
             )}
-            {currentLesson.id === 'mod07-my-crop-project' && (
-              <button
-                disabled={isSavingProject}
-                onClick={() => {
-                  void saveStudentStepSnapshot('본인완료', currentLesson);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-bold shadow-sm transition-colors ${
-                  isSavingProject
-                    ? 'bg-emerald-400 text-white cursor-wait'
-                    : savedLessonIds.includes(currentLesson.id)
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    : 'bg-emerald-500 hover:bg-emerald-600 text-white'
-                }`}
-              >
-                {isSavingProject ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    저장 중...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {savedLessonIds.includes(currentLesson.id)
-                      ? '프로젝트 완료 저장됨 ✓'
-                      : '프로젝트 완료 저장'}
-                  </>
-                )}
-              </button>
-            )}
+            {currentLesson.id === 'mod07-my-crop-project' && (() => {
+              const isSaved = savedLessonIds.includes(currentLesson.id);
+              const savedSig = savedWorkSignatureByLesson[currentLesson.id];
+              const currentSig = buildWorkSignature(parts, wires, code, quizAnswers);
+              const hasUnsavedChanges = isSaved && Boolean(savedSig) && savedSig !== currentSig;
+              return (
+                <button
+                  disabled={isSavingProject}
+                  onClick={() => {
+                    void saveStudentStepSnapshot('본인완료', currentLesson);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-bold shadow-sm transition-colors ${
+                    isSavingProject
+                      ? 'bg-emerald-400 text-white cursor-wait'
+                      : hasUnsavedChanges
+                      ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                      : isSaved
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-emerald-500 hover:bg-emerald-600 text-white'
+                  }`}
+                >
+                  {isSavingProject ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      저장 중...
+                    </>
+                  ) : hasUnsavedChanges ? (
+                    <>
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      변경됨 · 다시 저장
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {isSaved ? '프로젝트 완료 저장됨 ✓' : '프로젝트 완료 저장'}
+                    </>
+                  )}
+                </button>
+              );
+            })()}
             <button
               onClick={() => {
                 handleLeaveRoom();

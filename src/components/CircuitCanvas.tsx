@@ -612,8 +612,8 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   return (
     <div className="flex flex-col flex-1 h-full overflow-hidden bg-slate-100">
       {/* Canvas Toolbar — fixed 1-row h-10 with zero layout shift */}
-      <div className="h-10 flex items-center justify-between px-3 bg-white border-b border-slate-200 text-slate-700 text-xs shrink-0 gap-2 flex-nowrap overflow-x-auto">
-        <div className="flex items-center gap-2.5 shrink-0 flex-nowrap">
+      <div className="h-10 flex items-center justify-between px-2.5 2xl:px-3 bg-white border-b border-slate-200 text-slate-700 text-xs shrink-0 gap-1.5 2xl:gap-2 flex-nowrap overflow-x-auto">
+        <div className="flex items-center gap-1.5 2xl:gap-2.5 shrink-0 flex-nowrap">
           {isPartsCollapsed && onRequestExpandParts && (
             <button
               type="button"
@@ -623,13 +623,14 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-semibold whitespace-nowrap shrink-0"
             >
               <PanelLeftOpen className="w-3.5 h-3.5" />
-              <span>부품함 열기</span>
+              <span className="hidden 2xl:inline">부품함 열기</span>
             </button>
           )}
           <span className="font-semibold text-slate-600 whitespace-nowrap shrink-0">
-            선 색상:
+            <span className="hidden 2xl:inline">선 색상:</span>
+            <span className="2xl:hidden">선:</span>
           </span>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 2xl:gap-1.5 shrink-0">
             {WIRE_COLORS.map((c) => {
               const isActive = selectedWire ? selectedWire.color === c.hex : wireColor === c.hex;
               return (
@@ -640,7 +641,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   aria-label={`점퍼선 색상: ${c.name}`}
                   aria-pressed={wireColor === c.hex}
                   onClick={() => handleColorPick(c.hex)}
-                  className={`w-5 h-5 rounded-full border-2 transition-transform shrink-0 ${
+                  className={`w-4 h-4 2xl:w-5 2xl:h-5 rounded-full border-2 transition-transform shrink-0 ${
                     isActive
                       ? 'scale-125 border-slate-900 ring-2 ring-[#02A2EC]'
                       : 'border-slate-300 hover:scale-110'
@@ -655,7 +656,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+        <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0 flex-nowrap">
           {/* Undo / Redo Buttons */}
           <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
             <button
@@ -694,7 +695,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               type="button"
               onClick={() => applyZoom(1)}
               title="100% 원래 크기로"
-              className="px-2 py-1 text-[11px] font-mono font-semibold text-slate-700 hover:bg-slate-200 min-w-[46px] text-center border-x border-slate-200"
+              className="px-1.5 py-1 text-[11px] font-mono font-semibold text-slate-700 hover:bg-slate-200 min-w-[40px] 2xl:px-2 2xl:min-w-[46px] text-center border-x border-slate-200"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -724,7 +725,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               className="flex items-center gap-1 px-2 py-1 hover:bg-slate-200 text-slate-700 font-medium border-l border-slate-200 whitespace-nowrap"
             >
               <Maximize2 className="w-3.5 h-3.5" />
-              <span>화면 맞춤</span>
+              <span className="hidden 2xl:inline">화면 맞춤</span>
             </button>
           </div>
 
@@ -732,21 +733,23 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             <button
               type="button"
               onClick={handleClickAutoWire}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-[#FBBF24]/60 hover:bg-amber-100 font-medium whitespace-nowrap shrink-0"
+              className="flex items-center gap-1 px-2 2xl:px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-[#FBBF24]/60 hover:bg-amber-100 font-medium whitespace-nowrap shrink-0"
               title="정답 회로 배선을 자동으로 연결합니다"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              정답 배선 보기
+              <span className="hidden 2xl:inline">정답 배선 보기</span>
+              <span className="2xl:hidden">정답 배선</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => exportCircuitToPng(parts, wires, customParts)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-medium whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 px-2 2xl:px-2.5 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-medium whitespace-nowrap shrink-0"
             title="현재 회로도를 고화질 PNG 이미지로 저장합니다"
           >
             <ImageDown className="w-3.5 h-3.5" />
-            PNG 저장
+            <span className="hidden 2xl:inline">PNG 저장</span>
+            <span className="2xl:hidden">PNG</span>
           </button>
           <button
             type="button"
@@ -756,7 +759,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               onClearWires();
             }}
             title="캔버스의 모든 점퍼선 배선을 지웁니다"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 px-2 2xl:px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium whitespace-nowrap shrink-0"
           >
             <Undo2 className="w-3.5 h-3.5" />
             배선 초기화

@@ -383,7 +383,7 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
     if (/\(\s*,|,\s*\)|,\s*,/.test(codeOnly)) {
       errors.push({
         line: lineNum,
-        message: '함수 괄호 안의 빈칸을 채워 주세요. (예: GREEN, HIGH)',
+        message: '함수 괄호 안의 빈칸을 채워 주세요. (예: GREEN, HIGH 또는 LOW)',
       });
     }
 
