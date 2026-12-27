@@ -40,7 +40,7 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
         );
       }
     } catch {
-      setErrorMsg('수업 방 확인 중 오류가 발생했습니다. 다시 시도해 주세요.');
+      setErrorMsg('수업 교실 확인 중 오류가 발생했습니다. 다시 시도해 주세요.');
     } finally {
       setIsVerifying(false);
     }
@@ -136,7 +136,7 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
             {isVerifying ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                수업 방 확인 중...
+                수업 교실 확인 중...
               </>
             ) : (
               <>

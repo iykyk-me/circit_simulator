@@ -526,7 +526,7 @@ function readLocalSubmissions(): StudentSubmissionRecord[] {
 export function exportSubmissionsToCsv(records: StudentSubmissionRecord[], roomCode: string) {
   const headers = [
     '제출시각',
-    '방코드',
+    '교실코드',
     '학번',
     '이름',
     '실습단계',

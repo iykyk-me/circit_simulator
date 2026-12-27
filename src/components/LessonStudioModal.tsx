@@ -722,7 +722,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                             <Calendar className="w-3 h-3 text-[#02A2EC]" />
                             <span>{s.date}</span>
                             <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[#0284C7] font-bold">
-                              방 {s.roomCode}
+                              교실 {s.roomCode}
                             </span>
                             {isActiveNow && (
                               <span className="px-1.5 py-0.5 rounded bg-[#2DD48F] text-[#0F172A] font-bold">
@@ -768,7 +768,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         {targetSchedule.schoolName} ({targetSchedule.classGroup}) — {targetSchedule.date}
                       </div>
                       <div className="text-[11px] text-slate-600 mt-0.5">
-                        전용 방 코드 <strong className="text-[#0284C7]">{targetSchedule.roomCode}</strong>로 학생 기록이 학교·날짜별로 분리 저장됩니다.
+                        전용 교실 코드 <strong className="text-[#0284C7]">{targetSchedule.roomCode}</strong>로 학생 기록이 학교·날짜별로 분리 저장됩니다.
                       </div>
                     </div>
                     <button
@@ -813,7 +813,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">전용 방 코드</label>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">전용 교실 코드</label>
                       <input
                         value={targetSchedule.roomCode}
                         onChange={(e) => patchSchedule({ roomCode: e.target.value.trim() })}

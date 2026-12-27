@@ -1201,10 +1201,10 @@ export default function App() {
       if (cancelled || res.error === '__CANCELLED__') return;
       if (res.ok) {
         navigateTo('workspace');
-        showFloatingToast(`방 ${meta.roomCode}에 다시 연결되었습니다.`, 'info', 2600);
+        showFloatingToast(`교실 ${meta.roomCode}에 다시 연결되었습니다.`, 'info', 2600);
       } else {
         saveActiveStudentSessionMeta(null);
-        showFloatingToast('이전 수업 방이 종료되어 입장 화면으로 돌아왔습니다.', 'warning', 4000);
+        showFloatingToast('이전 수업 교실이 종료되어 입장 화면으로 돌아왔습니다.', 'warning', 4000);
       }
     });
     return () => {
@@ -2521,7 +2521,7 @@ export default function App() {
 
           {classroomSession.role === 'student' ? (
             <div
-              title={`수업 방 ${classroomSession.roomCode} 참여 중`}
+              title={`수업 교실 ${classroomSession.roomCode} 참여 중`}
               className="flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border bg-white/95 border-white text-[#0284C7] font-bold text-xs whitespace-nowrap"
             >
               <Radio
@@ -2530,7 +2530,7 @@ export default function App() {
                 }`}
               />
               <span className="hidden md:inline">
-                {classroomSession.studentName} · 방 {classroomSession.roomCode}
+                {classroomSession.studentName} · 교실 {classroomSession.roomCode}
               </span>
             </div>
           ) : isDemoPreview && !teacherAuth ? null : (
@@ -2540,12 +2540,12 @@ export default function App() {
                 title={
                   classroomSession.role === 'teacher'
                     ? '실시간 학생 현황 대시보드 열기'
-                    : '실시간 수업 방 열기'
+                    : '실시간 수업 교실 열기'
                 }
                 aria-label={
                   classroomSession.role === 'teacher'
-                    ? `학생 현황 대시보드 (방 ${classroomSession.roomCode})`
-                    : '실시간 수업 방 열기'
+                    ? `학생 현황 대시보드 (교실 ${classroomSession.roomCode})`
+                    : '실시간 수업 교실 열기'
                 }
                 className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                   classroomSession.role === 'teacher'
@@ -2662,7 +2662,7 @@ export default function App() {
         >
           <div className="flex items-center gap-2 text-[#0F172A]">
             <span className="font-mono px-2 py-0.5 rounded bg-white border border-slate-200 text-[#0284C7] font-bold">
-              방 {classroomSession.roomCode}
+              교실 {classroomSession.roomCode}
             </span>
             {teacherDemoLive ? (
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[11px]">
@@ -2736,7 +2736,7 @@ export default function App() {
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 font-medium transition-colors"
             >
               <LogOut className="w-3 h-3" />
-              방 나가기
+              교실 나가기
             </button>
           </div>
         </div>

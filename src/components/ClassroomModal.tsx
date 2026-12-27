@@ -252,7 +252,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
               />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">실시간 학생 현황 대시보드 & 수업 방 관리</h2>
+              <h2 className="text-sm font-bold text-[#0F172A]">실시간 학생 현황 대시보드 & 수업 교실 관리</h2>
               <p className="text-[11px] text-slate-500">
                 {cfg.isConfigured
                   ? '실시간 수업 동기화 · 자동 기록 활성화'
@@ -301,7 +301,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
               {/* Room & Broadcast Control Bar */}
               <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-slate-700 font-semibold">수업 방 코드:</span>
+                  <span className="text-slate-700 font-semibold">수업 교실 코드:</span>
                   <input
                     value={activeRoomCode}
                     disabled={session.role === 'teacher'}
@@ -352,7 +352,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                         onClick={onLeaveRoom}
                         className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold"
                       >
-                        수업 방 종료
+                        수업 교실 종료
                       </button>
                     </>
                   ) : (
@@ -363,7 +363,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                       }}
                       className="px-4 py-1.5 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
                     >
-                      수업 방 열기 (시연 방송 시작)
+                      수업 교실 열기 (시연 방송 시작)
                     </button>
                   )}
                 </div>
@@ -467,8 +467,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                   <Users className="w-7 h-7 mx-auto text-slate-300" />
                   <p className="font-semibold text-slate-600">
                     {session.role === 'teacher'
-                      ? `방 코드 ${session.roomCode}로 입장한 학생을 기다리는 중입니다.`
-                      : '먼저 [수업 방 열기] 버튼을 눌러 수업 방을 열어 주세요.'}
+                      ? `교실 코드 ${session.roomCode}로 입장한 학생을 기다리는 중입니다.`
+                      : '먼저 [수업 교실 열기] 버튼을 눌러 수업 교실을 열어 주세요.'}
                   </p>
                   <p className="text-[11px]">
                     학생이 입장하면 현재 모듈, 회로 완성도, 합선 여부, 코드 수정 상태가 자동으로 표시됩니다.

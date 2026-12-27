@@ -160,7 +160,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-slate-900">오늘의 수업</span>
                   <span className="text-[10px] font-mono font-semibold text-[#0284C7] bg-[#E0F5FE] px-2 py-0.5 rounded-md">
-                    방 {schedules[0]?.roomCode ?? '4821'}
+                    교실 {schedules[0]?.roomCode ?? '4821'}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
@@ -472,7 +472,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-slate-900">실시간 수업 방송</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  방 코드로 화면을 동기화하고 학생 제출을 받습니다.
+                  교실 코드로 화면을 동기화하고 학생 제출을 받습니다.
                 </p>
               </div>
             </div>
@@ -513,7 +513,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-slate-900">학교·날짜별 편성</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  일정별 커리큘럼과 전용 방 코드를 미리 구성해 바로 시작합니다.
+                  일정별 커리큘럼과 전용 교실 코드를 미리 구성해 바로 시작합니다.
                 </p>
               </div>
             </div>
@@ -588,8 +588,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h2>
               <p className="text-xs text-slate-500">
                 {isLoggedIn
-                  ? '편성된 수업을 선택하면 해당 차시와 방 코드가 바로 열립니다.'
-                  : '강사 로그인 후 수업 방을 열고 편성을 관리할 수 있습니다.'}
+                  ? '편성된 수업을 선택하면 해당 차시와 교실 코드가 바로 열립니다.'
+                  : '강사 로그인 후 수업 교실을 열고 편성을 관리할 수 있습니다.'}
               </p>
             </div>
             <button
@@ -621,7 +621,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-mono text-slate-400">{s.date}</span>
                     <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-semibold">
-                      방 {s.roomCode}
+                      교실 {s.roomCode}
                     </span>
                   </div>
                   <div>
