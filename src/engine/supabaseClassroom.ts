@@ -48,6 +48,7 @@ export interface ClassroomChannelCallbacks {
   onStudentStatus?: (payload: StudentLiveStatus) => void;
   onCollectRequest?: (payload: CollectRequestPayload) => void;
   onLegacyCircuitSync?: (payload: ClassroomBroadcastPayload) => void;
+  onReconnect?: () => void;
 }
 
 export interface StudentSubmissionRecord {
@@ -258,6 +259,13 @@ export class ClassroomRealtimeChannel {
   private ws: WebSocket | null = null;
   private localChannel: BroadcastChannel | null = null;
   private heartbeatTimer: number | null = null;
+  private heartbeatTimeoutTimer: number | null = null;
+  private reconnectTimer: number | null = null;
+  private reconnectAttempt = 0;
+  private hasEverConnected = false;
+  private isLocalOffline = false;
+  private onlineHandler: (() => void) | null = null;
+  private offlineHandler: (() => void) | null = null;
   private refCounter = 1;
   private topic: string;
   private roomCode: string;
@@ -288,26 +296,111 @@ export class ClassroomRealtimeChannel {
     }
   }
 
-  connect() {
-    const { url, anonKey, isConfigured } = getSupabaseConfig();
-    if (!isConfigured) {
-      // Same-browser tab fallback for local classroom testing without Supabase keys
-      if (typeof BroadcastChannel !== 'undefined') {
+  private clearHeartbeatTimers() {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    if (this.heartbeatTimeoutTimer !== null) {
+      window.clearTimeout(this.heartbeatTimeoutTimer);
+      this.heartbeatTimeoutTimer = null;
+    }
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private bindNetworkListeners(isLocalMode: boolean) {
+    if (typeof window === 'undefined') return;
+    this.unbindNetworkListeners();
+
+    this.offlineHandler = () => {
+      if (this.closed) return;
+      if (isLocalMode) {
+        this.isLocalOffline = true;
+        this.onStatus(false);
+        return;
+      }
+      this.clearHeartbeatTimers();
+      this.clearReconnectTimer();
+      const ws = this.ws;
+      this.ws = null;
+      if (ws) {
         try {
-          const bc = new BroadcastChannel(`smartfarm-local-${this.roomCode}`);
-          this.localChannel = bc;
-          bc.onmessage = (ev) => {
-            const msg = ev.data as { event?: string; payload?: unknown } | null;
-            if (msg?.event) this.dispatchEvent(msg.event, msg.payload);
-          };
-          this.onStatus(true);
-          return;
+          ws.close();
         } catch {
-          // ignore and report disconnected
+          // ignore
         }
       }
       this.onStatus(false);
+    };
+
+    this.onlineHandler = () => {
+      if (this.closed) return;
+      if (isLocalMode) {
+        const wasConnected = this.hasEverConnected;
+        this.isLocalOffline = false;
+        this.hasEverConnected = true;
+        this.onStatus(true);
+        if (wasConnected) {
+          this.callbacks.onReconnect?.();
+        }
+        return;
+      }
+      this.clearReconnectTimer();
+      this.reconnectAttempt = 0;
+      this.openWebSocket();
+    };
+
+    window.addEventListener('offline', this.offlineHandler);
+    window.addEventListener('online', this.onlineHandler);
+  }
+
+  private unbindNetworkListeners() {
+    if (typeof window === 'undefined') return;
+    if (this.offlineHandler) {
+      window.removeEventListener('offline', this.offlineHandler);
+      this.offlineHandler = null;
+    }
+    if (this.onlineHandler) {
+      window.removeEventListener('online', this.onlineHandler);
+      this.onlineHandler = null;
+    }
+  }
+
+  private scheduleReconnect() {
+    if (this.closed || this.reconnectTimer !== null) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return;
+    }
+    const delayMs = Math.min(10000, 1000 * Math.pow(2, this.reconnectAttempt));
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.closed) {
+        this.openWebSocket();
+      }
+    }, delayMs);
+  }
+
+  private openWebSocket() {
+    if (this.closed) return;
+    const { url, anonKey, isConfigured } = getSupabaseConfig();
+    if (!isConfigured) return;
+
+    this.clearHeartbeatTimers();
+    if (this.ws) {
+      const oldWs = this.ws;
+      this.ws = null;
+      try {
+        oldWs.close();
+      } catch {
+        // ignore
+      }
     }
 
     const wsUrl = `${url.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(
@@ -319,10 +412,15 @@ export class ClassroomRealtimeChannel {
       this.ws = ws;
 
       ws.onopen = () => {
-        if (this.closed) {
+        if (this.closed || this.ws !== ws) {
           ws.close();
           return;
         }
+        this.reconnectAttempt = 0;
+        this.clearReconnectTimer();
+        const isReconnect = this.hasEverConnected;
+        this.hasEverConnected = true;
+
         this.sendRaw({
           topic: this.topic,
           event: 'phx_join',
@@ -335,18 +433,39 @@ export class ClassroomRealtimeChannel {
           ref: String(this.refCounter++),
         });
         this.onStatus(true);
+        if (isReconnect) {
+          this.callbacks.onReconnect?.();
+        }
 
         this.heartbeatTimer = window.setInterval(() => {
+          if (this.closed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
           this.sendRaw({
             topic: 'phoenix',
             event: 'heartbeat',
             payload: {},
             ref: String(this.refCounter++),
           });
-        }, 25000);
+          if (this.heartbeatTimeoutTimer !== null) {
+            window.clearTimeout(this.heartbeatTimeoutTimer);
+          }
+          this.heartbeatTimeoutTimer = window.setTimeout(() => {
+            this.heartbeatTimeoutTimer = null;
+            if (this.closed || this.ws !== ws) return;
+            try {
+              ws.close();
+            } catch {
+              // ignore
+            }
+          }, 6000);
+        }, 15000);
       };
 
       ws.onmessage = (ev) => {
+        if (this.ws !== ws) return;
+        if (this.heartbeatTimeoutTimer !== null) {
+          window.clearTimeout(this.heartbeatTimeoutTimer);
+          this.heartbeatTimeoutTimer = null;
+        }
         try {
           const msg = JSON.parse(String(ev.data));
           if (msg.event === 'broadcast' && msg.payload?.event) {
@@ -358,23 +477,65 @@ export class ClassroomRealtimeChannel {
       };
 
       ws.onclose = () => {
+        if (this.ws !== ws) return;
+        this.ws = null;
+        this.clearHeartbeatTimers();
         this.onStatus(false);
-        if (this.heartbeatTimer !== null) {
-          window.clearInterval(this.heartbeatTimer);
-          this.heartbeatTimer = null;
+        if (!this.closed) {
+          this.scheduleReconnect();
         }
       };
 
       ws.onerror = () => {
+        if (this.ws !== ws) return;
         this.onStatus(false);
       };
     } catch {
       this.onStatus(false);
+      if (!this.closed) {
+        this.scheduleReconnect();
+      }
     }
+  }
+
+  connect() {
+    const { isConfigured } = getSupabaseConfig();
+    if (!isConfigured) {
+      // Same-browser tab fallback for local classroom testing without Supabase keys
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          const bc = new BroadcastChannel(`smartfarm-local-${this.roomCode}`);
+          this.localChannel = bc;
+          bc.onmessage = (ev) => {
+            if (this.isLocalOffline) return;
+            const msg = ev.data as { event?: string; payload?: unknown } | null;
+            if (msg?.event) this.dispatchEvent(msg.event, msg.payload);
+          };
+          this.bindNetworkListeners(true);
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            this.isLocalOffline = true;
+            this.onStatus(false);
+          } else {
+            this.isLocalOffline = false;
+            this.hasEverConnected = true;
+            this.onStatus(true);
+          }
+          return;
+        } catch {
+          // ignore and report disconnected
+        }
+      }
+      this.onStatus(false);
+      return;
+    }
+
+    this.bindNetworkListeners(false);
+    this.openWebSocket();
   }
 
   private emit(event: string, payload: unknown) {
     if (this.localChannel) {
+      if (this.isLocalOffline) return;
       this.localChannel.postMessage({ event, payload });
       return;
     }
@@ -409,17 +570,17 @@ export class ClassroomRealtimeChannel {
 
   disconnect() {
     this.closed = true;
-    if (this.heartbeatTimer !== null) {
-      window.clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
+    this.clearReconnectTimer();
+    this.clearHeartbeatTimers();
+    this.unbindNetworkListeners();
     if (this.localChannel) {
       this.localChannel.close();
       this.localChannel = null;
     }
     if (this.ws) {
-      this.ws.close();
+      const ws = this.ws;
       this.ws = null;
+      ws.close();
     }
     this.onStatus(false);
   }
@@ -445,7 +606,7 @@ export async function submitStudentRecord(
           apikey: anonKey,
           Authorization: `Bearer ${anonKey}`,
           'Content-Type': 'application/json',
-          Prefer: 'return=representation',
+          Prefer: 'return=minimal',
         },
         body: JSON.stringify(record),
       });
@@ -474,13 +635,28 @@ export async function submitStudentRecord(
   return { ok: true, mode: 'local' };
 }
 
-/** Fetches all student submissions for a given room code */
+/** Fetches all student submissions for a given room code (requires Supabase instructor JWT when DB is configured) */
 export async function fetchRoomSubmissions(
-  roomCode: string
-): Promise<{ records: StudentSubmissionRecord[]; mode: 'supabase' | 'local'; error?: string }> {
+  roomCode: string,
+  teacherAuth?: TeacherAuthSession | null
+): Promise<{
+  records: StudentSubmissionRecord[];
+  mode: 'supabase' | 'local';
+  authRequired?: boolean;
+  error?: string;
+}> {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
 
   if (isConfigured) {
+    if (!teacherAuth || teacherAuth.mode !== 'supabase' || !teacherAuth.accessToken) {
+      return {
+        records: [],
+        mode: 'supabase',
+        authRequired: true,
+        error: '저장 기록 조회는 강사 이메일 로그인 후 이용할 수 있습니다.',
+      };
+    }
+
     try {
       const query = roomCode
         ? `room_code=eq.${encodeURIComponent(roomCode)}&order=created_at.desc`
@@ -488,9 +664,17 @@ export async function fetchRoomSubmissions(
       const res = await fetch(`${url}/rest/v1/student_submissions?${query}`, {
         headers: {
           apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
+          Authorization: `Bearer ${teacherAuth.accessToken}`,
         },
       });
+      if (res.status === 401 || res.status === 403) {
+        return {
+          records: [],
+          mode: 'supabase',
+          authRequired: true,
+          error: '인증이 만료되었거나 권한이 없습니다. 강사 이메일로 다시 로그인해 주세요.',
+        };
+      }
       if (!res.ok) {
         const txt = await res.text();
         return { records: [], mode: 'supabase', error: `조회 실패 (${res.status}): ${txt}` };

@@ -28,7 +28,7 @@ create table if not exists public.student_submissions (
 create index if not exists idx_submissions_room_code
   on public.student_submissions (room_code, created_at desc);
 
--- 로그인 없는 교실 수업용 RLS 정책 (anon 키로 제출 및 교실별 조회 허용)
+-- 로그인 없는 학생 제출 허용 (anon 키로 insert만 허용, 조회는 인증된 강사만 허용)
 alter table public.student_submissions enable row level security;
 
 create policy "Allow public insert for classroom submissions"
@@ -37,10 +37,12 @@ create policy "Allow public insert for classroom submissions"
   to anon
   with check (true);
 
-create policy "Allow public read by room_code"
+drop policy if exists "Allow public read by room_code" on public.student_submissions;
+
+create policy "Allow authenticated teachers to read submissions"
   on public.student_submissions
   for select
-  to anon
+  to authenticated
   using (true);
 
 -- =========================================================================

@@ -67,6 +67,8 @@ import {
 
 const STUDENT_STATE_STORAGE_PREFIX = 'pico_student_state_v1:';
 const ACTIVE_STUDENT_SESSION_KEY = 'pico_active_student_session_v1';
+const STUDENT_STATE_TTL_MS = 24 * 60 * 60 * 1000;
+const STUDENT_OFFLINE_THRESHOLD_MS = 28000;
 
 const EMPTY_CROP_RESEARCH: CropResearch = {
   cropName: '',
@@ -91,6 +93,7 @@ interface SavedStudentSessionState {
   stepRecords: Record<string, StepRecord>;
   quizAnswers?: Record<string, number>;
   cropResearch?: CropResearch;
+  savedLessonIds?: string[];
   simRuns?: number;
   updatedAt: number;
 }
@@ -188,7 +191,14 @@ function loadActiveStudentSessionMeta(): ActiveStudentSessionMeta | null {
     const raw = sessionStorage.getItem(ACTIVE_STUDENT_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ActiveStudentSessionMeta;
-    if (parsed?.roomCode && parsed?.studentId && parsed?.studentName) return parsed;
+    if (parsed?.roomCode && parsed?.studentId) {
+      return {
+        roomCode: parsed.roomCode,
+        studentId: parsed.studentId,
+        studentName: parsed.studentName || '',
+        joinedAt: parsed.joinedAt || Date.now(),
+      };
+    }
     return null;
   } catch {
     return null;
@@ -199,12 +209,51 @@ function getStudentStateKey(roomCode: string, studentId: string): string {
   return `${STUDENT_STATE_STORAGE_PREFIX}${roomCode}:${studentId}`;
 }
 
+function pruneExpiredStudentStates(forceRemoveOldest = false) {
+  try {
+    const now = Date.now();
+    const entries: Array<{ key: string; updatedAt: number }> = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(STUDENT_STATE_STORAGE_PREFIX)) continue;
+      let updatedAt = 0;
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || '') as Partial<SavedStudentSessionState>;
+        updatedAt = typeof parsed?.updatedAt === 'number' ? parsed.updatedAt : 0;
+      } catch {
+        updatedAt = 0;
+      }
+      if (!updatedAt || now - updatedAt > STUDENT_STATE_TTL_MS) {
+        localStorage.removeItem(key);
+        i--;
+      } else {
+        entries.push({ key, updatedAt });
+      }
+    }
+    if (forceRemoveOldest && entries.length > 0) {
+      entries.sort((a, b) => a.updatedAt - b.updatedAt);
+      const removeCount = Math.max(1, Math.ceil(entries.length / 2));
+      for (let i = 0; i < removeCount; i++) {
+        localStorage.removeItem(entries[i].key);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function loadSavedStudentState(roomCode: string, studentId: string): SavedStudentSessionState | null {
   try {
-    const raw = sessionStorage.getItem(getStudentStateKey(roomCode, studentId));
+    pruneExpiredStudentStates();
+    const raw = localStorage.getItem(getStudentStateKey(roomCode, studentId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedStudentSessionState;
-    return parsed?.lessonId ? parsed : null;
+    if (!parsed?.lessonId) return null;
+    if (parsed.updatedAt && Date.now() - parsed.updatedAt > STUDENT_STATE_TTL_MS) {
+      localStorage.removeItem(getStudentStateKey(roomCode, studentId));
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -215,10 +264,17 @@ function persistStudentState(
   studentId: string,
   state: SavedStudentSessionState
 ) {
+  const key = getStudentStateKey(roomCode, studentId);
+  const serialized = JSON.stringify(state);
   try {
-    sessionStorage.setItem(getStudentStateKey(roomCode, studentId), JSON.stringify(state));
+    localStorage.setItem(key, serialized);
   } catch {
-    // ignore storage quota errors
+    pruneExpiredStudentStates(true);
+    try {
+      localStorage.setItem(key, serialized);
+    } catch {
+      // ignore storage quota errors
+    }
   }
 }
 
@@ -516,6 +572,7 @@ export default function App() {
   const [isDemoLive, setIsDemoLive] = useState<boolean>(true);
   const [teacherDemoLive, setTeacherDemoLive] = useState<boolean>(false);
   const [liveStudents, setLiveStudents] = useState<Record<string, StudentLiveStatus>>({});
+  const [headerNowTick, setHeaderNowTick] = useState<number>(Date.now());
   const [autoSaveNotice, setAutoSaveNotice] = useState<string | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
   const [floatingToast, setFloatingToast] = useState<{
@@ -630,7 +687,12 @@ export default function App() {
   inspectingStudentRef.current = inspectingStudent;
   const stopSimulationRef = useRef<(options?: { clearLogs?: boolean }) => void>(() => {});
   const transitionToLessonRef = useRef<
-    (targetLessonId: string, trigger: 'self' | 'teacher' | 'sync') => void
+    (
+      targetLessonId: string,
+      trigger: 'self' | 'teacher' | 'sync',
+      allowBackward?: boolean,
+      options?: { saveBeforeSync?: boolean }
+    ) => void
   >(() => {});
   const saveSnapshotRef = useRef<
     (triggerLabel: '본인이동' | '강사전환' | '일괄수집' | '본인완료', lessonOverride?: Lesson) => Promise<void>
@@ -756,7 +818,7 @@ export default function App() {
     [computeQuizMetrics]
   );
 
-  // Persist student's latest workspace in sessionStorage so rejoin/refresh keeps wiring, code & quiz
+  // Persist student's latest workspace in localStorage so closing the tab and rejoining keeps wiring, code & quiz
   useEffect(() => {
     if (classroomSession.role !== 'student' || !classroomSession.roomCode || !classroomSession.studentId) {
       return;
@@ -771,6 +833,7 @@ export default function App() {
         stepRecords,
         quizAnswers,
         cropResearch,
+        savedLessonIds,
         simRuns: simRunsRef.current,
         updatedAt: Date.now(),
       });
@@ -788,6 +851,7 @@ export default function App() {
     stepRecords,
     quizAnswers,
     cropResearch,
+    savedLessonIds,
   ]);
 
   // Synchronous flush on refresh/unload so recent edits aren't lost in the 350ms debounce window
@@ -805,12 +869,21 @@ export default function App() {
         stepRecords: stepRecordsRef.current,
         quizAnswers: quizAnswersRef.current,
         cropResearch: cropResearchRef.current,
+        savedLessonIds: savedLessonIdsRef.current,
         simRuns: simRunsRef.current,
         updatedAt: Date.now(),
       });
     };
     window.addEventListener('beforeunload', flushState);
     return () => window.removeEventListener('beforeunload', flushState);
+  }, [classroomSession.role]);
+
+  // Periodically tick header clock for teacher so disconnected students drop out of online count
+  useEffect(() => {
+    if (classroomSession.role !== 'teacher') return;
+    setHeaderNowTick(Date.now());
+    const iv = window.setInterval(() => setHeaderNowTick(Date.now()), 5000);
+    return () => window.clearInterval(iv);
   }, [classroomSession.role]);
 
   // Periodically send live student status updates to the teacher dashboard
@@ -886,6 +959,7 @@ export default function App() {
     isDemoLiveRef.current = true;
     teacherBroadcastLessonIdRef.current = currentLessonIdRef.current;
     setLiveStudents({});
+    let wasTeacherConnected = false;
     const ch = new ClassroomRealtimeChannel(
       roomCode,
       {
@@ -911,16 +985,33 @@ export default function App() {
             });
           }
         },
-      },
-      (connected) => {
-        setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
-        if (connected) {
+        onReconnect: () => {
           ch.broadcastTeacherState({
             lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
             isDemoLive: isDemoLiveRef.current,
             reason: 'room_open',
             updatedAt: Date.now(),
           });
+          showFloatingToast('교실 연결이 복구되었습니다.', 'success', 3000);
+        },
+      },
+      (connected) => {
+        setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
+        if (connected) {
+          wasTeacherConnected = true;
+          ch.broadcastTeacherState({
+            lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
+            isDemoLive: isDemoLiveRef.current,
+            reason: 'room_open',
+            updatedAt: Date.now(),
+          });
+        } else if (wasTeacherConnected) {
+          wasTeacherConnected = false;
+          showFloatingToast(
+            '인터넷 연결이 끊겼습니다. 자동으로 다시 연결하는 중입니다...',
+            'warning',
+            4500
+          );
         }
       }
     );
@@ -939,7 +1030,7 @@ export default function App() {
     async (
       roomCode: string,
       studentId: string,
-      studentName: string
+      studentName = ''
     ): Promise<{ ok: boolean; error?: string }> => {
       disconnectChannel();
       setIsTeacherMode(false);
@@ -993,9 +1084,11 @@ export default function App() {
 
         const applyRestoredState = () => {
           if (saved) {
-            if (lessonsRef.current.some((l) => l.id === saved.lessonId)) {
+            const restoredLessonObj = lessonsRef.current.find((l) => l.id === saved.lessonId);
+            if (restoredLessonObj) {
               setCurrentLessonId(saved.lessonId);
               currentLessonIdRef.current = saved.lessonId;
+              currentLessonRef.current = restoredLessonObj;
             }
             if (Array.isArray(saved.parts) && saved.parts.length > 0) {
               setParts(saved.parts);
@@ -1024,6 +1117,10 @@ export default function App() {
             if (saved.cropResearch && typeof saved.cropResearch === 'object') {
               setCropResearch(saved.cropResearch);
               cropResearchRef.current = saved.cropResearch;
+            }
+            if (Array.isArray(saved.savedLessonIds)) {
+              setSavedLessonIds(saved.savedLessonIds);
+              savedLessonIdsRef.current = saved.savedLessonIds;
             }
             if (typeof saved.simRuns === 'number') {
               simRunsRef.current = saved.simRuns;
@@ -1074,6 +1171,7 @@ export default function App() {
           return nextIdx > currIdx;
         };
 
+        let wasStudentConnected = false;
         const ch = new ClassroomRealtimeChannel(
           roomCode,
           {
@@ -1088,6 +1186,7 @@ export default function App() {
                   return;
                 }
                 settled = true;
+                wasStudentConnected = true;
                 clearTimers();
                 joinHandshakeCancelRef.current = null;
                 applyRestoredState();
@@ -1117,7 +1216,9 @@ export default function App() {
                     (payload.reason === 'lesson_change' && payload.isDemoLive))
                 ) {
                   const trigger = payload.reason === 'lesson_change' ? 'teacher' : 'sync';
-                  transitionToLessonRef.current(payload.lessonId, trigger);
+                  transitionToLessonRef.current(payload.lessonId, trigger, false, {
+                    saveBeforeSync: Boolean(saved),
+                  });
                 }
 
                 resolve({ ok: true });
@@ -1147,10 +1248,25 @@ export default function App() {
                 void saveSnapshotRef.current('일괄수집', lesson);
               }
             },
+            onReconnect: () => {
+              if (!settled) return;
+              emitStudentStatus('update');
+              showFloatingToast('교실 연결이 복구되었습니다.', 'success', 3000);
+            },
           },
           (connected) => {
             if (settled) {
               setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
+              if (connected) {
+                wasStudentConnected = true;
+              } else if (wasStudentConnected) {
+                wasStudentConnected = false;
+                showFloatingToast(
+                  '인터넷 연결이 끊겼습니다. 자동으로 다시 연결하는 중입니다...',
+                  'warning',
+                  4500
+                );
+              }
             }
             if (connected && !settled) {
               sendJoinPing();
@@ -1179,7 +1295,7 @@ export default function App() {
         }, 2800);
       });
     },
-    [computeQuizMetrics, disconnectChannel]
+    [computeQuizMetrics, disconnectChannel, emitStudentStatus, showFloatingToast]
   );
 
   // Auto-rejoin active student session on F5 refresh (tab-scoped sessionStorage, StrictMode-safe)
@@ -1316,7 +1432,7 @@ export default function App() {
         const res = await submitStudentRecord({
           room_code: sess.roomCode || 'DEFAULT',
           student_id: sess.studentId || '00000',
-          student_name: sess.studentName || '미입력',
+          student_name: sess.studentName || '',
           lesson_id: targetLesson.id,
           lesson_title: targetLesson.title,
           score: val.score,
@@ -1470,12 +1586,17 @@ export default function App() {
   // Keeps existing student wires strictly intact, adds missing parts across jumped steps,
   // preserves mission code edits via composeCumulativeCode, and auto-saves mission/project steps.
   const transitionToLesson = useCallback(
-    (lessonId: string, trigger: 'self' | 'teacher' | 'sync', allowBackward = false) => {
+    (
+      lessonId: string,
+      trigger: 'self' | 'teacher' | 'sync',
+      allowBackward = false,
+      options?: { saveBeforeSync?: boolean }
+    ) => {
       const allLessons = lessonsRef.current;
       const next = allLessons.find((l) => l.id === lessonId);
       if (!next) return;
 
-      const curr = currentLessonRef.current;
+      const curr = allLessons.find((l) => l.id === currentLessonIdRef.current) || currentLessonRef.current;
       if (curr.id === next.id) return;
 
       const currIdx = allLessons.findIndex((l) => l.id === curr.id);
@@ -1503,13 +1624,13 @@ export default function App() {
         customPartsRef.current
       );
 
-      // 1. Auto-save mission & final project steps to DB when leaving them
-      if (
+      // 1. Auto-save mission & final project steps to DB when leaving them (including F5 sync jump when saved state exists)
+      const shouldAutoSave =
         classroomSessionRef.current.role === 'student' &&
-        trigger !== 'sync' &&
-        isSaveTargetLessonId(curr.id)
-      ) {
-        const label = trigger === 'teacher' ? '강사전환' : '본인이동';
+        isSaveTargetLessonId(curr.id) &&
+        (trigger !== 'sync' || Boolean(options?.saveBeforeSync));
+      if (shouldAutoSave) {
+        const label = trigger === 'self' ? '본인이동' : '강사전환';
         void saveStudentStepSnapshot(label, curr);
       }
 
@@ -1571,6 +1692,7 @@ export default function App() {
 
       setCurrentLessonId(next.id);
       currentLessonIdRef.current = next.id;
+      currentLessonRef.current = next;
       setCode(nextCode);
       codeRef.current = nextCode;
       setStepStarterCode(nextCode);
@@ -2522,15 +2644,25 @@ export default function App() {
           {classroomSession.role === 'student' ? (
             <div
               title={`수업 교실 ${classroomSession.roomCode} 참여 중`}
-              className="flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border bg-white/95 border-white text-[#0284C7] font-bold text-xs whitespace-nowrap"
+              className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border font-bold text-xs whitespace-nowrap ${
+                classroomSession.isConnected
+                  ? 'bg-white/95 border-white text-[#0284C7]'
+                  : 'bg-amber-50 border-amber-300 text-amber-800'
+              }`}
             >
               <Radio
                 className={`w-3.5 h-3.5 ${
-                  classroomSession.isConnected ? 'text-emerald-500 animate-pulse' : 'text-slate-400'
+                  classroomSession.isConnected
+                    ? 'text-emerald-500 animate-pulse'
+                    : 'text-amber-500'
                 }`}
               />
               <span className="hidden md:inline">
-                {classroomSession.studentName} · 교실 {classroomSession.roomCode}
+                {classroomSession.studentName
+                  ? `${classroomSession.studentId} ${classroomSession.studentName}`
+                  : `학번 ${classroomSession.studentId}`}{' '}
+                · 교실 {classroomSession.roomCode}
+                {!classroomSession.isConnected && ' · 재연결 중'}
               </span>
             </div>
           ) : isDemoPreview && !teacherAuth ? null : (
@@ -2562,7 +2694,13 @@ export default function App() {
                 />
                 <span className="hidden md:inline">
                   {classroomSession.role === 'teacher'
-                    ? `학생 현황 (${Object.values(liveStudents).filter((s) => s.eventType !== 'leave').length}명 · ${classroomSession.roomCode})`
+                    ? `학생 현황 (${
+                        Object.values(liveStudents).filter(
+                          (s) =>
+                            s.eventType !== 'leave' &&
+                            headerNowTick - s.updatedAt <= STUDENT_OFFLINE_THRESHOLD_MS
+                        ).length
+                      }명 · ${classroomSession.roomCode})`
                     : '실시간 수업'}
                 </span>
               </button>
@@ -2655,7 +2793,9 @@ export default function App() {
       {classroomSession.role === 'student' && (
         <div
           className={`px-4 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 transition-colors ${
-            teacherDemoLive
+            !classroomSession.isConnected
+              ? 'bg-amber-50 border-amber-300'
+              : teacherDemoLive
               ? 'bg-rose-50/90 border-rose-200'
               : 'bg-[#E0F5FE]/85 border-[#02A2EC]/25'
           }`}
@@ -2664,7 +2804,12 @@ export default function App() {
             <span className="font-mono px-2 py-0.5 rounded bg-white border border-slate-200 text-[#0284C7] font-bold">
               교실 {classroomSession.roomCode}
             </span>
-            {teacherDemoLive ? (
+            {!classroomSession.isConnected ? (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500 text-white font-bold text-[11px]">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                연결 끊김 · 자동 재연결 중...
+              </span>
+            ) : teacherDemoLive ? (
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[11px]">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                 선생님 시연 중
@@ -2676,7 +2821,9 @@ export default function App() {
               </span>
             )}
             <span className="text-slate-700 font-medium hidden sm:inline">
-              {teacherDemoLive
+              {!classroomSession.isConnected
+                ? '인터넷 연결이 끊어졌습니다. 복구되면 자동으로 다시 연결되며, 작업 내용은 이 기기에 임시 저장됩니다.'
+                : teacherDemoLive
                 ? '선생님이 다음 단계로 넘어가면 내 회로·코드를 유지한 채 함께 이동합니다.'
                 : '미션과 프로젝트 기록은 다음 단계 이동 시 자동으로 저장됩니다.'}
             </span>
@@ -2806,7 +2953,10 @@ export default function App() {
               학생 회로 열람 중
             </span>
             <span className="font-bold truncate">
-              {inspectingStudent.record.student_id} {inspectingStudent.record.student_name}
+              {inspectingStudent.record.student_name &&
+              inspectingStudent.record.student_name !== '미입력'
+                ? `${inspectingStudent.record.student_id} ${inspectingStudent.record.student_name}`
+                : inspectingStudent.record.student_id}
             </span>
             <span className="text-indigo-100 truncate hidden sm:inline">
               · {inspectingStudent.record.lesson_title} ·{' '}
@@ -2982,6 +3132,8 @@ export default function App() {
           isOpen={classroomModalOpen}
           onClose={() => setClassroomModalOpen(false)}
           session={classroomSession}
+          teacherAuth={teacherAuth}
+          onOpenTeacherLogin={() => setTeacherLoginOpen(true)}
           isDemoLive={isDemoLive}
           liveStudents={liveStudents}
           lessons={lessons}

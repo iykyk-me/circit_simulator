@@ -323,6 +323,27 @@ export function analyzeCodeVsCircuit(
         detail: `${pinDisplay} 핀에 ${connectedDisplay}이(가) 연결되어 있습니다. 센서 신호(AO) 핀이 맞는지 확인하세요.`,
       });
     } else if (LED_PART_TYPES.includes(match.part.type)) {
+      if (
+        ctx.uf.connected(
+          pinKey(match.part.id, 'ANODE'),
+          pinKey(match.part.id, 'CATHODE')
+        )
+      ) {
+        diagnostics.push({
+          id: `code-pin-${pin}`,
+          pin,
+          varName,
+          usage,
+          connectedTo: connectedDisplay,
+          connectedPartLabel: partLabel,
+          connectedPinLabel: pinLabel,
+          status: 'warning',
+          message: '다리 단락',
+          detail: `${pinDisplay} ↔ ${connectedDisplay}: LED 두 다리(+ / -)가 같은 세로줄에 꽂혀 단락되었습니다. 서로 다른 세로줄에 꽂아 주세요.`,
+        });
+        continue;
+      }
+
       // Verify LED cathode is grounded (directly or via cathode-side series resistor)
       const cathodeR = computeSeriesResistanceOhms(
         ctx,

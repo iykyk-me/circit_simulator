@@ -218,6 +218,26 @@ export function computeSeriesResistanceOhms(
 }
 
 /**
+ * Detects 2-terminal polarized parts whose two legs are electrically shorted together
+ * (e.g. an LED plugged with both legs into the same breadboard vertical strip).
+ */
+export function findSelfShortedParts(ctx: NetlistContext): Map<string, PlacedPart> {
+  const shorted = new Map<string, PlacedPart>();
+  for (const part of ctx.parts) {
+    if (LED_PART_TYPES.includes(part.type)) {
+      if (ctx.uf.connected(pinKey(part.id, 'ANODE'), pinKey(part.id, 'CATHODE'))) {
+        shorted.set(part.id, part);
+      }
+    } else if (part.type === 'buzzer' || part.type === 'water-pump') {
+      if (ctx.uf.connected(pinKey(part.id, 'POS'), pinKey(part.id, 'NEG'))) {
+        shorted.set(part.id, part);
+      }
+    }
+  }
+  return shorted;
+}
+
+/**
  * Validates the student's circuit against the lesson's electrical ConnectionRules.
  */
 export function validateCircuit(
@@ -229,9 +249,19 @@ export function validateCircuit(
   const ctx = buildNetlist(parts, wires, customParts);
   const bridgedUf = buildResistorBridgedNetlist(ctx);
   const shortIssues = detectShortCircuits(ctx);
+  const selfShortedParts = findSelfShortedParts(ctx);
   const issues: ValidationIssue[] = [...shortIssues];
 
-  const uno = parts.find((p) => p.type === 'arduino-uno');
+  for (const sp of selfShortedParts.values()) {
+    issues.push({
+      id: `part-self-short-${sp.id}`,
+      severity: 'warning',
+      title: `⚠️ 부품 다리 단락(같은 줄 연결): ${sp.label}`,
+      detail: `${sp.label}의 두 다리(+ / -)가 브레드보드 같은 세로줄(같은 전기선)에 꽂혀 전류가 흐르지 못합니다. 두 다리를 서로 다른 세로줄에 꽂아 주세요.`,
+    });
+  }
+
+  const uno = ctx.parts.find((p) => p.type === 'arduino-uno');
 
   const ruleStatuses = rules.map((rule) => {
     const [epA, epB] = rule.endpoints;
@@ -242,9 +272,18 @@ export function validateCircuit(
     let passed = false;
     let directShortWithoutResistor = false;
     let lowSeriesResistance: number | null = null;
+    let shortedEndpointPart: PlacedPart | null = null;
 
     outer: for (const pA of partsA) {
       for (const pB of partsB) {
+        if (selfShortedParts.has(pA.id)) {
+          shortedEndpointPart = pA;
+          continue;
+        }
+        if (selfShortedParts.has(pB.id)) {
+          shortedEndpointPart = pB;
+          continue;
+        }
         for (const pinA of epA.pinIds) {
           for (const pinB of epB.pinIds) {
             const kA = pinKey(pA.id, pinA);
@@ -292,7 +331,14 @@ export function validateCircuit(
     }
 
     if (!passed) {
-      if (directShortWithoutResistor) {
+      if (shortedEndpointPart) {
+        issues.push({
+          id: `rule-${rule.id}`,
+          severity: 'warning',
+          title: `단락(같은 줄 연결): ${rule.description}`,
+          detail: `${shortedEndpointPart.label}의 두 다리가 같은 세로줄에 연결되어 있습니다. 서로 다른 세로줄에 꽂아 주세요.`,
+        });
+      } else if (directShortWithoutResistor) {
         issues.push({
           id: `rule-${rule.id}`,
           severity: 'warning',
@@ -329,6 +375,7 @@ export function validateCircuit(
   if (uno && unoDef && !hasShortCircuit) {
     const ledParts = parts.filter((p) => LED_PART_TYPES.includes(p.type));
     for (const ledPart of ledParts) {
+      if (selfShortedParts.has(ledPart.id)) continue;
       const anodeKey = pinKey(ledPart.id, 'ANODE');
       const cathodeKey = pinKey(ledPart.id, 'CATHODE');
       const cathodeR = computeSeriesResistanceOhms(ctx, cathodeKey, pinKey(uno.id, 'GND1'));

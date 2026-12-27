@@ -14,6 +14,7 @@ import {
   Wrench,
   Code2,
   Play,
+  Lock,
 } from 'lucide-react';
 import { Lesson } from '../types/circuit';
 import {
@@ -22,6 +23,7 @@ import {
   getSupabaseConfig,
   StudentLiveStatus,
   StudentSubmissionRecord,
+  TeacherAuthSession,
 } from '../engine/supabaseClassroom';
 
 export interface ClassroomSession {
@@ -36,6 +38,8 @@ interface ClassroomModalProps {
   isOpen: boolean;
   onClose: () => void;
   session: ClassroomSession;
+  teacherAuth?: TeacherAuthSession | null;
+  onOpenTeacherLogin?: () => void;
   isDemoLive: boolean;
   liveStudents: Record<string, StudentLiveStatus>;
   lessons: Lesson[];
@@ -49,6 +53,23 @@ interface ClassroomModalProps {
   onInspectStudentCircuit: (record: StudentSubmissionRecord) => void;
   currentScore: number;
   currentLessonTitle: string;
+}
+
+const STUDENT_OFFLINE_THRESHOLD_MS = 28000;
+
+function getStudentConnectionState(
+  stu: StudentLiveStatus,
+  now: number
+): 'online' | 'disconnected' | 'left' {
+  if (stu.eventType === 'leave') return 'left';
+  if (now - stu.updatedAt > STUDENT_OFFLINE_THRESHOLD_MS) return 'disconnected';
+  return 'online';
+}
+
+function formatStudentLabel(studentId: string, studentName?: string): string {
+  const cleanName = (studentName || '').trim();
+  if (!cleanName || cleanName === '미입력') return studentId;
+  return `${studentId} ${cleanName}`;
 }
 
 function formatRelativeTime(ts: number, now: number): string {
@@ -68,6 +89,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   isOpen,
   onClose,
   session,
+  teacherAuth,
+  onOpenTeacherLogin,
   isDemoLive,
   liveStudents,
   lessons,
@@ -84,6 +107,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   );
   const [records, setRecords] = useState<StudentSubmissionRecord[]>([]);
   const [recordsMode, setRecordsMode] = useState<'supabase' | 'local'>('local');
+  const [recordsAuthRequired, setRecordsAuthRequired] = useState(false);
+  const [recordsError, setRecordsError] = useState<string | null>(null);
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [recordFilterLesson, setRecordFilterLesson] = useState<string>('ALL');
   const [showAllHistory, setShowAllHistory] = useState(false);
@@ -105,9 +130,11 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
 
   const loadRecords = async (codeToQuery: string) => {
     setLoadingRecords(true);
-    const res = await fetchRoomSubmissions(codeToQuery);
+    const res = await fetchRoomSubmissions(codeToQuery, teacherAuth);
     setRecords(res.records);
     setRecordsMode(res.mode);
+    setRecordsAuthRequired(Boolean(res.authRequired));
+    setRecordsError(res.authRequired ? null : res.error || null);
     setLoadingRecords(false);
   };
 
@@ -115,19 +142,30 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
     if (isOpen && (tab === 'records' || tab === 'live')) {
       loadRecords(session.role === 'teacher' ? session.roomCode : teacherRoomInput);
     }
-  }, [isOpen, tab, session.role, session.roomCode, teacherRoomInput]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isOpen,
+    tab,
+    session.role,
+    session.roomCode,
+    teacherRoomInput,
+    teacherAuth?.mode,
+    teacherAuth?.accessToken,
+  ]);
 
   const studentList = useMemo(() => {
+    const rank = { online: 0, disconnected: 1, left: 2 } as const;
     return Object.values(liveStudents).sort((a, b) => {
-      if (a.eventType === 'leave' && b.eventType !== 'leave') return 1;
-      if (a.eventType !== 'leave' && b.eventType === 'leave') return -1;
+      const ra = rank[getStudentConnectionState(a, nowTick)];
+      const rb = rank[getStudentConnectionState(b, nowTick)];
+      if (ra !== rb) return ra - rb;
       return a.studentId.localeCompare(b.studentId);
     });
-  }, [liveStudents]);
+  }, [liveStudents, nowTick]);
 
   const onlineStudents = useMemo(
-    () => studentList.filter((s) => s.eventType !== 'leave'),
-    [studentList]
+    () => studentList.filter((s) => getStudentConnectionState(s, nowTick) === 'online'),
+    [studentList, nowTick]
   );
 
   const avgScore = useMemo(() => {
@@ -479,7 +517,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
                       <tr>
-                        <th className="px-3 py-2.5 whitespace-nowrap">학번 / 이름</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">학번</th>
                         <th className="px-3 py-2.5 whitespace-nowrap">현재 모듈</th>
                         <th className="px-3 py-2.5 whitespace-nowrap">회로 판별</th>
                         <th className="px-3 py-2.5 whitespace-nowrap">퀴즈</th>
@@ -491,7 +529,9 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {studentList.map((stu) => {
-                        const isOffline = stu.eventType === 'leave';
+                        const connState = getStudentConnectionState(stu, nowTick);
+                        const isOffline = connState === 'left';
+                        const isDisconnected = connState === 'disconnected';
                         const isBehind = stu.lessonId !== currentLessonId;
                         const hasQuiz = Boolean(stu.quizTotal && stu.quizTotal > 0);
                         const isSaved =
@@ -500,10 +540,16 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                         return (
                           <tr
                             key={stu.studentId}
-                            className={isOffline ? 'opacity-50 bg-slate-50/60' : 'hover:bg-slate-50/70'}
+                            className={
+                              isOffline
+                                ? 'opacity-50 bg-slate-50/60'
+                                : isDisconnected
+                                ? 'bg-amber-50/50 opacity-85'
+                                : 'hover:bg-slate-50/70'
+                            }
                           >
                             <td className="px-3 py-2.5 font-semibold text-[#0F172A] whitespace-nowrap">
-                              {stu.studentId} {stu.studentName}
+                              {formatStudentLabel(stu.studentId, stu.studentName)}
                             </td>
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               <span
@@ -579,6 +625,11 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                             <td className="px-3 py-2.5 whitespace-nowrap">
                               {isOffline ? (
                                 <span className="text-[11px] text-slate-400 font-medium">나감</span>
+                              ) : isDisconnected ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold">
+                                  <AlertTriangle className="w-2.5 h-2.5" />
+                                  연결 끊김
+                                </span>
                               ) : (
                                 <div className="inline-flex items-center gap-1.5">
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
@@ -679,48 +730,78 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                 </div>
               </div>
 
-              {displayedRecords.length === 0 ? (
-                <div className="p-8 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400">
-                  아직 저장된 미션·프로젝트 기록이 없습니다. 학생이 미션에서 다음 단계로 이동(본인/강사 전환)하거나 강사가 [기록 일괄 수집]을 누르면 자동으로 기록됩니다.
+              {recordsAuthRequired ? (
+                <div className="p-8 text-center rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                  <div className="w-10 h-10 mx-auto rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-amber-950">
+                      강사 이메일 로그인 후 학생 저장 기록을 조회할 수 있습니다.
+                    </p>
+                    <p className="text-[11px] text-amber-800">
+                      현재 PIN 로그인(테스트용) 상태에서는 개인정보 보호를 위해 Supabase DB 기록 조회가 제한됩니다.
+                    </p>
+                  </div>
+                  {onOpenTeacherLogin && (
+                    <button
+                      type="button"
+                      onClick={onOpenTeacherLogin}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-xs shadow-sm transition-colors"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      강사 이메일로 로그인
+                    </button>
+                  )}
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
-                  <table className="w-full text-left border-collapse">
-                    <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
-                      <tr>
-                        <th className="px-3 py-2 whitespace-nowrap">학번/이름</th>
-                        <th className="px-3 py-2 whitespace-nowrap">모듈</th>
-                        <th className="px-3 py-2 whitespace-nowrap">완성도</th>
-                        <th className="px-3 py-2 whitespace-nowrap">퀴즈</th>
-                        <th className="px-3 py-2 whitespace-nowrap">전환 · 코드 변경 요약</th>
-                        <th className="px-3 py-2 whitespace-nowrap">시각</th>
-                        <th className="px-3 py-2 text-right whitespace-nowrap">회로</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {displayedRecords.map((rec) => {
-                        const hiddenCount = !showAllHistory ? hiddenCountById.get(rec.id) ?? 0 : 0;
-                        const live = liveStudents[rec.student_id];
-                        const hasLiveMismatch = Boolean(
-                          live &&
-                            live.lessonId === rec.lesson_id &&
-                            (live.score !== rec.score ||
-                              live.hasShortCircuit !== rec.has_short_circuit)
-                        );
-                        return (
-                          <tr key={rec.id} className="hover:bg-slate-50/70">
-                            <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <span>
-                                  {rec.student_id} {rec.student_name}
-                                </span>
-                                {hiddenCount > 0 && (
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-medium">
-                                    +{hiddenCount}건 이력
-                                  </span>
-                                )}
-                              </div>
-                            </td>
+                <>
+                  {recordsError && (
+                    <div className="px-3.5 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>{recordsError}</span>
+                    </div>
+                  )}
+                  {displayedRecords.length === 0 ? (
+                    <div className="p-8 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400">
+                      아직 저장된 미션·프로젝트 기록이 없습니다. 학생이 미션에서 다음 단계로 이동(본인/강사 전환)하거나 강사가 [기록 일괄 수집]을 누르면 자동으로 기록됩니다.
+                    </div>
+                  ) : (
+                    <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
+                          <tr>
+                            <th className="px-3 py-2 whitespace-nowrap">학번</th>
+                            <th className="px-3 py-2 whitespace-nowrap">모듈</th>
+                            <th className="px-3 py-2 whitespace-nowrap">완성도</th>
+                            <th className="px-3 py-2 whitespace-nowrap">퀴즈</th>
+                            <th className="px-3 py-2 whitespace-nowrap">전환 · 코드 변경 요약</th>
+                            <th className="px-3 py-2 whitespace-nowrap">시각</th>
+                            <th className="px-3 py-2 text-right whitespace-nowrap">회로</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {displayedRecords.map((rec) => {
+                            const hiddenCount = !showAllHistory ? hiddenCountById.get(rec.id) ?? 0 : 0;
+                            const live = liveStudents[rec.student_id];
+                            const hasLiveMismatch = Boolean(
+                              live &&
+                                live.lessonId === rec.lesson_id &&
+                                (live.score !== rec.score ||
+                                  live.hasShortCircuit !== rec.has_short_circuit)
+                            );
+                            return (
+                              <tr key={rec.id} className="hover:bg-slate-50/70">
+                                <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <span>{formatStudentLabel(rec.student_id, rec.student_name)}</span>
+                                    {hiddenCount > 0 && (
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-medium">
+                                        +{hiddenCount}건 이력
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
                             <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
                               {shortLessonLabel(rec.lesson_title)}
                             </td>
@@ -792,6 +873,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     </tbody>
                   </table>
                 </div>
+                  )}
+                </>
               )}
             </div>
           )}
