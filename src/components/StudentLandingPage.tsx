@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import { ArrowRight, KeyRound, User, Hash } from 'lucide-react';
+import { ArrowRight, KeyRound, User, Hash, AlertCircle, Loader2 } from 'lucide-react';
 import { PicoLogo } from './PicoLogo';
 
 interface StudentLandingPageProps {
   initialRoomCode?: string;
-  onJoinStudent: (roomCode: string, studentId: string, studentName: string) => void;
+  onJoinStudent: (
+    roomCode: string,
+    studentId: string,
+    studentName: string
+  ) => Promise<{ ok: boolean; error?: string } | void> | void;
   onGoToTeacherPage: () => void;
 }
 
@@ -16,14 +20,30 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
   const [roomCode, setRoomCode] = useState(initialRoomCode);
   const [studentId, setStudentId] = useState('');
   const [studentName, setStudentName] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isVerifying) return;
     if (!roomCode.trim() || !studentId.trim() || !studentName.trim()) {
-      alert('수업 코드, 학번, 이름을 모두 입력해 주세요.');
+      setErrorMsg('수업 코드, 학번, 이름을 모두 입력해 주세요.');
       return;
     }
-    onJoinStudent(roomCode.trim(), studentId.trim(), studentName.trim());
+    setErrorMsg(null);
+    setIsVerifying(true);
+    try {
+      const res = await onJoinStudent(roomCode.trim(), studentId.trim(), studentName.trim());
+      if (res && res.ok === false) {
+        setErrorMsg(
+          res.error || '없는 수업 코드입니다. 선생님께 수업 코드를 확인한 뒤 다시 입력해 주세요.'
+        );
+      }
+    } catch {
+      setErrorMsg('수업 방 확인 중 오류가 발생했습니다. 다시 시도해 주세요.');
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   return (
@@ -52,10 +72,15 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
             </label>
             <input
               value={roomCode}
-              onChange={(e) => setRoomCode(e.target.value)}
+              onChange={(e) => {
+                setRoomCode(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
               placeholder="예: 4821"
               autoFocus={!initialRoomCode}
-              className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-mono text-xl font-bold tracking-[0.25em] text-center placeholder:tracking-normal placeholder:font-normal placeholder:text-sm placeholder:text-slate-400 focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
+              className={`w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-mono text-xl font-bold text-center placeholder:indent-0 placeholder:tracking-normal placeholder:font-normal placeholder:text-sm placeholder:text-slate-400 focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all ${
+                roomCode ? 'tracking-[0.25em] indent-[0.25em]' : 'tracking-normal'
+              }`}
             />
           </div>
 
@@ -67,7 +92,10 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
               </label>
               <input
                 value={studentId}
-                onChange={(e) => setStudentId(e.target.value)}
+                onChange={(e) => {
+                  setStudentId(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
                 placeholder="예: 20315"
                 autoFocus={Boolean(initialRoomCode)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm placeholder:text-slate-400 focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
@@ -80,19 +108,42 @@ export const StudentLandingPage: React.FC<StudentLandingPageProps> = ({
               </label>
               <input
                 value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
+                onChange={(e) => {
+                  setStudentName(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
                 placeholder="예: 김민준"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm placeholder:text-slate-400 focus:outline-none focus:border-[#02A2EC] focus:bg-white focus:ring-4 focus:ring-[#02A2EC]/15 transition-all"
               />
             </div>
           </div>
 
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium leading-relaxed"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           <button
             type="submit"
-            className="w-full mt-1 py-3 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+            disabled={isVerifying}
+            className="w-full mt-1 py-3 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] disabled:opacity-70 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
           >
-            입장하기
-            <ArrowRight className="w-4 h-4" />
+            {isVerifying ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                수업 방 확인 중...
+              </>
+            ) : (
+              <>
+                입장하기
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
           </button>
         </form>
 

@@ -30,6 +30,11 @@ export interface StudentLiveStatus {
   isRunning: boolean;
   eventType: 'join' | 'update' | 'leave';
   updatedAt: number;
+  quizCorrect?: number;
+  quizTotal?: number;
+  quizScore?: number;
+  savedLessonIds?: string[];
+  lastSavedAt?: number;
 }
 
 export interface CollectRequestPayload {

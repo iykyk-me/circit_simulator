@@ -80,8 +80,8 @@ export const DEFAULT_LESSONS: Lesson[] = [
     ],
     availablePartTypes: ['arduino-uno', 'breadboard-half'],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -176,10 +176,10 @@ void loop() {
     ],
     availablePartTypes: ['arduino-uno', 'breadboard-half', 'resistor-220', 'led-red'],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 200 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 600, y: 170 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -197,6 +197,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-red-cathode',
@@ -276,10 +277,10 @@ void loop() {
       'led-green',
     ],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 140 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 600, y: 110 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -297,6 +298,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-red-cathode',
@@ -315,6 +317,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D12'] },
           { partType: 'led-green', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-green-cathode',
@@ -399,10 +402,10 @@ void loop() {
       'led-yellow',
     ],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 140 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 600, y: 110 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -420,6 +423,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-red-cathode',
@@ -438,6 +442,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D12'] },
           { partType: 'led-green', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-green-cathode',
@@ -456,6 +461,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D11'] },
           { partType: 'led-yellow', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-yellow-cathode',
@@ -555,20 +561,50 @@ void loop() {
         explanation: 'constrain()은 값이 0 미만이 되거나 100을 초과할 때 0~100 사이로 안전하게 고정해 줍니다.',
       },
     ],
-    availablePartTypes: ['arduino-uno', 'breadboard-half', 'soil-moisture'],
+    availablePartTypes: [
+      'arduino-uno',
+      'breadboard-half',
+      'resistor-220',
+      'led-red',
+      'soil-moisture',
+    ],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 485, y: 70 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 360, y: 45 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
       { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+      { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
+      { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
+      { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_14', color: '#1E293B' },
       { id: 'w-soil-vcc', fromPartId: 'soil-1', fromPinId: 'VCC', toPartId: 'bb-1', toPinId: 'T_POS_8', color: '#EF4444' },
       { id: 'w-soil-gnd', fromPartId: 'soil-1', fromPinId: 'GND', toPartId: 'bb-1', toPinId: 'T_NEG_8', color: '#1E293B' },
       { id: 'w-soil-ao', fromPartId: 'soil-1', fromPinId: 'AO', toPartId: 'uno-1', toPinId: 'A0', color: '#F59E0B' },
     ],
     rules: [
+      {
+        id: 'led-red-anode',
+        description: '[기존] 아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: 'D13에서 220Ω 저항을 거쳐 빨간 LED(+)에 연결되어 있는지 확인하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D13'] },
+          { partType: 'led-red', pinIds: ['ANODE'] },
+        ],
+        minSeriesResistanceOhms: 100,
+      },
+      {
+        id: 'led-red-cathode',
+        description: '[기존] 빨간 LED (-) → GND',
+        hint: '빨간 LED(-)를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'led-red', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
       {
         id: 'soil-vcc',
         description: '토양 수분 센서 VCC → 5V',
@@ -662,19 +698,49 @@ void loop() {
         explanation: '능동형 부저는 digitalWrite(핀, HIGH)로 전기를 공급하기만 하면 즉시 소리가 납니다.',
       },
     ],
-    availablePartTypes: ['arduino-uno', 'breadboard-half', 'buzzer'],
+    availablePartTypes: [
+      'arduino-uno',
+      'breadboard-half',
+      'resistor-220',
+      'led-red',
+      'buzzer',
+    ],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'buz-1', type: 'buzzer', label: '피에조 부저 (능동형)', x: 520, y: 140 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'buz-1', type: 'buzzer', label: '피에조 부저 (능동형)', x: 520, y: 50 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
       { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_1', color: '#1E293B' },
+      { id: 'w-d13', fromPartId: 'uno-1', fromPinId: 'D13', toPartId: 'res-1', toPinId: 'P1', color: '#EF4444' },
+      { id: 'w-res-led', fromPartId: 'res-1', fromPinId: 'P2', toPartId: 'led-1', toPinId: 'ANODE', color: '#F97316' },
+      { id: 'w-led-gnd', fromPartId: 'led-1', fromPinId: 'CATHODE', toPartId: 'bb-1', toPinId: 'T_NEG_14', color: '#1E293B' },
       { id: 'w-buz-pos', fromPartId: 'uno-1', fromPinId: 'D7', toPartId: 'buz-1', toPinId: 'POS', color: '#A855F7' },
-      { id: 'w-buz-neg', fromPartId: 'buz-1', fromPinId: 'NEG', toPartId: 'bb-1', toPinId: 'T_NEG_12', color: '#1E293B' },
+      { id: 'w-buz-neg', fromPartId: 'buz-1', fromPinId: 'NEG', toPartId: 'bb-1', toPinId: 'T_NEG_18', color: '#1E293B' },
     ],
     rules: [
+      {
+        id: 'led-red-anode',
+        description: '[기존] 아두이노 D13 → 220Ω 저항 → 빨간 LED (+)',
+        hint: 'D13에서 220Ω 저항을 거쳐 빨간 LED(+)에 연결되어 있는지 확인하세요.',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D13'] },
+          { partType: 'led-red', pinIds: ['ANODE'] },
+        ],
+        minSeriesResistanceOhms: 100,
+      },
+      {
+        id: 'led-red-cathode',
+        description: '[기존] 빨간 LED (-) → GND',
+        hint: '빨간 LED(-)를 GND에 연결하세요.',
+        endpoints: [
+          { partType: 'led-red', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
       {
         id: 'buz-pos',
         description: '능동형 피에조 부저 (+) → 아두이노 D7',
@@ -773,12 +839,12 @@ void loop() {
       'buzzer',
     ],
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 70 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
-      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 470, y: 55 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 470, y: 330 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 590, y: 295 },
-      { id: 'buz-1', type: 'buzzer', label: '피에조 부저 (능동형)', x: 600, y: 120 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 360, y: 45 },
+      { id: 'buz-1', type: 'buzzer', label: '피에조 부저 (능동형)', x: 520, y: 50 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -801,6 +867,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-cathode',
@@ -973,15 +1040,14 @@ void loop() {
     ],
     availablePartTypes: KIT_PART_TYPES,
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 65 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 315 },
-      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 465, y: 45 },
-      { id: 'buz-1', type: 'buzzer', label: '피에조 부저', x: 575, y: 70 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 665, y: 85 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 785, y: 55 },
-      { id: 'drv-1', type: 'l9110s-driver', label: 'L9110S 드라이버', x: 475, y: 295 },
-      { id: 'pump-1', type: 'water-pump', label: '워터펌프 (점퍼선형)', x: 645, y: 315 },
-      { id: 'bat-1', type: 'battery-9v', label: '9V 건전지', x: 830, y: 265 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 360, y: 45 },
+      { id: 'buz-1', type: 'buzzer', label: '피에조 부저', x: 520, y: 50 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
+      { id: 'drv-1', type: 'l9110s-driver', label: 'L9110S 드라이버', x: 390, y: 295 },
+      { id: 'pump-1', type: 'water-pump', label: '워터펌프 (점퍼선형)', x: 505, y: 315 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -1010,6 +1076,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-cathode',
@@ -1188,9 +1255,9 @@ void loop() {
     id: 'mod07-my-crop-project',
     courseName: '스마트팜 3차시 · 3차시',
     title: '모듈 07. [개인 프로젝트] 우리 작물 맞춤 화분',
-    subtitle: '작물 물 요구·과습 조건 조사(농사로·AI) · 코드 직접 수정 & 과습 노란 LED 도전',
+    subtitle: '작물 물 요구·과습 조건 조사(농사로·AI) · 코드 직접 수정 & [도전 확장 · 선택] 과습 노란 LED',
     description:
-      '나만의 스마트팜 작물을 정하고 농사로(nongsaro.go.kr)나 인공지능(AI, 출처 요청 필수)으로 물 요구와 과습 조건을 조사해 보세요. 조사한 작물·출처·적정 수분(%)을 아래에 기록한 뒤, 코드 탭에서 직접 값을 수정하고 과습 시 노란 LED(D11)가 켜지는 조건문도 스스로 구현해 봅니다.',
+      '나만의 스마트팜 작물을 정하고 농사로(nongsaro.go.kr)나 인공지능(AI, 출처 요청 필수)으로 물 요구와 과습 조건을 조사해 보세요. 조사한 작물·출처·적정 수분(%)을 아래에 기록한 뒤, 코드 탭에서 직접 LIMIT 값을 수정해 봅니다. [도전 확장 · 선택] 좌측 부품함에서 5mm LED(노랑)와 220Ω 저항을 추가해 D11·GND에 연결하고 과습 시 노란 LED가 켜지는 조건문도 스스로 구현해 보세요.',
     theory: [
       {
         id: 't07-1',
@@ -1199,8 +1266,8 @@ void loop() {
       },
       {
         id: 't07-2',
-        title: '2. 적정 수분(%) 기준과 과습 노란 LED(D11) 도전',
-        body: '• 물 요구 참고 예시: 많음(예 50% 이상) / 보통(예 35% 안팎) / 적음(예 20% 안팎)\n• 아래 [내 작물 조사 기록]에 작물 이름·출처·적정 수분(%)을 입력하면 코드 상단 주석에 자동 기록됩니다.\n• 코드 탭에서 주석을 보며 직접 LIMIT 값을 수정하고, 과습(적정 수분 최대치 초과)일 때 노란 LED(D11)가 켜지도록 if / else if / else 조건문도 스스로 추가해 보세요!',
+        title: '2. 적정 수분(%) 기준과 [도전 확장 · 선택] 과습 노란 LED(D11)',
+        body: '• 물 요구 참고 예시: 많음(예 50% 이상) / 보통(예 35% 안팎) / 적음(예 20% 안팎)\n• 아래 [내 작물 조사 기록]에 작물 이름·출처·적정 수분(%)을 입력하면 코드 상단 주석에 자동 기록됩니다.\n• [도전 확장 · 선택] 과습 경고를 추가하고 싶다면 좌측 부품함에서 5mm LED(노랑)와 220Ω 저항을 추가해 D11·GND에 연결한 뒤, 코드 탭에서 과습(적정 수분 최대치 초과)일 때 노란 LED(D11)가 켜지도록 if / else if / else 조건문을 직접 작성해 보세요!',
         tip: '조건문 구조가 잘 떠오르지 않으면 코드 탭 상단의 [💡 힌트] 아이콘을 눌러 간단한 구조만 참고할 수 있습니다.',
       },
       {
@@ -1242,15 +1309,14 @@ void loop() {
     ],
     availablePartTypes: KIT_PART_TYPES,
     initialParts: [
-      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 115, y: 65 },
-      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 315 },
-      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 465, y: 45 },
-      { id: 'buz-1', type: 'buzzer', label: '피에조 부저', x: 575, y: 70 },
-      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 665, y: 85 },
-      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 785, y: 55 },
-      { id: 'drv-1', type: 'l9110s-driver', label: 'L9110S 드라이버', x: 475, y: 295 },
-      { id: 'pump-1', type: 'water-pump', label: '워터펌프 (점퍼선형)', x: 645, y: 315 },
-      { id: 'bat-1', type: 'battery-9v', label: '9V 건전지', x: 830, y: 265 },
+      { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
+      { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 20, y: 310 },
+      { id: 'soil-1', type: 'soil-moisture', label: '토양 수분 센서', x: 360, y: 45 },
+      { id: 'buz-1', type: 'buzzer', label: '피에조 부저', x: 520, y: 50 },
+      { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
+      { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
+      { id: 'drv-1', type: 'l9110s-driver', label: 'L9110S 드라이버', x: 390, y: 295 },
+      { id: 'pump-1', type: 'water-pump', label: '워터펌프 (점퍼선형)', x: 505, y: 315 },
     ],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_1', color: '#EF4444' },
@@ -1279,6 +1345,7 @@ void loop() {
           { partType: 'arduino-uno', pinIds: ['D13'] },
           { partType: 'led-red', pinIds: ['ANODE'] },
         ],
+        minSeriesResistanceOhms: 100,
       },
       {
         id: 'led-cathode',

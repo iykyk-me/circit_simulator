@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -21,10 +21,12 @@ import {
   Volume2,
   ChevronDown,
   ChevronUp,
+  X,
 } from 'lucide-react';
-import { CropProfile, Lesson, PlacedPart, SimulationState, StepRecord, StudioModuleKey, ValidationResult } from '../types/circuit';
+import { CropProfile, CropResearch, Lesson, PlacedPart, SimulationState, StepRecord, StudioModuleKey, ValidationResult } from '../types/circuit';
 import { LED_PART_TYPES } from '../parts/catalog';
 import { CodeCircuitMatchResult } from '../engine/codeCircuitMatcher';
+import { applyProjectCommentHeader } from '../engine/codeComposer';
 import { toEmbedUrl } from '../engine/excelTemplate';
 import { CodeEditor } from './CodeEditor';
 
@@ -54,6 +56,9 @@ interface RightPanelProps {
   onToggleAutoEvaporate: () => void;
   enabledModules?: StudioModuleKey[];
   stepRecords?: Record<string, StepRecord>;
+  cropResearch: CropResearch;
+  onCropResearchChange: (next: CropResearch) => void;
+  leftSidebarWidth?: number;
 }
 
 const LED_DOT_COLORS: Record<string, { on: string; glow: string }> = {
@@ -84,6 +89,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onSelectQuizAnswer,
   enabledModules,
   stepRecords = {},
+  cropResearch,
+  onCropResearchChange,
+  leftSidebarWidth = 256,
 }) => {
   const CORE_TABS: StudioModuleKey[] = ['theory', 'check', 'code', 'quiz'];
   const filteredEnabled = (enabledModules || []).filter((k): k is StudioModuleKey =>
@@ -119,37 +127,29 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const [panelWidth, setPanelWidth] = useState<number>(330);
   const [isResizing, setIsResizing] = useState(false);
   const [focusLine, setFocusLine] = useState<{ line: number; seq: number } | null>(null);
-  const [projectCropName, setProjectCropName] = useState('');
-  const [projectCropSource, setProjectCropSource] = useState('');
-  const [projectMoistureMin, setProjectMoistureMin] = useState('');
-  const [projectMoistureMax, setProjectMoistureMax] = useState('');
   const [showProjectHint, setShowProjectHint] = useState(false);
+  const serialLogContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setShowProjectHint(false);
+  }, [lesson.id]);
+
+  useEffect(() => {
+    if (showSerialMonitor && serialLogContainerRef.current) {
+      serialLogContainerRef.current.scrollTop = serialLogContainerRef.current.scrollHeight;
+    }
+  }, [sim.serialLogs, showSerialMonitor, effectiveTab]);
 
   /** Update ONLY the top comment header in code with the student's crop research (never touch code logic) */
-  const syncProjectCommentHeader = (
-    name: string,
-    source: string,
-    minPct: string,
-    maxPct: string
-  ) => {
-    const cleanName = name.trim() || '(미입력)';
-    const cleanSource = source.trim() || '(미입력)';
-    const cleanMin = minPct.trim() || '(미입력)';
-    const cleanMax = maxPct.trim() || '(미입력)';
-    const header = [
-      '// [개인 프로젝트 조사 기록]',
-      `// 작물: ${cleanName} | 출처: ${cleanSource}`,
-      `// 적정 수분 기준: ${cleanMin}% ~ ${cleanMax}%`,
-    ].join('\n');
-
-    const headerRegex =
-      /^\/\/ \[개인 프로젝트 조사 기록\]\n\/\/ 작물:[^\n]*\n\/\/ 적정 수분 기준:[^\n]*/;
-    if (headerRegex.test(code)) {
-      onCodeChange(code.replace(headerRegex, header));
-    } else {
-      onCodeChange(`${header}\n// --------------------------------------------------\n${code}`);
-    }
+  const syncProjectCommentHeader = (next: CropResearch) => {
+    onCropResearchChange(next);
+    onCodeChange(applyProjectCommentHeader(code, next));
   };
+
+  const baseRestoreCode =
+    lesson.id === 'mod07-my-crop-project'
+      ? applyProjectCommentHeader(lesson.exampleCode, cropResearch)
+      : lesson.exampleCode;
 
   // Automatically switch to Code tab and focus the first erroneous line when execution fails
   useEffect(() => {
@@ -166,7 +166,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   useEffect(() => {
     if (!isResizing) return;
     const handleMouseMove = (e: MouseEvent) => {
-      const maxWidth = Math.min(860, Math.floor(window.innerWidth * 0.65));
+      const maxWidth = Math.max(330, Math.min(860, window.innerWidth - leftSidebarWidth - 480));
       const next = Math.max(330, Math.min(maxWidth, window.innerWidth - e.clientX));
       setPanelWidth(next);
     };
@@ -181,7 +181,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizing]);
+  }, [isResizing, leftSidebarWidth]);
 
   const quizList = lesson.quiz || [];
   const quizCorrectCount = quizList.filter((q) => quizAnswers[q.id] === q.answerIndex).length;
@@ -489,11 +489,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       </label>
                       <input
                         type="text"
-                        value={projectCropName}
+                        value={cropResearch.cropName}
                         onChange={(e) => {
-                          const v = e.target.value;
-                          setProjectCropName(v);
-                          syncProjectCommentHeader(v, projectCropSource, projectMoistureMin, projectMoistureMax);
+                          syncProjectCommentHeader({ ...cropResearch, cropName: e.target.value });
                         }}
                         placeholder="예: 딸기, 바질, 다육이"
                         className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] text-[#0F172A] focus:outline-none focus:border-[#02A2EC]"
@@ -505,11 +503,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                       </label>
                       <input
                         type="text"
-                        value={projectCropSource}
+                        value={cropResearch.cropSource}
                         onChange={(e) => {
-                          const v = e.target.value;
-                          setProjectCropSource(v);
-                          syncProjectCommentHeader(projectCropName, v, projectMoistureMin, projectMoistureMax);
+                          syncProjectCommentHeader({ ...cropResearch, cropSource: e.target.value });
                         }}
                         placeholder="예: 농사로 딸기 재배기술 / AI 검색(출처: 농촌진흥청)"
                         className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] text-[#0F172A] focus:outline-none focus:border-[#02A2EC]"
@@ -524,11 +520,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           type="number"
                           min={0}
                           max={100}
-                          value={projectMoistureMin}
+                          value={cropResearch.moistureMin}
                           onChange={(e) => {
-                            const v = e.target.value;
-                            setProjectMoistureMin(v);
-                            syncProjectCommentHeader(projectCropName, projectCropSource, v, projectMoistureMax);
+                            syncProjectCommentHeader({ ...cropResearch, moistureMin: e.target.value });
                           }}
                           placeholder="예: 35"
                           className="w-20 px-2 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-mono text-[#0F172A] focus:outline-none focus:border-[#02A2EC]"
@@ -538,11 +532,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           type="number"
                           min={0}
                           max={100}
-                          value={projectMoistureMax}
+                          value={cropResearch.moistureMax}
                           onChange={(e) => {
-                            const v = e.target.value;
-                            setProjectMoistureMax(v);
-                            syncProjectCommentHeader(projectCropName, projectCropSource, projectMoistureMin, v);
+                            syncProjectCommentHeader({ ...cropResearch, moistureMax: e.target.value });
                           }}
                           placeholder="예: 70"
                           className="w-20 px-2 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-mono text-[#0F172A] focus:outline-none focus:border-[#02A2EC]"
@@ -749,24 +741,39 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               </div>
             </div>
 
-            {/* Short-circuit or Success Alerts */}
+            {/* Short-circuit, Warnings (e.g. led-overcurrent), or Success Alerts */}
             {validation.issues
-              .filter((i) => i.severity === 'error' || i.severity === 'success')
+              .filter(
+                (i) =>
+                  i.severity === 'error' ||
+                  i.severity === 'success' ||
+                  (i.severity === 'warning' && !i.id.startsWith('rule-'))
+              )
               .map((issue) => (
                 <div
                   key={issue.id}
-                  className={`px-2.5 py-2 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${
+                  title={issue.detail}
+                  className={`px-2.5 py-2 rounded-lg border text-[11px] font-semibold flex items-start gap-1.5 ${
                     issue.severity === 'error'
                       ? 'bg-rose-50 border-rose-200 text-rose-700'
+                      : issue.severity === 'warning'
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
                       : 'bg-emerald-50 border-[#2DD48F]/60 text-emerald-700'
                   }`}
                 >
                   {issue.severity === 'error' ? (
-                    <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                  ) : issue.severity === 'warning' ? (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                   )}
-                  <span className="truncate">{issue.title}</span>
+                  <div className="min-w-0 leading-snug">
+                    <div>{issue.title}</div>
+                    {issue.severity === 'warning' && issue.detail && (
+                      <div className="text-[10px] font-normal opacity-90 mt-0.5">{issue.detail}</div>
+                    )}
+                  </div>
                 </div>
               ))}
 
@@ -801,7 +808,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                           </span>
                           <span className="text-slate-400 shrink-0">→</span>
                           <span className="font-medium truncate">
-                            {d.connectedTo ? d.connectedTo.replace(/\s*\([^)]*\)/, '') : '미연결'}
+                            {d.connectedPartLabel || d.connectedTo || '미연결'}
                           </span>
                         </div>
                         <span
@@ -931,23 +938,28 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 {lesson.id === 'mod07-my-crop-project' && (
                   <button
                     type="button"
+                    aria-expanded={showProjectHint}
                     onClick={() => setShowProjectHint((v) => !v)}
                     className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
                       showProjectHint
-                        ? 'bg-amber-100 border-amber-400 text-amber-900'
-                        : 'bg-amber-50 hover:bg-amber-100 border-[#FBBF24]/70 text-amber-800'
+                        ? 'bg-amber-500 border-amber-600 text-white shadow-sm'
+                        : 'bg-white hover:bg-amber-50 border-amber-300 text-amber-800'
                     }`}
                     title="과습 조건(노란 LED) 조건문 구조 힌트 보기"
                   >
-                    <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-                    <span>힌트</span>
+                    <Lightbulb
+                      className={`w-3.5 h-3.5 ${
+                        showProjectHint ? 'text-white' : 'text-amber-500'
+                      }`}
+                    />
+                    <span>{showProjectHint ? '힌트 닫기' : '힌트 보기'}</span>
                   </button>
                 )}
-                {code !== lesson.exampleCode && (
+                {code !== baseRestoreCode && (
                   <button
-                    onClick={() => onCodeChange(lesson.exampleCode)}
+                    onClick={() => onCodeChange(baseRestoreCode)}
                     className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-50 border border-[#BAE6FD] text-[11px] text-slate-600 font-medium transition-colors"
-                    title="이 차시의 기본 예제 코드로 되돌립니다"
+                    title="이 차시의 기본 예제 코드로 되돌립니다 (작물 조사 주석은 유지)"
                   >
                     <span>예제 복원</span>
                   </button>
@@ -981,10 +993,38 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             </div>
 
             {lesson.id === 'mod07-my-crop-project' && showProjectHint && (
-              <div className="p-2.5 rounded-lg bg-amber-50 border border-[#FBBF24]/70 text-[11px] text-amber-950 space-y-1.5">
-                <div className="font-bold flex items-center gap-1 text-amber-900">
-                  <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>과습 변수 & 조건문 구조 힌트 (스스로 작성해 보세요!)</span>
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-400 ring-2 ring-amber-300/60 text-[11px] text-amber-950 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold flex items-center gap-1 text-amber-900">
+                    <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span>과습 변수 & 조건문 구조 힌트 (스스로 작성해 보세요!)</span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lines = code.split('\n');
+                        const targetIdx = lines.findIndex(
+                          (ln) => /const\s+int\s+LIMIT\b/.test(ln) || /if\s*\(\s*moisture\s*</.test(ln)
+                        );
+                        setFocusLine((prev) => ({
+                          line: targetIdx >= 0 ? targetIdx + 1 : 1,
+                          seq: (prev?.seq || 0) + 1,
+                        }));
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-white hover:bg-amber-100 border border-amber-300 text-[10px] font-semibold text-amber-900"
+                    >
+                      수정 위치로 이동
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="힌트 닫기"
+                      onClick={() => setShowProjectHint(false)}
+                      className="p-0.5 rounded hover:bg-amber-200/70 text-amber-800"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
                 <pre className="p-2 rounded bg-white/90 border border-amber-200 font-mono text-[10.5px] leading-relaxed text-slate-800 overflow-x-auto">{`// 1) 상단에 과습 기준 변수 추가하기
 const int OVER_LIMIT = 과습기준; // 예: 70
@@ -1074,7 +1114,10 @@ if (moisture < LIMIT) {
                 )}
               </div>
               {showSerialMonitor && (
-                <div className="h-32 p-2.5 bg-[#0F172A] font-mono text-[11px] text-slate-200 overflow-y-auto space-y-0.5">
+                <div
+                  ref={serialLogContainerRef}
+                  className="h-32 p-2.5 bg-[#0F172A] font-mono text-[11px] text-slate-200 overflow-y-auto space-y-0.5"
+                >
                   {sim.serialLogs.length === 0 ? (
                     <p className="text-slate-400">
                       [코드 실행] 버튼을 누르면 시리얼 출력이 여기에 표시됩니다.

@@ -595,56 +595,56 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl h-[86vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A]">
+      <div className="w-[95vw] max-w-6xl h-[86vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A]">
         {/* Header */}
         <div className="px-5 py-3 bg-white border-b border-slate-200/80 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
-            <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">강사 수업 관리 스튜디오</h2>
-              <p className="text-[11px] text-slate-500">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="shrink-0">
+              <h2 className="text-sm font-bold text-[#0F172A] whitespace-nowrap">강사 수업 관리 스튜디오</h2>
+              <p className="hidden xl:block text-[11px] text-slate-500">
                 학교·날짜별 수업 편성과 학습 컨텐츠 라이브러리를 관리합니다.
               </p>
             </div>
             {/* Top-Level Mode Switcher: School/Date Schedules vs Content Library */}
-            <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200/80 text-xs font-semibold">
+            <div className="flex shrink-0 rounded-xl bg-slate-100 p-1 border border-slate-200/80 text-xs font-semibold">
               <button
                 onClick={() => setStudioMode('schedules')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   studioMode === 'schedules'
                     ? 'bg-[#02A2EC] text-white font-bold shadow-sm'
                     : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
-                <School className="w-3.5 h-3.5" />
+                <School className="w-3.5 h-3.5 whitespace-nowrap shrink-0" />
                 학교·날짜별 편성 ({schedules.length})
               </button>
               <button
                 onClick={() => setStudioMode('library')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   studioMode === 'library'
                     ? 'bg-[#02A2EC] text-white font-bold shadow-sm'
                     : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
-                <Library className="w-3.5 h-3.5" />
+                <Library className="w-3.5 h-3.5 whitespace-nowrap shrink-0" />
                 컨텐츠 라이브러리 ({lessons.length})
               </button>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={downloadLessonExcelTemplate}
               title="이론·루브릭·퀴즈·회로규칙을 한 번에 작성해 올릴 수 있는 엑셀(CSV) 양식 다운로드"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 text-xs font-semibold"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 text-xs font-semibold whitespace-nowrap shrink-0"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <FileSpreadsheet className="w-3.5 h-3.5 whitespace-nowrap shrink-0" />
               엑셀 양식
             </button>
             <label
               title="작성한 엑셀(CSV) 양식을 현재 선택된 차시에 한 번에 반영합니다"
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] text-xs font-semibold cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] border border-[#02A2EC]/40 text-[#0284C7] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
-              <FileUp className="w-3.5 h-3.5" />
+              <FileUp className="w-3.5 h-3.5 whitespace-nowrap shrink-0" />
               엑셀 업로드
               <input
                 type="file"
@@ -761,7 +761,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                   좌측에서 [+ 새 학교·날짜 수업 추가]를 눌러 수업을 편성해 보세요.
                 </div>
               ) : (
-                <div className="space-y-5 max-w-3xl">
+                <div className="space-y-5 max-w-4xl">
                   <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#E0F5FE]/60 border border-[#02A2EC]/30">
                     <div>
                       <div className="text-sm font-bold text-[#0F172A]">
@@ -849,7 +849,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                                 <div className="text-[10px] text-slate-400 truncate">
                                   {l.courseName || '기본 코스'}
                                 </div>
-                                <div className="font-semibold truncate">{l.title}</div>
+                                <div
+                                  title={l.title}
+                                  className="font-semibold line-clamp-2 leading-snug break-keep"
+                                >
+                                  {l.title}
+                                </div>
                               </div>
                             </button>
                           );
@@ -880,7 +885,12 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                                   <span className="w-5 h-5 rounded-full bg-[#E0F5FE] text-[#0284C7] font-bold flex items-center justify-center shrink-0">
                                     {idx + 1}
                                   </span>
-                                  <span className="font-semibold text-[#0F172A] truncate">{l.title}</span>
+                                  <span
+                                    title={l.title}
+                                    className="font-semibold text-[#0F172A] line-clamp-2 leading-snug break-keep"
+                                  >
+                                    {l.title}
+                                  </span>
                                 </div>
                                 <div className="flex items-center shrink-0">
                                   <button
@@ -957,7 +967,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         /* MODE B: Content Library Editor */
         <div className="flex flex-1 overflow-hidden">
           {/* Left sidebar: list of prepared lessons */}
-          <div className="w-64 border-r border-slate-200/80 bg-slate-50/70 flex flex-col shrink-0">
+          <div className="w-72 border-r border-slate-200/80 bg-slate-50/70 flex flex-col shrink-0">
             <div className="p-3 border-b border-slate-200/80">
               <button
                 onClick={() => {
@@ -994,33 +1004,30 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         : 'bg-slate-100/70 border-slate-200/60 text-slate-400 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-1">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleEnabled(l.id);
-                        }}
-                        title={enabled ? '오늘 수업 흐름에서 숨기기' : '오늘 수업 흐름에 포함하기'}
-                        className="mt-0.5 text-[#02A2EC] hover:text-[#0284C7] shrink-0"
-                      >
-                        {enabled ? (
-                          <CheckSquare className="w-3.5 h-3.5" />
-                        ) : (
-                          <Square className="w-3.5 h-3.5 text-slate-300" />
-                        )}
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1">
-                          <span
-                            className={`px-1.5 py-0.2 rounded border text-[9px] font-bold shrink-0 ${mMeta.badgeClass}`}
-                          >
-                            {mMeta.shortLabel}
-                          </span>
-                          <span className="text-[10px] text-[#0284C7] font-semibold truncate">
-                            {l.courseName || '기본 코스'}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold text-[#0F172A] truncate mt-0.5">{l.title}</div>
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleEnabled(l.id);
+                          }}
+                          title={enabled ? '오늘 수업 흐름에서 숨기기' : '오늘 수업 흐름에 포함하기'}
+                          className="text-[#02A2EC] hover:text-[#0284C7] shrink-0"
+                        >
+                          {enabled ? (
+                            <CheckSquare className="w-3.5 h-3.5" />
+                          ) : (
+                            <Square className="w-3.5 h-3.5 text-slate-300" />
+                          )}
+                        </button>
+                        <span
+                          className={`px-1.5 py-0.2 rounded border text-[9px] font-bold shrink-0 ${mMeta.badgeClass}`}
+                        >
+                          {mMeta.shortLabel}
+                        </span>
+                        <span className="text-[10px] text-[#0284C7] font-semibold truncate">
+                          {l.courseName || '기본 코스'}
+                        </span>
                       </div>
                       <div className="flex items-center shrink-0">
                         <button
@@ -1057,7 +1064,13 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                         </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 mt-1.5 pl-5 text-[10px] text-slate-500">
+                    <div
+                      title={l.title}
+                      className="text-xs font-bold text-[#0F172A] line-clamp-2 leading-snug break-keep mt-1.5"
+                    >
+                      {l.title}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-1.5 text-[10px] text-slate-500">
                       <span>규칙 {(l.rules || []).length}</span>
                       <span>·</span>
                       <span>이론 {(l.theory || []).length}</span>

@@ -86,6 +86,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   const [recordsMode, setRecordsMode] = useState<'supabase' | 'local'>('local');
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [recordFilterLesson, setRecordFilterLesson] = useState<string>('ALL');
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [collectNotice, setCollectNotice] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(Date.now());
@@ -168,6 +169,50 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
     return records.filter((r) => r.lesson_id === recordFilterLesson);
   }, [records, recordFilterLesson]);
 
+  const savedRecordKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const r of records) {
+      keys.add(`${r.student_id}::${r.lesson_id}`);
+    }
+    return keys;
+  }, [records]);
+
+  const { latestRecords, hiddenCountById } = useMemo(() => {
+    const groups = new Map<string, StudentSubmissionRecord[]>();
+    for (const rec of filteredRecords) {
+      const key = `${rec.student_id}::${rec.lesson_id}`;
+      const list = groups.get(key);
+      if (list) list.push(rec);
+      else groups.set(key, [rec]);
+    }
+    const latest: StudentSubmissionRecord[] = [];
+    const hiddenMap = new Map<string, number>();
+    for (const list of groups.values()) {
+      let best = list[0];
+      let bestTs = new Date(best.created_at).getTime();
+      for (let i = 1; i < list.length; i++) {
+        const ts = new Date(list[i].created_at).getTime();
+        if (ts > bestTs) {
+          best = list[i];
+          bestTs = ts;
+        }
+      }
+      latest.push(best);
+      if (list.length > 1) {
+        hiddenMap.set(best.id, list.length - 1);
+      }
+    }
+    latest.sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    return { latestRecords: latest, hiddenCountById: hiddenMap };
+  }, [filteredRecords]);
+
+  const displayedRecords = useMemo(
+    () => (showAllHistory ? filteredRecords : latestRecords),
+    [showAllHistory, filteredRecords, latestRecords]
+  );
+
   if (!isOpen) return null;
 
   const cfg = getSupabaseConfig();
@@ -195,7 +240,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-[#0F172A]">
+      <div className="w-full max-w-5xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-[#0F172A]">
         {/* Header */}
         <div className="px-5 py-3.5 bg-white border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -430,22 +475,28 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
                       <tr>
-                        <th className="px-3 py-2.5">학번 / 이름</th>
-                        <th className="px-3 py-2.5">현재 모듈</th>
-                        <th className="px-3 py-2.5">회로 판별</th>
-                        <th className="px-3 py-2.5">코드 상태</th>
-                        <th className="px-3 py-2.5">접속 / 실행</th>
-                        <th className="px-3 py-2.5 text-right">업데이트</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">학번 / 이름</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">현재 모듈</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">회로 판별</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">퀴즈</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">저장</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">코드 상태</th>
+                        <th className="px-3 py-2.5 whitespace-nowrap">접속 / 실행</th>
+                        <th className="px-3 py-2.5 text-right whitespace-nowrap">업데이트</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {studentList.map((stu) => {
                         const isOffline = stu.eventType === 'leave';
                         const isBehind = stu.lessonId !== currentLessonId;
+                        const hasQuiz = Boolean(stu.quizTotal && stu.quizTotal > 0);
+                        const isSaved =
+                          Boolean(stu.savedLessonIds?.includes(stu.lessonId)) ||
+                          savedRecordKeys.has(`${stu.studentId}::${stu.lessonId}`);
                         return (
                           <tr
                             key={stu.studentId}
@@ -454,7 +505,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                             <td className="px-3 py-2.5 font-semibold text-[#0F172A] whitespace-nowrap">
                               {stu.studentId} {stu.studentName}
                             </td>
-                            <td className="px-3 py-2.5">
+                            <td className="px-3 py-2.5 whitespace-nowrap">
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ${
                                   isBehind
@@ -489,6 +540,30 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                                     ({stu.passedRules}/{stu.totalRules})
                                   </span>
                                 </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {hasQuiz ? (
+                                <span className="font-semibold text-slate-700">
+                                  {stu.quizCorrect ?? 0}/{stu.quizTotal}{' '}
+                                  <span className="text-slate-400 font-normal">
+                                    ({stu.quizScore ?? 0}%)
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {isSaved ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  저장 완료
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-medium">
+                                  미저장
+                                </span>
                               )}
                             </td>
                             <td className="px-3 py-2.5 whitespace-nowrap">
@@ -551,6 +626,30 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     <option value="mod05-2-dry-alert">모듈 05-2: 기준치 미션</option>
                     <option value="mod07-my-crop-project">모듈 07: 개인 프로젝트</option>
                   </select>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHistory(false)}
+                      className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                        !showAllHistory
+                          ? 'bg-[#E0F5FE] text-[#0284C7]'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      최신만 보기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHistory(true)}
+                      className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                        showAllHistory
+                          ? 'bg-[#E0F5FE] text-[#0284C7]'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      전체 이력 (총 {filteredRecords.length}건)
+                    </button>
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   {session.role === 'teacher' && (
@@ -570,8 +669,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     새로고침
                   </button>
                   <button
-                    onClick={() => exportSubmissionsToCsv(filteredRecords, activeRoomCode)}
-                    disabled={filteredRecords.length === 0}
+                    onClick={() => exportSubmissionsToCsv(displayedRecords, activeRoomCode)}
+                    disabled={displayedRecords.length === 0}
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-[#2DD48F]/60 text-emerald-700 font-semibold disabled:opacity-40"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -580,7 +679,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                 </div>
               </div>
 
-              {filteredRecords.length === 0 ? (
+              {displayedRecords.length === 0 ? (
                 <div className="p-8 text-center rounded-xl bg-white border border-slate-200/80 text-slate-400">
                   아직 저장된 미션·프로젝트 기록이 없습니다. 학생이 미션에서 다음 단계로 이동(본인/강사 전환)하거나 강사가 [기록 일괄 수집]을 누르면 자동으로 기록됩니다.
                 </div>
@@ -589,66 +688,107 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
                       <tr>
-                        <th className="px-3 py-2">학번/이름</th>
-                        <th className="px-3 py-2">모듈</th>
-                        <th className="px-3 py-2">완성도</th>
-                        <th className="px-3 py-2">전환 · 코드 변경 요약</th>
-                        <th className="px-3 py-2">시각</th>
-                        <th className="px-3 py-2 text-right">회로</th>
+                        <th className="px-3 py-2 whitespace-nowrap">학번/이름</th>
+                        <th className="px-3 py-2 whitespace-nowrap">모듈</th>
+                        <th className="px-3 py-2 whitespace-nowrap">완성도</th>
+                        <th className="px-3 py-2 whitespace-nowrap">퀴즈</th>
+                        <th className="px-3 py-2 whitespace-nowrap">전환 · 코드 변경 요약</th>
+                        <th className="px-3 py-2 whitespace-nowrap">시각</th>
+                        <th className="px-3 py-2 text-right whitespace-nowrap">회로</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredRecords.map((rec) => (
-                        <tr key={rec.id} className="hover:bg-slate-50/70">
-                          <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
-                            {rec.student_id} {rec.student_name}
-                          </td>
-                          <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
-                            {shortLessonLabel(rec.lesson_title)}
-                          </td>
-                          <td className="px-3 py-2 whitespace-nowrap">
-                            <span
-                              className={`font-bold ${
-                                rec.has_short_circuit
-                                  ? 'text-rose-600'
-                                  : rec.score === 100
-                                  ? 'text-emerald-600'
-                                  : 'text-amber-600'
-                              }`}
+                      {displayedRecords.map((rec) => {
+                        const hiddenCount = !showAllHistory ? hiddenCountById.get(rec.id) ?? 0 : 0;
+                        const live = liveStudents[rec.student_id];
+                        const hasLiveMismatch = Boolean(
+                          live &&
+                            live.lessonId === rec.lesson_id &&
+                            (live.score !== rec.score ||
+                              live.hasShortCircuit !== rec.has_short_circuit)
+                        );
+                        return (
+                          <tr key={rec.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2 font-semibold text-[#0F172A] whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <span>
+                                  {rec.student_id} {rec.student_name}
+                                </span>
+                                {hiddenCount > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-medium">
+                                    +{hiddenCount}건 이력
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                              {shortLessonLabel(rec.lesson_title)}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <div className="flex flex-col items-start gap-1">
+                                <div>
+                                  <span
+                                    className={`font-bold ${
+                                      rec.has_short_circuit
+                                        ? 'text-rose-600'
+                                        : rec.score === 100
+                                        ? 'text-emerald-600'
+                                        : 'text-amber-600'
+                                    }`}
+                                  >
+                                    {rec.has_short_circuit ? '합선' : `${rec.score}%`}
+                                  </span>
+                                  <span className="text-slate-400 ml-1">
+                                    ({rec.passed_rules}/{rec.total_rules})
+                                  </span>
+                                </div>
+                                {hasLiveMismatch && live && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-semibold">
+                                    실시간 {live.hasShortCircuit ? '합선' : `${live.score}%`} · 갱신 필요
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              {rec.quiz_total > 0 ? (
+                                <span className="font-semibold text-slate-700">
+                                  {rec.quiz_correct}/{rec.quiz_total}{' '}
+                                  <span className="text-slate-400 font-normal">
+                                    ({rec.quiz_score}%)
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td
+                              className="px-3 py-2 text-slate-600 max-w-[260px] truncate font-mono text-[10px]"
+                              title={rec.reflection || rec.rubric_summary}
                             >
-                              {rec.has_short_circuit ? '합선' : `${rec.score}%`}
-                            </span>
-                            <span className="text-slate-400 ml-1">
-                              ({rec.passed_rules}/{rec.total_rules})
-                            </span>
-                          </td>
-                          <td
-                            className="px-3 py-2 text-slate-600 max-w-[260px] truncate font-mono text-[10px]"
-                            title={rec.reflection || rec.rubric_summary}
-                          >
-                            {rec.reflection || rec.rubric_summary || '-'}
-                          </td>
-                          <td className="px-3 py-2 text-slate-400 text-[11px] whitespace-nowrap">
-                            {new Date(rec.created_at).toLocaleTimeString('ko-KR', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              second: '2-digit',
-                            })}
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            <button
-                              onClick={() => {
-                                onInspectStudentCircuit(rec);
-                                onClose();
-                              }}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
-                            >
-                              <Eye className="w-3 h-3" />
-                              열기
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                              {rec.reflection || rec.rubric_summary || '-'}
+                            </td>
+                            <td className="px-3 py-2 text-slate-400 text-[11px] whitespace-nowrap">
+                              {new Date(rec.created_at).toLocaleTimeString('ko-KR', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit',
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                              <button
+                                onClick={() => {
+                                  onInspectStudentCircuit(rec);
+                                  onClose();
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
+                              >
+                                <Eye className="w-3 h-3" />
+                                열기
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

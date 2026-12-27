@@ -12,11 +12,15 @@ import {
   Usb,
   LogOut,
   CheckCircle2,
+  AlertTriangle,
+  Eye,
+  Loader2,
+  RotateCcw,
 } from 'lucide-react';
 import { DEFAULT_LESSONS } from './data/lessons';
-import { ClassSchedule, CropProfile, Lesson, PartDefinition, PlacedPart, SimulationState, StepRecord, Wire } from './types/circuit';
+import { ClassSchedule, CropProfile, CropResearch, Lesson, PartDefinition, PlacedPart, SimulationState, StepRecord, Wire } from './types/circuit';
 import { CROP_PRESETS } from './data/crops';
-import { getPartDefinition } from './parts/catalog';
+import { getPartDefinition, LED_PART_TYPES } from './parts/catalog';
 import {
   buildNetlist,
   evaluateHardwareState,
@@ -31,6 +35,7 @@ import {
   normalizeArduinoPin,
 } from './engine/arduinoRuntime';
 import {
+  applyProjectCommentHeader,
   composeCumulativeCode,
   evaluateStepRecord,
   isSaveTargetLessonId,
@@ -61,6 +66,21 @@ import {
 } from './engine/supabaseClassroom';
 
 const STUDENT_STATE_STORAGE_PREFIX = 'pico_student_state_v1:';
+const ACTIVE_STUDENT_SESSION_KEY = 'pico_active_student_session_v1';
+
+const EMPTY_CROP_RESEARCH: CropResearch = {
+  cropName: '',
+  cropSource: '',
+  moistureMin: '',
+  moistureMax: '',
+};
+
+interface ActiveStudentSessionMeta {
+  roomCode: string;
+  studentId: string;
+  studentName: string;
+  joinedAt: number;
+}
 
 interface SavedStudentSessionState {
   lessonId: string;
@@ -69,7 +89,89 @@ interface SavedStudentSessionState {
   code: string;
   stepStarterCode: string;
   stepRecords: Record<string, StepRecord>;
+  quizAnswers?: Record<string, number>;
+  cropResearch?: CropResearch;
+  simRuns?: number;
   updatedAt: number;
+}
+
+function getPartBox(part: PlacedPart, customParts: PartDefinition[]): { x: number; y: number; w: number; h: number } {
+  const def = getPartDefinition(part.type, customParts);
+  const rawW = def?.width ?? 60;
+  const rawH = def?.height ?? 60;
+  // FC-28 soil-moisture renders the YL-69 fork probe visually to the right (left: 74, width: 58, height: 158)
+  const baseW = part.type === 'soil-moisture' ? Math.max(rawW, 134) : rawW;
+  const baseH = part.type === 'soil-moisture' ? Math.max(rawH, 162) : rawH;
+  const scale = part.scale ?? 1;
+  const rot = (((part.rotation ?? 0) % 360) + 360) % 360;
+  const w = (rot === 90 || rot === 270 ? baseH : baseW) * scale;
+  const h = (rot === 90 || rot === 270 ? baseW : baseH) * scale;
+  const cx = part.x + baseW / 2;
+  const cy = part.y + baseH / 2;
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+function boxesOverlap(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+  pad = 14
+): boolean {
+  return !(
+    a.x + a.w + pad <= b.x ||
+    b.x + b.w + pad <= a.x ||
+    a.y + a.h + pad <= b.y ||
+    b.y + b.h + pad <= a.y
+  );
+}
+
+function findOpenCanvasSpot(
+  existingParts: PlacedPart[],
+  newDef: PartDefinition,
+  customParts: PartDefinition[]
+): { x: number; y: number } {
+  const existingBoxes = existingParts.map((p) => getPartBox(p, customParts));
+  const candidateZones: Array<{ xMin: number; xMax: number; yMin: number; yMax: number; stepX: number; stepY: number }> = [
+    // Right of Uno/breadboard (visible inside 1280x800 default viewport)
+    { xMin: 385, xMax: 640, yMin: 40, yMax: 490, stepX: 36, stepY: 36 },
+    // Below breadboard fallback
+    { xMin: 24, xMax: 640, yMin: 530, yMax: 690, stepX: 44, stepY: 44 },
+  ];
+
+  for (const zone of candidateZones) {
+    for (let y = zone.yMin; y <= zone.yMax; y += zone.stepY) {
+      for (let x = zone.xMin; x <= zone.xMax; x += zone.stepX) {
+        const cand = { x, y, w: newDef.width, h: newDef.height };
+        if (!existingBoxes.some((b) => boxesOverlap(cand, b, 12))) {
+          return { x, y };
+        }
+      }
+    }
+  }
+  return { x: 400 + (existingParts.length % 5) * 28, y: 535 + (existingParts.length % 3) * 32 };
+}
+
+function saveActiveStudentSessionMeta(meta: ActiveStudentSessionMeta | null) {
+  try {
+    if (meta) {
+      sessionStorage.setItem(ACTIVE_STUDENT_SESSION_KEY, JSON.stringify(meta));
+    } else {
+      sessionStorage.removeItem(ACTIVE_STUDENT_SESSION_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadActiveStudentSessionMeta(): ActiveStudentSessionMeta | null {
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_STUDENT_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveStudentSessionMeta;
+    if (parsed?.roomCode && parsed?.studentId && parsed?.studentName) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function getStudentStateKey(roomCode: string, studentId: string): string {
@@ -147,7 +249,7 @@ function decodeSharePayload(encoded: string): {
   return null;
 }
 
-const LESSONS_STORAGE_KEY = 'smartfarm_lessons_3session_v8';
+const LESSONS_STORAGE_KEY = 'smartfarm_lessons_3session_v11';
 const SCHEDULES_STORAGE_KEY = 'smartfarm_schedules_3session_v3';
 
 const DEFAULT_SCHEDULES: ClassSchedule[] = [
@@ -362,6 +464,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [teacherAuth, lessons, schedules]);
   const [showRightPanel, setShowRightPanel] = useState<boolean>(true);
+  const [showPartsSidebar, setShowPartsSidebar] = useState<boolean>(true);
   const [classroomModalOpen, setClassroomModalOpen] = useState<boolean>(false);
   const [hardwareModalOpen, setHardwareModalOpen] = useState<boolean>(false);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>('disconnected');
@@ -390,11 +493,31 @@ export default function App() {
   });
   const [isDemoPreview, setIsDemoPreview] = useState<boolean>(false);
   const [isDemoLive, setIsDemoLive] = useState<boolean>(true);
-  const [teacherDemoLive, setTeacherDemoLive] = useState<boolean>(true);
+  const [teacherDemoLive, setTeacherDemoLive] = useState<boolean>(false);
   const [liveStudents, setLiveStudents] = useState<Record<string, StudentLiveStatus>>({});
   const [autoSaveNotice, setAutoSaveNotice] = useState<string | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
+  const [floatingToast, setFloatingToast] = useState<{
+    message: string;
+    kind: 'success' | 'warning' | 'error' | 'info';
+  } | null>(null);
+  const floatingToastTimerRef = useRef<number | null>(null);
+  const [isSavingProject, setIsSavingProject] = useState<boolean>(false);
+  const [savedLessonIds, setSavedLessonIds] = useState<string[]>([]);
+  const [lastSavedAt, setLastSavedAt] = useState<number | undefined>(undefined);
+  const [cropResearch, setCropResearch] = useState<CropResearch>(EMPTY_CROP_RESEARCH);
+  const [inspectingStudent, setInspectingStudent] = useState<{
+    record: StudentSubmissionRecord;
+    teacherBackup: {
+      lessonId: string;
+      parts: PlacedPart[];
+      wires: Wire[];
+      code: string;
+      stepStarterCode: string;
+    };
+  } | null>(null);
   const channelRef = useRef<ClassroomRealtimeChannel | null>(null);
+  const joinHandshakeCancelRef = useRef<(() => void) | null>(null);
   const simRunsRef = useRef<number>(0);
   const [customParts, setCustomParts] = useState<PartDefinition[]>([]);
   const [parts, setParts] = useState<PlacedPart[]>(currentLesson.initialParts);
@@ -472,7 +595,15 @@ export default function App() {
   cropGrowthRef.current = cropGrowth;
   const quizAnswersRef = useRef(quizAnswers);
   quizAnswersRef.current = quizAnswers;
-  const stopSimulationRef = useRef<() => void>(() => {});
+  const cropResearchRef = useRef(cropResearch);
+  cropResearchRef.current = cropResearch;
+  const savedLessonIdsRef = useRef(savedLessonIds);
+  savedLessonIdsRef.current = savedLessonIds;
+  const lastSavedAtRef = useRef(lastSavedAt);
+  lastSavedAtRef.current = lastSavedAt;
+  const inspectingStudentRef = useRef(inspectingStudent);
+  inspectingStudentRef.current = inspectingStudent;
+  const stopSimulationRef = useRef<(options?: { clearLogs?: boolean }) => void>(() => {});
   const transitionToLessonRef = useRef<
     (targetLessonId: string, trigger: 'self' | 'teacher' | 'sync') => void
   >(() => {});
@@ -521,6 +652,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const showFloatingToast = useCallback(
+    (message: string, kind: 'success' | 'warning' | 'error' | 'info' = 'info', durationMs = 3600) => {
+      setFloatingToast({ message, kind });
+      if (floatingToastTimerRef.current !== null) {
+        window.clearTimeout(floatingToastTimerRef.current);
+      }
+      floatingToastTimerRef.current = window.setTimeout(() => {
+        setFloatingToast(null);
+      }, durationMs);
+    },
+    []
+  );
+
   const showAutoSaveToast = useCallback((msg: string) => {
     setAutoSaveNotice(msg);
     if (autoSaveTimerRef.current !== null) {
@@ -532,10 +676,22 @@ export default function App() {
   }, []);
 
   const disconnectChannel = useCallback(() => {
+    if (joinHandshakeCancelRef.current) {
+      joinHandshakeCancelRef.current();
+      joinHandshakeCancelRef.current = null;
+    }
     if (channelRef.current) {
       channelRef.current.disconnect();
       channelRef.current = null;
     }
+  }, []);
+
+  const computeQuizMetrics = useCallback((lesson: Lesson, answers: Record<string, number>) => {
+    const quizList = lesson.quiz || [];
+    const quizTotal = quizList.length;
+    const quizCorrect = quizList.filter((q) => answers[q.id] === q.answerIndex).length;
+    const quizScore = quizTotal > 0 ? Math.round((quizCorrect / quizTotal) * 100) : 0;
+    return { quizCorrect, quizTotal, quizScore };
   }, []);
 
   const emitStudentStatus = useCallback(
@@ -550,6 +706,7 @@ export default function App() {
         customPartsRef.current
       );
       const diff = summarizeCodeDiff(stepStarterCodeRef.current, codeRef.current);
+      const qm = computeQuizMetrics(lesson, quizAnswersRef.current);
       channelRef.current.broadcastStudentStatus({
         studentId: sess.studentId,
         studentName: sess.studentName,
@@ -562,14 +719,19 @@ export default function App() {
         codeModified: diff.changedCount > 0,
         codeChangedLines: diff.changedCount,
         isRunning: simRunningRef.current,
+        quizCorrect: qm.quizCorrect,
+        quizTotal: qm.quizTotal,
+        quizScore: qm.quizScore,
+        savedLessonIds: savedLessonIdsRef.current,
+        lastSavedAt: lastSavedAtRef.current,
         eventType,
         updatedAt: Date.now(),
       });
     },
-    []
+    [computeQuizMetrics]
   );
 
-  // Persist student's latest workspace in sessionStorage so rejoin/refresh keeps wiring & code
+  // Persist student's latest workspace in sessionStorage so rejoin/refresh keeps wiring, code & quiz
   useEffect(() => {
     if (classroomSession.role !== 'student' || !classroomSession.roomCode || !classroomSession.studentId) {
       return;
@@ -582,6 +744,9 @@ export default function App() {
         code,
         stepStarterCode,
         stepRecords,
+        quizAnswers,
+        cropResearch,
+        simRuns: simRunsRef.current,
         updatedAt: Date.now(),
       });
     }, 350);
@@ -596,7 +761,32 @@ export default function App() {
     code,
     stepStarterCode,
     stepRecords,
+    quizAnswers,
+    cropResearch,
   ]);
+
+  // Synchronous flush on refresh/unload so recent edits aren't lost in the 350ms debounce window
+  useEffect(() => {
+    if (classroomSession.role !== 'student') return;
+    const flushState = () => {
+      const sess = classroomSessionRef.current;
+      if (sess.role !== 'student' || !sess.roomCode || !sess.studentId) return;
+      persistStudentState(sess.roomCode, sess.studentId, {
+        lessonId: currentLessonIdRef.current,
+        parts: partsRef.current,
+        wires: wiresRef.current,
+        code: codeRef.current,
+        stepStarterCode: stepStarterCodeRef.current,
+        stepRecords: stepRecordsRef.current,
+        quizAnswers: quizAnswersRef.current,
+        cropResearch: cropResearchRef.current,
+        simRuns: simRunsRef.current,
+        updatedAt: Date.now(),
+      });
+    };
+    window.addEventListener('beforeunload', flushState);
+    return () => window.removeEventListener('beforeunload', flushState);
+  }, [classroomSession.role]);
 
   // Periodically send live student status updates to the teacher dashboard
   useEffect(() => {
@@ -613,6 +803,8 @@ export default function App() {
     wires,
     code,
     sim.isRunning,
+    quizAnswers,
+    savedLessonIds,
     emitStudentStatus,
   ]);
 
@@ -632,6 +824,7 @@ export default function App() {
   const broadcastTeacherLessonChange = useCallback((lessonId: string) => {
     if (classroomSessionRef.current.role !== 'teacher') return;
     if (!isDemoLiveRef.current) return;
+    if (inspectingStudentRef.current) return;
     channelRef.current?.broadcastTeacherState({
       lessonId,
       isDemoLive: true,
@@ -715,125 +908,276 @@ export default function App() {
     ch.connect();
   };
 
-  const handleJoinStudentRoom = (roomCode: string, studentId: string, studentName: string) => {
-    disconnectChannel();
-    setIsTeacherMode(false);
-    setClassroomModalOpen(false);
-    setTeacherDemoLive(true);
+  const handleJoinStudentRoom = useCallback(
+    async (
+      roomCode: string,
+      studentId: string,
+      studentName: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      disconnectChannel();
+      setIsTeacherMode(false);
+      setClassroomModalOpen(false);
+      setTeacherDemoLive(false);
 
-    // Restore previous session work if student left/refreshed and came back
-    const saved = loadSavedStudentState(roomCode, studentId);
-    if (saved) {
-      if (lessonsRef.current.some((l) => l.id === saved.lessonId)) {
-        setCurrentLessonId(saved.lessonId);
-        currentLessonIdRef.current = saved.lessonId;
-      }
-      if (Array.isArray(saved.parts) && saved.parts.length > 0) {
-        setParts(saved.parts);
-        partsRef.current = saved.parts;
-      }
-      if (Array.isArray(saved.wires)) {
-        setWires(saved.wires);
-        wiresRef.current = saved.wires;
-      }
-      if (typeof saved.code === 'string') {
-        setCode(saved.code);
-        codeRef.current = saved.code;
-      }
-      if (typeof saved.stepStarterCode === 'string') {
-        setStepStarterCode(saved.stepStarterCode);
-        stepStarterCodeRef.current = saved.stepStarterCode;
-      }
-      if (saved.stepRecords && typeof saved.stepRecords === 'object') {
-        setStepRecords(saved.stepRecords);
-        stepRecordsRef.current = saved.stepRecords;
-      }
-    }
+      // Restore previous session work if student left/refreshed and came back
+      const saved = loadSavedStudentState(roomCode, studentId);
+      const restoredLessonId =
+        saved && lessonsRef.current.some((l) => l.id === saved.lessonId)
+          ? saved.lessonId
+          : currentLessonIdRef.current;
+      const restoredParts =
+        saved && Array.isArray(saved.parts) && saved.parts.length > 0
+          ? saved.parts
+          : partsRef.current;
+      const restoredWires =
+        saved && Array.isArray(saved.wires) ? saved.wires : wiresRef.current;
+      const restoredCode =
+        saved && typeof saved.code === 'string' ? saved.code : codeRef.current;
+      const restoredStarter =
+        saved && typeof saved.stepStarterCode === 'string'
+          ? saved.stepStarterCode
+          : stepStarterCodeRef.current;
+      const restoredQuiz =
+        saved && saved.quizAnswers && typeof saved.quizAnswers === 'object'
+          ? saved.quizAnswers
+          : quizAnswersRef.current;
 
-    const sendJoin = () => {
-      const lesson =
-        lessonsRef.current.find((l) => l.id === currentLessonIdRef.current) ||
-        currentLessonRef.current;
-      const val = validateCircuit(
-        partsRef.current,
-        wiresRef.current,
-        lesson.rules,
-        customPartsRef.current
-      );
-      const diff = summarizeCodeDiff(stepStarterCodeRef.current, codeRef.current);
-      ch.broadcastStudentStatus({
-        studentId,
-        studentName,
-        lessonId: lesson.id,
-        lessonTitle: lesson.title,
-        score: val.score,
-        passedRules: val.passedRules,
-        totalRules: val.totalRules,
-        hasShortCircuit: val.hasShortCircuit,
-        codeModified: diff.changedCount > 0,
-        codeChangedLines: diff.changedCount,
-        isRunning: simRunningRef.current,
-        eventType: 'join',
-        updatedAt: Date.now(),
+      return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+        let settled = false;
+        const retryTimers: number[] = [];
+        let timeoutId: number | null = null;
+
+        const clearTimers = () => {
+          retryTimers.forEach((id) => window.clearTimeout(id));
+          retryTimers.length = 0;
+          if (timeoutId !== null) {
+            window.clearTimeout(timeoutId);
+            timeoutId = null;
+          }
+        };
+
+        const cancelHandshake = () => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          resolve({ ok: false, error: '__CANCELLED__' });
+        };
+        joinHandshakeCancelRef.current = cancelHandshake;
+
+        const applyRestoredState = () => {
+          if (saved) {
+            if (lessonsRef.current.some((l) => l.id === saved.lessonId)) {
+              setCurrentLessonId(saved.lessonId);
+              currentLessonIdRef.current = saved.lessonId;
+            }
+            if (Array.isArray(saved.parts) && saved.parts.length > 0) {
+              setParts(saved.parts);
+              partsRef.current = saved.parts;
+            }
+            if (Array.isArray(saved.wires)) {
+              setWires(saved.wires);
+              wiresRef.current = saved.wires;
+            }
+            if (typeof saved.code === 'string') {
+              setCode(saved.code);
+              codeRef.current = saved.code;
+            }
+            if (typeof saved.stepStarterCode === 'string') {
+              setStepStarterCode(saved.stepStarterCode);
+              stepStarterCodeRef.current = saved.stepStarterCode;
+            }
+            if (saved.stepRecords && typeof saved.stepRecords === 'object') {
+              setStepRecords(saved.stepRecords);
+              stepRecordsRef.current = saved.stepRecords;
+            }
+            if (saved.quizAnswers && typeof saved.quizAnswers === 'object') {
+              setQuizAnswers(saved.quizAnswers);
+              quizAnswersRef.current = saved.quizAnswers;
+            }
+            if (saved.cropResearch && typeof saved.cropResearch === 'object') {
+              setCropResearch(saved.cropResearch);
+              cropResearchRef.current = saved.cropResearch;
+            }
+            if (typeof saved.simRuns === 'number') {
+              simRunsRef.current = saved.simRuns;
+            }
+          }
+        };
+
+        const sendJoinPing = () => {
+          const lesson =
+            lessonsRef.current.find((l) => l.id === restoredLessonId) ||
+            currentLessonRef.current;
+          const val = validateCircuit(
+            restoredParts,
+            restoredWires,
+            lesson.rules,
+            customPartsRef.current
+          );
+          const diff = summarizeCodeDiff(restoredStarter, restoredCode);
+          const qm = computeQuizMetrics(lesson, restoredQuiz);
+          ch.broadcastStudentStatus({
+            studentId,
+            studentName,
+            lessonId: lesson.id,
+            lessonTitle: lesson.title,
+            score: val.score,
+            passedRules: val.passedRules,
+            totalRules: val.totalRules,
+            hasShortCircuit: val.hasShortCircuit,
+            codeModified: diff.changedCount > 0,
+            codeChangedLines: diff.changedCount,
+            isRunning: simRunningRef.current,
+            quizCorrect: qm.quizCorrect,
+            quizTotal: qm.quizTotal,
+            quizScore: qm.quizScore,
+            savedLessonIds: savedLessonIdsRef.current,
+            lastSavedAt: lastSavedAtRef.current,
+            eventType: 'join',
+            updatedAt: Date.now(),
+          });
+        };
+
+        const ch = new ClassroomRealtimeChannel(
+          roomCode,
+          {
+            onTeacherState: (payload: TeacherStatePayload) => {
+              // First valid response from active teacher room confirms room exists
+              if (!settled) {
+                settled = true;
+                clearTimers();
+                joinHandshakeCancelRef.current = null;
+                applyRestoredState();
+                setTeacherDemoLive(payload.isDemoLive);
+
+                const nextSession: ClassroomSession = {
+                  role: 'student',
+                  roomCode,
+                  studentId,
+                  studentName,
+                  isConnected: true,
+                };
+                classroomSessionRef.current = nextSession;
+                setClassroomSession(nextSession);
+                saveActiveStudentSessionMeta({
+                  roomCode,
+                  studentId,
+                  studentName,
+                  joinedAt: Date.now(),
+                });
+
+                if (
+                  payload.lessonId &&
+                  payload.lessonId !== currentLessonIdRef.current &&
+                  (payload.reason === 'sync_reply' ||
+                    payload.reason === 'room_open' ||
+                    (payload.reason === 'lesson_change' && payload.isDemoLive))
+                ) {
+                  const trigger = payload.reason === 'lesson_change' ? 'teacher' : 'sync';
+                  transitionToLessonRef.current(payload.lessonId, trigger);
+                }
+
+                resolve({ ok: true });
+                return;
+              }
+
+              setTeacherDemoLive(payload.isDemoLive);
+              const shouldMove =
+                payload.lessonId &&
+                payload.lessonId !== currentLessonIdRef.current &&
+                (payload.reason === 'sync_reply' ||
+                  payload.reason === 'room_open' ||
+                  (payload.reason === 'lesson_change' && payload.isDemoLive));
+
+              if (shouldMove) {
+                const trigger = payload.reason === 'lesson_change' ? 'teacher' : 'sync';
+                transitionToLessonRef.current(payload.lessonId, trigger);
+              }
+            },
+            onCollectRequest: (req) => {
+              const lesson = currentLessonRef.current;
+              if (!req.onlySaveTargets || isSaveTargetLessonId(lesson.id)) {
+                void saveSnapshotRef.current('일괄수집', lesson);
+              }
+            },
+          },
+          (connected) => {
+            if (settled) {
+              setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
+            }
+            if (connected && !settled) {
+              sendJoinPing();
+              retryTimers.push(window.setTimeout(() => !settled && sendJoinPing(), 900));
+              retryTimers.push(window.setTimeout(() => !settled && sendJoinPing(), 1800));
+            }
+          }
+        );
+
+        channelRef.current = ch;
+        ch.connect();
+
+        timeoutId = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          clearTimers();
+          joinHandshakeCancelRef.current = null;
+          if (channelRef.current === ch) {
+            channelRef.current = null;
+          }
+          ch.disconnect();
+          resolve({
+            ok: false,
+            error: '없는 수업 코드입니다. 선생님께 수업 코드를 확인한 뒤 다시 입력해 주세요.',
+          });
+        }, 2800);
       });
-    };
+    },
+    [computeQuizMetrics, disconnectChannel]
+  );
 
-    const ch = new ClassroomRealtimeChannel(
-      roomCode,
-      {
-        onTeacherState: (payload: TeacherStatePayload) => {
-          setTeacherDemoLive(payload.isDemoLive);
-          // Late join / rejoin sync ALWAYS moves student to teacher's active module (even if demo broadcast is OFF).
-          // During class, when teacher is actively broadcasting (isDemoLive=true), lesson changes force-move all students.
-          const shouldMove =
-            payload.lessonId &&
-            payload.lessonId !== currentLessonIdRef.current &&
-            (payload.reason === 'sync_reply' ||
-              payload.reason === 'room_open' ||
-              (payload.reason === 'lesson_change' && payload.isDemoLive));
+  // Auto-rejoin active student session on F5 refresh (tab-scoped sessionStorage, StrictMode-safe)
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#share=')) return;
+    if (
+      window.location.pathname === '/teacher' ||
+      hash === '#teacher' ||
+      new URLSearchParams(window.location.search).get('role') === 'teacher'
+    ) {
+      return;
+    }
+    const meta = loadActiveStudentSessionMeta();
+    if (!meta) return;
 
-          if (shouldMove) {
-            const trigger = payload.reason === 'lesson_change' ? 'teacher' : 'sync';
-            transitionToLessonRef.current(payload.lessonId, trigger);
-          }
-        },
-        onCollectRequest: (req) => {
-          const lesson = currentLessonRef.current;
-          if (!req.onlySaveTargets || isSaveTargetLessonId(lesson.id)) {
-            void saveSnapshotRef.current('일괄수집', lesson);
-          }
-        },
-      },
-      (connected) => {
-        setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
-        if (connected) {
-          sendJoin();
-          // Second join ping shortly after connect in case Phoenix phx_join completes async
-          window.setTimeout(sendJoin, 900);
-        }
+    let cancelled = false;
+    void handleJoinStudentRoom(meta.roomCode, meta.studentId, meta.studentName).then((res) => {
+      if (cancelled || res.error === '__CANCELLED__') return;
+      if (res.ok) {
+        navigateTo('workspace');
+        showFloatingToast(`방 ${meta.roomCode}에 다시 연결되었습니다.`, 'info', 2600);
+      } else {
+        saveActiveStudentSessionMeta(null);
+        showFloatingToast('이전 수업 방이 종료되어 입장 화면으로 돌아왔습니다.', 'warning', 4000);
       }
-    );
-    channelRef.current = ch;
-    const nextSession: ClassroomSession = {
-      role: 'student',
-      roomCode,
-      studentId,
-      studentName,
-      isConnected: false,
+    });
+    return () => {
+      cancelled = true;
     };
-    classroomSessionRef.current = nextSession;
-    setClassroomSession(nextSession);
-    ch.connect();
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLeaveRoom = () => {
     if (classroomSessionRef.current.role === 'student') {
       emitStudentStatus('leave');
+      saveActiveStudentSessionMeta(null);
     }
     disconnectChannel();
     setLiveStudents({});
+    setInspectingStudent(null);
+    setSavedLessonIds([]);
+    setLastSavedAt(undefined);
     setIsDemoLive(true);
-    setTeacherDemoLive(true);
+    setTeacherDemoLive(false);
     setClassroomSession({
       role: 'none',
       roomCode: '',
@@ -873,73 +1217,107 @@ export default function App() {
       const sess = classroomSessionRef.current;
       if (sess.role !== 'student') return;
 
-      const targetLesson = lessonOverride || currentLessonRef.current;
-      const currentCode = codeRef.current;
-      const starter = stepStarterCodeRef.current;
-      const currentParts = partsRef.current;
-      const currentWires = wiresRef.current;
-      const val = validateCircuit(
-        currentParts,
-        currentWires,
-        targetLesson.rules,
-        customPartsRef.current
-      );
-      const diff = summarizeCodeDiff(starter, currentCode);
+      const isManualComplete = triggerLabel === '본인완료';
+      if (isManualComplete) setIsSavingProject(true);
 
-      const quizList = targetLesson.quiz || [];
-      const quizTotal = quizList.length;
-      const quizCorrect = quizList.filter((q) => quizAnswersRef.current[q.id] === q.answerIndex).length;
-      const quizScore = quizTotal > 0 ? Math.round((quizCorrect / quizTotal) * 100) : 100;
-      const combinedAvg =
-        quizTotal > 0 ? Math.round((val.score + quizScore) / 2) : val.score;
-      const rubricLevel: '상' | '중' | '하' =
-        !val.hasShortCircuit && combinedAvg >= 85
-          ? '상'
-          : combinedAvg >= 50
-          ? '중'
-          : '하';
+      try {
+        const targetLesson = lessonOverride || currentLessonRef.current;
+        const currentCode = codeRef.current;
+        const starter = stepStarterCodeRef.current;
+        const currentParts = partsRef.current;
+        const currentWires = wiresRef.current;
+        const val = validateCircuit(
+          currentParts,
+          currentWires,
+          targetLesson.rules,
+          customPartsRef.current
+        );
+        const diff = summarizeCodeDiff(starter, currentCode);
 
-      const crop = cropProfileRef.current;
-      const summaryParts = [
-        `[${triggerLabel}]`,
-        `[${targetLesson.title}] 회로 완성도 ${val.score}%(${val.passedRules}/${val.totalRules})${val.hasShortCircuit ? ' [합선]' : ''}`,
-        `코드변경 ${diff.changedCount}줄`,
-        quizTotal > 0 ? `퀴즈 ${quizCorrect}/${quizTotal}(${quizScore}%)` : null,
-        targetLesson.id === 'mod07-my-crop-project'
-          ? `작물 '${crop.name}'(${crop.soilMoistureMin}~${crop.soilMoistureMax}%, 성장도 ${cropGrowthRef.current}%)`
-          : null,
-        `시뮬레이션 ${simRunsRef.current}회, 수준 '${rubricLevel}'.`,
-      ].filter(Boolean);
+        const quizList = targetLesson.quiz || [];
+        const quizTotal = quizList.length;
+        const quizCorrect = quizList.filter((q) => quizAnswersRef.current[q.id] === q.answerIndex).length;
+        const quizScore = quizTotal > 0 ? Math.round((quizCorrect / quizTotal) * 100) : 100;
+        const combinedAvg =
+          quizTotal > 0 ? Math.round((val.score + quizScore) / 2) : val.score;
+        const rubricLevel: '상' | '중' | '하' =
+          !val.hasShortCircuit && combinedAvg >= 85
+            ? '상'
+            : combinedAvg >= 50
+            ? '중'
+            : '하';
 
-      const diffNote = `[${triggerLabel}] ${diff.summary}`;
+        const crop = cropProfileRef.current;
+        const research = cropResearchRef.current;
+        const researchDesc = research.cropName.trim()
+          ? `작물 '${research.cropName.trim()}'(${research.moistureMin.trim() || '?'}~${research.moistureMax.trim() || '?'}%, 출처: ${research.cropSource.trim() || '미입력'})`
+          : `작물 '${crop.name}'(${crop.soilMoistureMin}~${crop.soilMoistureMax}%, 성장도 ${cropGrowthRef.current}%)`;
 
-      const res = await submitStudentRecord({
-        room_code: sess.roomCode || 'DEFAULT',
-        student_id: sess.studentId || '00000',
-        student_name: sess.studentName || '미입력',
-        lesson_id: targetLesson.id,
-        lesson_title: targetLesson.title,
-        score: val.score,
-        passed_rules: val.passedRules,
-        total_rules: val.totalRules,
-        has_short_circuit: val.hasShortCircuit,
-        sim_runs: simRunsRef.current,
-        quiz_score: quizScore,
-        quiz_correct: quizCorrect,
-        quiz_total: quizTotal,
-        rubric_level: rubricLevel,
-        rubric_summary: summaryParts.join(' '),
-        reflection: diffNote,
-        code: currentCode,
-        parts_json: currentParts,
-        wires_json: currentWires,
-      });
+        const summaryParts = [
+          `[${triggerLabel}]`,
+          `[${targetLesson.title}] 회로 완성도 ${val.score}%(${val.passedRules}/${val.totalRules})${val.hasShortCircuit ? ' [합선]' : ''}`,
+          `코드변경 ${diff.changedCount}줄`,
+          quizTotal > 0 ? `퀴즈 ${quizCorrect}/${quizTotal}(${quizScore}%)` : null,
+          targetLesson.id === 'mod07-my-crop-project' ? researchDesc : null,
+          `시뮬레이션 ${simRunsRef.current}회, 수준 '${rubricLevel}'.`,
+        ].filter(Boolean);
 
-      if (res.ok) {
-        showAutoSaveToast(`자동 저장 완료 (${targetLesson.title.split('.')[0]} · ${triggerLabel})`);
+        const diffNote = `[${triggerLabel}] ${diff.summary}`;
+
+        const res = await submitStudentRecord({
+          room_code: sess.roomCode || 'DEFAULT',
+          student_id: sess.studentId || '00000',
+          student_name: sess.studentName || '미입력',
+          lesson_id: targetLesson.id,
+          lesson_title: targetLesson.title,
+          score: val.score,
+          passed_rules: val.passedRules,
+          total_rules: val.totalRules,
+          has_short_circuit: val.hasShortCircuit,
+          sim_runs: simRunsRef.current,
+          quiz_score: quizScore,
+          quiz_correct: quizCorrect,
+          quiz_total: quizTotal,
+          rubric_level: rubricLevel,
+          rubric_summary: summaryParts.join(' '),
+          reflection: diffNote,
+          code: currentCode,
+          parts_json: currentParts,
+          wires_json: currentWires,
+        });
+
+        if (res.ok) {
+          const ts = Date.now();
+          const nextSavedIds = Array.from(new Set([...savedLessonIdsRef.current, targetLesson.id]));
+          savedLessonIdsRef.current = nextSavedIds;
+          lastSavedAtRef.current = ts;
+          setSavedLessonIds(nextSavedIds);
+          setLastSavedAt(ts);
+          emitStudentStatus('update');
+
+          if (isManualComplete) {
+            const quizText = quizTotal > 0 ? ` · 퀴즈 ${quizCorrect}/${quizTotal}` : '';
+            showFloatingToast(
+              `저장 완료! (회로 ${val.hasShortCircuit ? '합선' : `${val.score}%`}${quizText})`,
+              'success',
+              4000
+            );
+            showAutoSaveToast(`저장 완료 (${targetLesson.title.split('.')[0]})`);
+          } else {
+            showAutoSaveToast(`자동 저장 완료 (${targetLesson.title.split('.')[0]} · ${triggerLabel})`);
+          }
+        } else if (isManualComplete) {
+          showFloatingToast(
+            `저장에 실패했습니다: ${res.error || '네트워크 상태를 확인해 주세요.'}`,
+            'error',
+            4500
+          );
+        }
+      } finally {
+        if (isManualComplete) setIsSavingProject(false);
       }
     },
-    [showAutoSaveToast]
+    [emitStudentStatus, showAutoSaveToast, showFloatingToast]
   );
 
   saveSnapshotRef.current = saveStudentStepSnapshot;
@@ -950,22 +1328,65 @@ export default function App() {
   };
 
   const handleInspectStudentCircuit = (record: StudentSubmissionRecord) => {
-    stopSimulation();
+    stopSimulation({ clearLogs: true });
+    setInspectingStudent((prev) => ({
+      record,
+      teacherBackup: prev?.teacherBackup ?? {
+        lessonId: currentLessonIdRef.current,
+        parts: partsRef.current.map((p) => ({ ...p })),
+        wires: wiresRef.current.map((w) => ({ ...w })),
+        code: codeRef.current,
+        stepStarterCode: stepStarterCodeRef.current,
+      },
+    }));
     if (lessons.some((l) => l.id === record.lesson_id)) {
       setCurrentLessonId(record.lesson_id);
+      currentLessonIdRef.current = record.lesson_id;
     }
-    if (Array.isArray(record.parts_json)) setParts(record.parts_json);
-    if (Array.isArray(record.wires_json)) setWires(record.wires_json);
-    if (typeof record.code === 'string') setCode(record.code);
+    if (Array.isArray(record.parts_json)) {
+      setParts(record.parts_json);
+      partsRef.current = record.parts_json;
+    }
+    if (Array.isArray(record.wires_json)) {
+      setWires(record.wires_json);
+      wiresRef.current = record.wires_json;
+    }
+    if (typeof record.code === 'string') {
+      setCode(record.code);
+      codeRef.current = record.code;
+    }
+  };
+
+  const handleExitInspectStudentCircuit = (reopenDashboard = false) => {
+    const snap = inspectingStudentRef.current;
+    if (!snap) return;
+    stopSimulation({ clearLogs: true });
+    const bk = snap.teacherBackup;
+    setCurrentLessonId(bk.lessonId);
+    currentLessonIdRef.current = bk.lessonId;
+    setParts(bk.parts);
+    partsRef.current = bk.parts;
+    setWires(bk.wires);
+    wiresRef.current = bk.wires;
+    setCode(bk.code);
+    codeRef.current = bk.code;
+    setStepStarterCode(bk.stepStarterCode);
+    stepStarterCodeRef.current = bk.stepStarterCode;
+    setInspectingStudent(null);
+    if (reopenDashboard) {
+      setClassroomModalOpen(true);
+    }
+    showFloatingToast('내 시연 회로로 복귀했습니다.', 'info', 2400);
   };
 
   const handleActivateSchedule = (schedule: ClassSchedule) => {
     setActiveScheduleId(schedule.id);
+    setInspectingStudent(null);
     const firstId = schedule.lessonIds[0];
     if (firstId) {
       const firstLesson = lessons.find((l) => l.id === firstId);
       if (firstLesson) {
-        stopSimulation();
+        stopSimulation({ clearLogs: true });
         setCurrentLessonId(firstLesson.id);
         currentLessonIdRef.current = firstLesson.id;
         setParts(firstLesson.initialParts.map((p) => ({ ...p })));
@@ -992,7 +1413,7 @@ export default function App() {
   // Keeps existing student wires strictly intact, adds missing parts across jumped steps,
   // preserves mission code edits via composeCumulativeCode, and auto-saves mission/project steps.
   const transitionToLesson = useCallback(
-    (lessonId: string, trigger: 'self' | 'teacher' | 'sync') => {
+    (lessonId: string, trigger: 'self' | 'teacher' | 'sync', allowBackward = false) => {
       const allLessons = lessonsRef.current;
       const next = allLessons.find((l) => l.id === lessonId);
       if (!next) return;
@@ -1002,13 +1423,14 @@ export default function App() {
 
       const currIdx = allLessons.findIndex((l) => l.id === curr.id);
       const nextIdx = allLessons.findIndex((l) => l.id === next.id);
+      const isBackward = nextIdx !== -1 && currIdx !== -1 && nextIdx < currIdx;
 
-      // Self navigation stays forward-only during class; teacher/sync follows teacher's active module
-      if (trigger === 'self' && nextIdx !== -1 && currIdx !== -1 && nextIdx <= currIdx) {
+      // Self navigation stays forward-only for students; teachers may revisit past modules freely
+      if (trigger === 'self' && !allowBackward && nextIdx !== -1 && currIdx !== -1 && nextIdx <= currIdx) {
         return;
       }
 
-      stopSimulationRef.current();
+      stopSimulationRef.current({ clearLogs: true });
 
       const currentCode = codeRef.current;
       const currentStarter = stepStarterCodeRef.current;
@@ -1038,7 +1460,7 @@ export default function App() {
       setStepRecords(updatedRecords);
       stepRecordsRef.current = updatedRecords;
 
-      // 3. Keep existing parts and add missing parts introduced between current and target module
+      // 3. Keep existing parts and add missing parts introduced between current and target module (avoid AABB overlaps)
       const rangeStart = nextIdx > currIdx && currIdx >= 0 ? currIdx + 1 : 0;
       const rangeEnd = nextIdx >= 0 ? nextIdx : 0;
       const rangeLessons =
@@ -1049,22 +1471,42 @@ export default function App() {
       setParts((prevParts) => {
         const existingIds = new Set(prevParts.map((p) => p.id));
         const existingTypes = new Set(prevParts.map((p) => p.type));
-        const additions: PlacedPart[] = [];
+        const nextParts = [...prevParts];
         for (const l of rangeLessons) {
           for (const np of l.initialParts) {
             if (!existingIds.has(np.id) && !existingTypes.has(np.type)) {
               existingIds.add(np.id);
               existingTypes.add(np.type);
-              additions.push({ ...np });
+              const def = getPartDefinition(np.type, customPartsRef.current);
+              let placement = { ...np };
+              if (def) {
+                const box = getPartBox(placement, customPartsRef.current);
+                const overlapsExisting = nextParts.some((ep) =>
+                  boxesOverlap(box, getPartBox(ep, customPartsRef.current), 6)
+                );
+                if (overlapsExisting) {
+                  const spot = findOpenCanvasSpot(nextParts, def, customPartsRef.current);
+                  placement = { ...placement, x: spot.x, y: spot.y };
+                }
+              }
+              nextParts.push(placement);
             }
           }
         }
-        return additions.length > 0 ? [...prevParts, ...additions] : prevParts;
+        return nextParts.length !== prevParts.length ? nextParts : prevParts;
       });
       // 4. Keep student's wires strictly as-is (never auto-wire or wipe)
 
-      // 5. Compose cumulative code (required modules accumulate; mission edits & constants preserved)
-      const nextCode = composeCumulativeCode(next, currentCode, updatedRecords);
+      // 5. Compose cumulative code (when revisiting a past module, prefer its saved code snapshot)
+      const savedSnapshot = isBackward ? updatedRecords[next.id]?.codeSnapshot : undefined;
+      let nextCode =
+        typeof savedSnapshot === 'string' && savedSnapshot.trim().length > 0
+          ? savedSnapshot
+          : composeCumulativeCode(next, currentCode, updatedRecords);
+      if (next.id === 'mod07-my-crop-project') {
+        nextCode = applyProjectCommentHeader(nextCode, cropResearchRef.current);
+      }
+
       setCurrentLessonId(next.id);
       currentLessonIdRef.current = next.id;
       setCode(nextCode);
@@ -1077,11 +1519,26 @@ export default function App() {
 
   transitionToLessonRef.current = transitionToLesson;
 
-  // Switch lesson: forward-only during class; broadcast to students when teacher is in demo-live mode.
+  // Switch lesson: forward-only for students; teachers can navigate freely.
+  // Backward teacher moves are strictly local-only so students' active code is never overwritten.
+  const canNavigateFreely = isTeacherMode || classroomSession.role === 'teacher';
   const handleSelectLesson = (lessonId: string) => {
+    if (inspectingStudentRef.current) {
+      showFloatingToast('학생 회로 열람 중입니다. 먼저 [내 시연 회로로 복귀]를 눌러 주세요.', 'warning');
+      return;
+    }
     const nextIdx = visibleFlowLessons.findIndex((l) => l.id === lessonId);
-    if (nextIdx === -1 || nextIdx <= currentLessonIndex) return;
-    transitionToLesson(lessonId, 'self');
+    if (nextIdx === -1 || nextIdx === currentLessonIndex) return;
+    const isBackward = currentLessonIndex !== -1 && nextIdx < currentLessonIndex;
+    if (isBackward && !canNavigateFreely) return;
+
+    transitionToLesson(lessonId, 'self', canNavigateFreely);
+    if (isBackward) {
+      if (classroomSessionRef.current.role === 'teacher' && isDemoLiveRef.current) {
+        showFloatingToast('이전 모듈을 강사 화면에서만 열람 중입니다. (학생 화면 유지)', 'info', 4000);
+      }
+      return;
+    }
     if (classroomSessionRef.current.role === 'teacher' && isDemoLiveRef.current) {
       broadcastTeacherLessonChange(lessonId);
     }
@@ -1126,7 +1583,7 @@ export default function App() {
     }));
   }, [currentLesson.rules]);
 
-  const stopSimulation = useCallback(() => {
+  const stopSimulation = useCallback((options?: { clearLogs?: boolean }) => {
     runIdRef.current += 1;
     digitalOutputsRef.current = {};
     pinModesRef.current = {};
@@ -1144,6 +1601,7 @@ export default function App() {
       ledOvercurrent: {},
       buzzerOn: false,
       lcdLines: ['                ', '                '],
+      serialLogs: options?.clearLogs ? [] : prev.serialLogs,
       runtimeError: null,
       codeErrors: [],
     }));
@@ -1151,7 +1609,7 @@ export default function App() {
   stopSimulationRef.current = stopSimulation;
 
   const startSimulation = () => {
-    stopSimulation();
+    stopSimulation({ clearLogs: true });
     simRunsRef.current += 1;
 
     if (validation.hasShortCircuit) {
@@ -1415,20 +1873,38 @@ export default function App() {
   const handleAddPart = (partType: string, options?: { resistanceOhms?: number }) => {
     const def = getPartDefinition(partType, customParts);
     if (!def) return;
+
+    const isUnlimited = isTeacherMode || currentLesson.moduleType === 'free-lab';
+    const isLed = LED_PART_TYPES.includes(partType);
+    const placedCount = isLed
+      ? partsRef.current.filter((p) => LED_PART_TYPES.includes(p.type)).length
+      : partsRef.current.filter((p) => p.type === partType).length;
+    const maxQty = isLed ? 5 : def.kitQty ?? 1;
+
+    if (partType === 'arduino-uno' && placedCount >= 1) {
+      showFloatingToast('아두이노 Uno는 1개만 배치할 수 있습니다.', 'warning', 2600);
+      return;
+    }
+    if (!isUnlimited && placedCount >= maxQty) {
+      showFloatingToast(`키트 제공 수량(${maxQty}개)을 모두 배치했습니다.`, 'warning', 2600);
+      return;
+    }
+
     pushHistory();
     const id = `${partType}-${Date.now().toString(36)}`;
     const isResistor = partType === 'resistor-220';
     const ohms = isResistor ? Math.max(1, options?.resistanceOhms ?? 220) : undefined;
     const formatOhms = (v: number) =>
       v >= 1000 ? `${Number((v / 1000).toFixed(2))}kΩ` : `${Number(v.toFixed(1))}Ω`;
+    const spot = findOpenCanvasSpot(partsRef.current, def, customParts);
     setParts((prev) => [
       ...prev,
       {
         id,
         type: partType,
         label: isResistor && ohms ? `저항 ${formatOhms(ohms)}` : def.name,
-        x: 160 + (prev.length % 5) * 40,
-        y: 120 + (prev.length % 4) * 35,
+        x: spot.x,
+        y: spot.y,
         ...(isResistor && ohms ? { resistanceOhms: ohms } : {}),
       },
     ]);
@@ -1481,15 +1957,17 @@ export default function App() {
   };
 
   const handleImportFzpz = (partDef: PartDefinition) => {
-    setCustomParts((prev) => [...prev, partDef]);
+    const nextCustomParts = [...customParts, partDef];
+    setCustomParts(nextCustomParts);
+    const spot = findOpenCanvasSpot(partsRef.current, partDef, nextCustomParts);
     setParts((prev) => [
       ...prev,
       {
         id: `${partDef.type}-${Date.now().toString(36)}`,
         type: partDef.type,
         label: partDef.name,
-        x: 340,
-        y: 180,
+        x: spot.x,
+        y: spot.y,
       },
     ]);
   };
@@ -1621,6 +2099,10 @@ export default function App() {
   };
 
   const handleCaptureAnswerCircuit = () => {
+    if (inspectingStudentRef.current) {
+      showFloatingToast('학생 회로 열람 중에는 기본 제공 회로로 저장할 수 없습니다.', 'warning');
+      return;
+    }
     setLessons((prev) =>
       prev.map((l) =>
         l.id === currentLesson.id
@@ -1692,14 +2174,40 @@ export default function App() {
 
   if (viewMode === 'student-landing') {
     return (
-      <StudentLandingPage
-        initialRoomCode={initialRoomFromUrl}
-        onJoinStudent={(rCode, sId, sName) => {
-          handleJoinStudentRoom(rCode, sId, sName);
-          navigateTo('workspace');
-        }}
-        onGoToTeacherPage={() => navigateTo('teacher-landing')}
-      />
+      <>
+        <StudentLandingPage
+          initialRoomCode={initialRoomFromUrl}
+          onJoinStudent={async (rCode, sId, sName) => {
+            const res = await handleJoinStudentRoom(rCode, sId, sName);
+            if (res.ok) {
+              navigateTo('workspace');
+            }
+            return res;
+          }}
+          onGoToTeacherPage={() => navigateTo('teacher-landing')}
+        />
+        {floatingToast && (
+          <div
+            role="status"
+            className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+              floatingToast.kind === 'success'
+                ? 'bg-emerald-600 border-emerald-500 text-white'
+                : floatingToast.kind === 'warning'
+                ? 'bg-amber-500 border-amber-400 text-[#0F172A]'
+                : floatingToast.kind === 'error'
+                ? 'bg-rose-600 border-rose-500 text-white'
+                : 'bg-[#0F172A] border-slate-700 text-white'
+            }`}
+          >
+            {floatingToast.kind === 'error' || floatingToast.kind === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>{floatingToast.message}</span>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -1858,21 +2366,30 @@ export default function App() {
             <BookOpen className="w-4 h-4 text-sky-100 shrink-0 hidden md:block" />
             <select
               value={currentLessonId}
+              aria-label="수업 모듈 선택"
+              title="수업 모듈 선택"
               onChange={(e) => handleSelectLesson(e.target.value)}
               className="max-w-[175px] md:max-w-[220px] xl:max-w-[280px] truncate bg-[#0369A1]/55 hover:bg-[#0369A1]/75 border border-white/25 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-white/70 transition-colors cursor-pointer"
             >
               {visibleFlowLessons.map((l, lIdx) => {
                 const isPast = lIdx >= 0 && lIdx < currentLessonIndex;
+                const isLockedPast = !canNavigateFreely && isPast;
                 return (
                   <option
                     key={l.id}
                     value={l.id}
-                    disabled={isPast}
-                    className={isPast ? 'bg-slate-100 text-slate-400' : 'bg-white text-[#0F172A]'}
+                    disabled={isLockedPast}
+                    className={isLockedPast ? 'bg-slate-100 text-slate-400' : 'bg-white text-[#0F172A]'}
                   >
                     {l.courseName ? `[${l.courseName}] ` : ''}
                     {l.title}
-                    {isPast ? ' (완료 · 잠금)' : l.enabledInFlow === false ? ' (숨김)' : ''}
+                    {isLockedPast
+                      ? ' (완료 · 잠금)'
+                      : isPast && canNavigateFreely
+                      ? ' (복습 열람)'
+                      : l.enabledInFlow === false
+                      ? ' (숨김)'
+                      : ''}
                   </option>
                 );
               })}
@@ -1902,7 +2419,7 @@ export default function App() {
             </button>
           ) : (
             <button
-              onClick={stopSimulation}
+              onClick={() => stopSimulation()}
               className="flex items-center gap-1.5 px-3 lg:px-4 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-sm transition-colors whitespace-nowrap"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
@@ -1949,6 +2466,16 @@ export default function App() {
             <>
               <button
                 onClick={() => setClassroomModalOpen(true)}
+                title={
+                  classroomSession.role === 'teacher'
+                    ? '실시간 학생 현황 대시보드 열기'
+                    : '실시간 수업 방 열기'
+                }
+                aria-label={
+                  classroomSession.role === 'teacher'
+                    ? `학생 현황 대시보드 (방 ${classroomSession.roomCode})`
+                    : '실시간 수업 방 열기'
+                }
                 className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                   classroomSession.role === 'teacher'
                     ? isDemoLive
@@ -1997,6 +2524,21 @@ export default function App() {
                 }
                 setIsTeacherMode((v) => !v);
               }}
+              aria-pressed={isTeacherMode && Boolean(teacherAuth)}
+              aria-label={
+                !teacherAuth
+                  ? '강사 로그인'
+                  : isTeacherMode
+                  ? '선생님 모드 켜짐 (클릭하여 학생 화면 미리보기)'
+                  : '학생 화면 미리보기 중 (클릭하여 선생님 모드로 전환)'
+              }
+              title={
+                !teacherAuth
+                  ? '강사 로그인'
+                  : isTeacherMode
+                  ? '선생님 모드 ON — 클릭하면 학생 화면 미리보기로 전환'
+                  : '학생 화면 미리보기 중 — 클릭하면 선생님 모드로 전환'
+              }
               className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                 isTeacherMode && teacherAuth
                   ? 'bg-[#FBBF24] border-amber-300 text-[#0F172A] font-bold hover:bg-amber-400'
@@ -2004,7 +2546,7 @@ export default function App() {
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              <span className="hidden xl:inline">
+              <span className="hidden lg:inline">
                 {!teacherAuth
                   ? '강사 로그인'
                   : isTeacherMode
@@ -2077,13 +2619,31 @@ export default function App() {
             )}
             {currentLesson.id === 'mod07-my-crop-project' && (
               <button
+                disabled={isSavingProject}
                 onClick={() => {
                   void saveStudentStepSnapshot('본인완료', currentLesson);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-sm transition-colors"
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-bold shadow-sm transition-colors ${
+                  isSavingProject
+                    ? 'bg-emerald-400 text-white cursor-wait'
+                    : savedLessonIds.includes(currentLesson.id)
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-emerald-500 hover:bg-emerald-600 text-white'
+                }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                프로젝트 완료 저장
+                {isSavingProject ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    저장 중...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {savedLessonIds.includes(currentLesson.id)
+                      ? '프로젝트 완료 저장됨 ✓'
+                      : '프로젝트 완료 저장'}
+                  </>
+                )}
               </button>
             )}
             <button
@@ -2155,16 +2715,60 @@ export default function App() {
         );
       })()}
 
+      {/* Student Circuit Inspection Banner (teacher viewing a saved student snapshot) */}
+      {inspectingStudent && (
+        <div className="px-4 py-1.5 border-b bg-indigo-600 border-indigo-700 text-white flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 font-bold text-[11px] shrink-0">
+              <Eye className="w-3 h-3" />
+              학생 회로 열람 중
+            </span>
+            <span className="font-bold truncate">
+              {inspectingStudent.record.student_id} {inspectingStudent.record.student_name}
+            </span>
+            <span className="text-indigo-100 truncate hidden sm:inline">
+              · {inspectingStudent.record.lesson_title} ·{' '}
+              {inspectingStudent.record.has_short_circuit
+                ? '합선'
+                : `${inspectingStudent.record.score}%`}{' '}
+              ({new Date(inspectingStudent.record.created_at).toLocaleTimeString('ko-KR')})
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleExitInspectStudentCircuit(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 border border-white/30 text-white font-semibold transition-colors"
+            >
+              대시보드로 돌아가기
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExitInspectStudentCircuit(false)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-indigo-50 text-indigo-700 font-bold shadow-sm transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              내 시연 회로로 복귀
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Workspace */}
       <div className="relative flex flex-1 overflow-hidden">
-        <PartsSidebar
-          availablePartTypes={currentLesson.availablePartTypes}
-          customParts={customParts}
-          isTeacherMode={isTeacherMode}
-          onAddPart={handleAddPart}
-          onImportFzpz={handleImportFzpz}
-          onToggleAvailablePart={handleToggleAvailablePart}
-        />
+        {showPartsSidebar && (
+          <PartsSidebar
+            availablePartTypes={currentLesson.availablePartTypes}
+            customParts={customParts}
+            isTeacherMode={isTeacherMode}
+            parts={parts}
+            moduleType={currentLesson.moduleType}
+            onToggleCollapse={() => setShowPartsSidebar(false)}
+            onAddPart={handleAddPart}
+            onImportFzpz={handleImportFzpz}
+            onToggleAvailablePart={handleToggleAvailablePart}
+          />
+        )}
 
         <CircuitCanvas
           parts={parts}
@@ -2183,6 +2787,8 @@ export default function App() {
           onClearWires={() => {
             pushHistory();
             setWires([]);
+            wiresRef.current = [];
+            stopSimulation();
           }}
           onCommitHistory={pushHistory}
           canUndo={history.past.length > 0}
@@ -2191,9 +2797,13 @@ export default function App() {
           onRedo={handleRedo}
           onAutoWireAnswer={handleAutoWireAnswer}
           showAutoWire={true}
+          isTeacherMode={isTeacherMode}
+          initialPartsCount={currentLesson.initialParts.length}
+          isPartsCollapsed={!showPartsSidebar}
+          onRequestExpandParts={() => setShowPartsSidebar(true)}
         />
 
-        {showRightPanel ? (
+        {showRightPanel && (
           <RightPanel
             lesson={currentLesson}
             parts={parts}
@@ -2228,19 +2838,35 @@ export default function App() {
             autoEvaporate={autoEvaporate}
             onToggleAutoEvaporate={() => setAutoEvaporate((v) => !v)}
             enabledModules={activeSchedule?.enabledModules}
+            cropResearch={cropResearch}
+            onCropResearchChange={setCropResearch}
+            leftSidebarWidth={showPartsSidebar ? 256 : 0}
           />
-        ) : (
-          <button
-            onClick={() => setShowRightPanel(true)}
-            title="시뮬레이션·회로 판별·코드 패널 열기"
-            className="absolute right-0 top-1/2 -translate-y-1/2 z-30 flex items-center gap-1 px-2 py-4 rounded-l-xl bg-white hover:bg-slate-50 border border-r-0 border-slate-200 text-[#0284C7] shadow-lg text-xs font-semibold transition-colors"
-            style={{ writingMode: 'vertical-rl' }}
-          >
-            <PanelRightOpen className="w-4 h-4 mb-1" />
-            패널 열기
-          </button>
         )}
       </div>
+
+      {/* Global Floating Toast */}
+      {floatingToast && (
+        <div
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+            floatingToast.kind === 'success'
+              ? 'bg-emerald-600 border-emerald-500 text-white'
+              : floatingToast.kind === 'warning'
+              ? 'bg-amber-500 border-amber-400 text-[#0F172A]'
+              : floatingToast.kind === 'error'
+              ? 'bg-rose-600 border-rose-500 text-white'
+              : 'bg-[#0F172A] border-slate-700 text-white'
+          }`}
+        >
+          {floatingToast.kind === 'error' || floatingToast.kind === 'warning' ? (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          )}
+          <span>{floatingToast.message}</span>
+        </div>
+      )}
 
       <HardwareBridgeModal
         isOpen={hardwareModalOpen}

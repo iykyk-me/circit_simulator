@@ -80,6 +80,8 @@ export interface ConnectionRule {
   description: string;
   hint: string;
   endpoints: [RuleEndpoint, RuleEndpoint];
+  /** Optional minimum series resistance (in Ohms) required between the two endpoints */
+  minSeriesResistanceOhms?: number;
 }
 
 export interface ValidationIssue {
@@ -186,6 +188,13 @@ export interface ClassSchedule {
   lessonIds: string[];
   /** Modular activity blocks enabled for this specific class session */
   enabledModules?: StudioModuleKey[];
+}
+
+export interface CropResearch {
+  cropName: string;
+  cropSource: string;
+  moistureMin: string;
+  moistureMax: string;
 }
 
 /** Extensible crop cultivation environment profile (ready for future temp/humidity/light sensors) */

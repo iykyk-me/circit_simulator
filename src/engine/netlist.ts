@@ -136,7 +136,7 @@ export function detectShortCircuits(ctx: NetlistContext): ValidationIssue[] {
  * Builds a signal-continuity netlist that also bridges 220Ω series resistors
  * so circuits like `Arduino D13 -> 220Ω Resistor -> LED+` evaluate seamlessly.
  */
-function buildResistorBridgedNetlist(ctx: NetlistContext): UnionFind {
+export function buildResistorBridgedNetlist(ctx: NetlistContext): UnionFind {
   const uf = new UnionFind();
   for (const part of ctx.parts) {
     const def = getPartDefinition(part.type, ctx.customParts);
@@ -169,7 +169,7 @@ function buildResistorBridgedNetlist(ctx: NetlistContext): UnionFind {
  * Computes minimum series resistance (in Ohms) between two pins across resistor parts.
  * Returns 0 if directly connected without any resistor, or null if not connected at all.
  */
-function computeSeriesResistanceOhms(
+export function computeSeriesResistanceOhms(
   ctx: NetlistContext,
   pinA: string,
   pinB: string
@@ -231,17 +231,58 @@ export function validateCircuit(
   const shortIssues = detectShortCircuits(ctx);
   const issues: ValidationIssue[] = [...shortIssues];
 
+  const uno = parts.find((p) => p.type === 'arduino-uno');
+
   const ruleStatuses = rules.map((rule) => {
     const [epA, epB] = rule.endpoints;
     const partsA = parts.filter((p) => p.type === epA.partType);
     const partsB = parts.filter((p) => p.type === epB.partType);
+    const minOhms = rule.minSeriesResistanceOhms;
 
     let passed = false;
+    let directShortWithoutResistor = false;
+    let lowSeriesResistance: number | null = null;
+
     outer: for (const pA of partsA) {
       for (const pB of partsB) {
         for (const pinA of epA.pinIds) {
           for (const pinB of epB.pinIds) {
-            if (bridgedUf.connected(pinKey(pA.id, pinA), pinKey(pB.id, pinB))) {
+            const kA = pinKey(pA.id, pinA);
+            const kB = pinKey(pB.id, pinB);
+            if (!bridgedUf.connected(kA, kB)) continue;
+
+            if (minOhms !== undefined && minOhms > 0) {
+              const r = computeSeriesResistanceOhms(ctx, kA, kB);
+              if (r !== null && r >= minOhms) {
+                passed = true;
+                break outer;
+              }
+
+              // LED rule: also allow series resistor placed on cathode -> GND leg
+              const ledPart = LED_PART_TYPES.includes(pA.type)
+                ? pA
+                : LED_PART_TYPES.includes(pB.type)
+                ? pB
+                : null;
+              if (ledPart && uno && r !== null) {
+                const cathodeR = computeSeriesResistanceOhms(
+                  ctx,
+                  pinKey(ledPart.id, 'CATHODE'),
+                  pinKey(uno.id, 'GND1')
+                );
+                if (cathodeR !== null && r + cathodeR >= minOhms) {
+                  passed = true;
+                  break outer;
+                }
+              }
+
+              if (r === 0) {
+                directShortWithoutResistor = true;
+              } else if (r !== null && r < minOhms) {
+                lowSeriesResistance =
+                  lowSeriesResistance === null ? r : Math.max(lowSeriesResistance, r);
+              }
+            } else {
               passed = true;
               break outer;
             }
@@ -251,12 +292,28 @@ export function validateCircuit(
     }
 
     if (!passed) {
-      issues.push({
-        id: `rule-${rule.id}`,
-        severity: 'warning',
-        title: `미연결: ${rule.description}`,
-        detail: rule.hint,
-      });
+      if (directShortWithoutResistor) {
+        issues.push({
+          id: `rule-${rule.id}`,
+          severity: 'warning',
+          title: `저항 누락: ${rule.description}`,
+          detail: '220Ω 보호 저항을 직렬로 거쳐 연결하세요.',
+        });
+      } else if (lowSeriesResistance !== null) {
+        issues.push({
+          id: `rule-${rule.id}`,
+          severity: 'warning',
+          title: `저항 부족: ${rule.description}`,
+          detail: `현재 직렬 저항이 ${Math.round(lowSeriesResistance)}Ω입니다. 220Ω 보호 저항을 직렬로 거쳐 연결하세요.`,
+        });
+      } else {
+        issues.push({
+          id: `rule-${rule.id}`,
+          severity: 'warning',
+          title: `미연결: ${rule.description}`,
+          detail: rule.hint,
+        });
+      }
     }
 
     return { rule, passed };
@@ -268,7 +325,6 @@ export function validateCircuit(
   const isValid = !hasShortCircuit && passedRules === totalRules;
 
   // Non-blocking educational warning when an LED is wired to Uno + GND with < 100Ω resistance
-  const uno = parts.find((p) => p.type === 'arduino-uno');
   const unoDef = getPartDefinition('arduino-uno');
   if (uno && unoDef && !hasShortCircuit) {
     const ledParts = parts.filter((p) => LED_PART_TYPES.includes(p.type));
@@ -531,26 +587,37 @@ export function evaluateHardwareState(
   let ledOn = false;
   const unoDef = getPartDefinition('arduino-uno');
   if (uno && unoDef) {
+    const unoGndKey = pinKey(uno.id, 'GND1');
     const ledParts = ctx.parts.filter((p) => LED_PART_TYPES.includes(p.type));
     for (const ledPart of ledParts) {
       const anodeKey = pinKey(ledPart.id, 'ANODE');
       const cathodeKey = pinKey(ledPart.id, 'CATHODE');
-      const cathodeR = computeSeriesResistanceOhms(ctx, cathodeKey, pinKey(uno.id, 'GND1'));
+
+      // Shorted across both LED legs or anode directly shorted to GND -> cannot light
+      if (ctx.uf.find(anodeKey) === ctx.uf.find(cathodeKey) || ctx.uf.connected(anodeKey, unoGndKey)) {
+        ledStates[ledPart.id] = false;
+        continue;
+      }
+
+      const cathodeR = computeSeriesResistanceOhms(ctx, cathodeKey, unoGndKey);
 
       let activePin: string | null = null;
       let anodeR: number | null = null;
-      for (const pin of unoDef.pins) {
-        if (pin.role === 'digital' || pin.role === 'analog') {
-          const r = computeSeriesResistanceOhms(ctx, pinKey(uno.id, pin.id), anodeKey);
-          if (r !== null) {
-            activePin = pin.id;
-            anodeR = r;
-            break;
+      if (cathodeR !== null) {
+        for (const pin of unoDef.pins) {
+          if (pin.role === 'digital' || pin.role === 'analog') {
+            const r = computeSeriesResistanceOhms(ctx, pinKey(uno.id, pin.id), anodeKey);
+            if (r !== null && digitalOutputs[pin.id] === true) {
+              if (anodeR === null || r < anodeR) {
+                activePin = pin.id;
+                anodeR = r;
+              }
+            }
           }
         }
       }
 
-      const lit = Boolean(activePin && cathodeR !== null && anodeR !== null && digitalOutputs[activePin]);
+      const lit = Boolean(activePin && cathodeR !== null && anodeR !== null);
       ledStates[ledPart.id] = lit;
       if (lit && cathodeR !== null && anodeR !== null) {
         ledOn = true;
@@ -698,6 +765,17 @@ export function extractConnectionRulesFromCircuit(
         anchor.part.type === 'battery-9v';
       const tag = isPower ? '[전원]' : '[신호]';
 
+      const isLedRule =
+        LED_PART_TYPES.includes(anchor.part.type) ||
+        LED_PART_TYPES.includes(other.part.type);
+      const seriesOhms = computeSeriesResistanceOhms(
+        ctx,
+        pinKey(anchor.part.id, anchor.pinId),
+        pinKey(other.part.id, other.pinId)
+      );
+      const requiresSeriesResistor =
+        isLedRule && seriesOhms !== null && seriesOhms > 0;
+
       rules.push({
         id: `auto-${rules.length + 1}-${anchor.part.type}-${other.part.type}-${other.pinId}`,
         description: `${tag} ${other.partName}(${other.pinLabel}) ↔ ${anchor.partName}(${anchor.pinLabel})`,
@@ -706,6 +784,7 @@ export function extractConnectionRulesFromCircuit(
           { partType: anchor.part.type, pinIds: anchor.pinIds },
           { partType: other.part.type, pinIds: other.pinIds },
         ],
+        ...(requiresSeriesResistor ? { minSeriesResistanceOhms: 100 } : {}),
       });
     }
   }

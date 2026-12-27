@@ -115,6 +115,22 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     }
   };
 
+  // Clamp cursor & resync scroll transforms whenever external value changes (e.g. reset example, lesson switch)
+  useEffect(() => {
+    const lines = value.split('\n');
+    setCursor((prev) => {
+      const clampedLine = Math.max(1, Math.min(prev.line, lines.length));
+      const maxCol = (lines[clampedLine - 1]?.length ?? 0) + 1;
+      const clampedCol = Math.max(1, Math.min(prev.col, maxCol));
+      if (prev.line === clampedLine && prev.col === clampedCol) return prev;
+      return { line: clampedLine, col: clampedCol };
+    });
+    const rafId = requestAnimationFrame(() => {
+      applyScrollTransform();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [value]);
+
   // Jump cursor & scroll to a specific error line ONLY when focusLine changes (never on typing)
   useEffect(() => {
     if (!focusLine || !textareaRef.current) return;
@@ -169,6 +185,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         onChange(next);
         requestAnimationFrame(() => {
           ta.selectionStart = ta.selectionEnd = start + indent.length;
+          updateCursor(ta);
         });
         return;
       }
@@ -208,6 +225,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       requestAnimationFrame(() => {
         ta.selectionStart = Math.max(lineStart, start + deltaStart);
         ta.selectionEnd = Math.max(lineStart, end + deltaTotal);
+        updateCursor(ta);
       });
       return;
     }
@@ -256,7 +274,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           aria-hidden="true"
           className="w-11 shrink-0 bg-slate-50 border-r border-slate-200/80 text-right font-mono text-[11px] leading-[20px] text-slate-400 select-none overflow-hidden"
         >
-          <div ref={gutterInnerRef} className="pt-3 pb-10 will-change-transform">
+          <div ref={gutterInnerRef} className="pt-3 pb-12 will-change-transform">
             {Array.from({ length: lineCount }, (_, i) => {
               const lineNum = i + 1;
               const isError = errorMap.has(lineNum);
@@ -286,7 +304,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             aria-hidden="true"
             className="absolute inset-0 overflow-hidden pointer-events-none select-none"
           >
-            <div ref={bgInnerRef} className="pt-3 pb-10 font-mono text-xs leading-[20px] will-change-transform">
+            <div ref={bgInnerRef} className="pt-3 pb-12 font-mono text-xs leading-[20px] will-change-transform">
               {Array.from({ length: lineCount }, (_, i) => {
                 const lineNum = i + 1;
                 const isError = errorMap.has(lineNum);
@@ -311,7 +329,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
           >
             <pre
               ref={preInnerRef}
-              className="m-0 px-3 pt-3 pb-10 font-mono text-xs leading-[20px] text-[#0F172A] whitespace-pre will-change-transform"
+              className="m-0 w-max min-w-full pl-3 pr-6 pt-3 pb-12 font-mono text-xs leading-[20px] text-[#0F172A] whitespace-pre will-change-transform"
               dangerouslySetInnerHTML={{ __html: highlightedHtml }}
             />
           </div>
@@ -329,7 +347,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             onSelect={(e) => updateCursor(e.currentTarget)}
             spellCheck={false}
             wrap="off"
-            className="relative z-10 w-full h-full m-0 px-3 pt-3 pb-10 bg-transparent text-transparent caret-[#0F172A] font-mono text-xs leading-[20px] whitespace-pre overflow-auto resize-none focus:outline-none selection:bg-[#02A2EC]/25"
+            className="relative z-10 w-full h-full m-0 pl-3 pr-6 pt-3 pb-12 bg-transparent text-transparent caret-[#0F172A] font-mono text-xs leading-[20px] whitespace-pre overflow-auto resize-none focus:outline-none selection:bg-[#02A2EC]/25"
           />
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Trash2,
   Undo2,
@@ -12,6 +12,8 @@ import {
   Minus,
   Plus,
   ImageDown,
+  Maximize2,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { PartDefinition, PlacedPart, SimulationState, Wire } from '../types/circuit';
 import { getPartDefinition, LED_PART_TYPES } from '../parts/catalog';
@@ -55,6 +57,10 @@ interface CircuitCanvasProps {
   onRedo: () => void;
   onAutoWireAnswer?: () => void;
   showAutoWire?: boolean;
+  isTeacherMode?: boolean;
+  initialPartsCount?: number;
+  onRequestExpandParts?: () => void;
+  isPartsCollapsed?: boolean;
 }
 
 interface PendingWire {
@@ -157,6 +163,10 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   onRedo,
   onAutoWireAnswer,
   showAutoWire,
+  isTeacherMode = false,
+  initialPartsCount,
+  onRequestExpandParts,
+  isPartsCollapsed = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -191,6 +201,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [showAutoWireConfirm, setShowAutoWireConfirm] = useState<boolean>(false);
   const [hoveredPin, setHoveredPin] = useState<{
     partId: string;
     pinId: string;
@@ -200,6 +211,15 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     x: number;
     y: number;
   } | null>(null);
+
+  const blurActiveTextInput = () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) return;
+    const tag = active.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      active.blur();
+    }
+  };
 
   const selectedPart = useMemo(
     () => parts.find((p) => p.id === selectedPartId) || null,
@@ -211,13 +231,43 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     [wires, selectedWireId]
   );
 
-  // Keyboard shortcuts: 'R' to rotate selected part, 'Delete'/'Backspace' to delete selected wire, 'Escape' to cancel
+  const pendingSourceMeta = useMemo(() => {
+    if (!pendingWire) return null;
+    const part = parts.find((p) => p.id === pendingWire.fromPartId);
+    if (!part) return null;
+    const def = getPartDefinition(part.type, customParts);
+    const pin = def?.pins.find((p) => p.id === pendingWire.fromPinId);
+    return {
+      partLabel: part.label,
+      pinLabel: pin?.label || pendingWire.fromPinId,
+    };
+  }, [pendingWire, parts, customParts]);
+
+  const handleRequestDeletePart = useCallback(
+    (part: PlacedPart) => {
+      if (
+        !isTeacherMode &&
+        (part.type === 'arduino-uno' || part.type === 'breadboard-half')
+      ) {
+        const confirmed = window.confirm(
+          `'${part.label}' 보드를 삭제하면 연결된 배선도 함께 지워집니다. 삭제할까요?`
+        );
+        if (!confirmed) return;
+      }
+      onDeletePart(part.id);
+      setSelectedPartId((prev) => (prev === part.id ? null : prev));
+    },
+    [isTeacherMode, onDeletePart]
+  );
+
+  // Keyboard shortcuts: 'R' to rotate, 'F' to flip, 'Delete'/'Backspace' to delete wire or part, 'Escape' to cancel
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Escape') {
         setPendingWire(null);
+        setShowAutoWireConfirm(false);
       } else if ((e.key === 'r' || e.key === 'R') && selectedPart) {
         e.preventDefault();
         const nextRot = ((selectedPart.rotation ?? 0) + 90) % 360;
@@ -229,11 +279,14 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
         e.preventDefault();
         onDeleteWire(selectedWire.id);
         setSelectedWireId(null);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedPart) {
+        e.preventDefault();
+        handleRequestDeletePart(selectedPart);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedPart, selectedWire, onUpdatePart, onDeleteWire]);
+  }, [selectedPart, selectedWire, onUpdatePart, onDeleteWire, onDeletePart, handleRequestDeletePart]);
 
   // Parts that have at least one connected wire (hide their floating caption label so wires stay clean)
   const wiredPartIds = useMemo(() => {
@@ -348,6 +401,72 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     }
   };
 
+  const handleFitToScreen = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (parts.length === 0) {
+      setZoom(1);
+      el.scrollLeft = 0;
+      el.scrollTop = 0;
+      return;
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const part of parts) {
+      const def = getPartDefinition(part.type, customParts);
+      if (!def) continue;
+      const scale = part.scale ?? 1;
+      const rad = ((part.rotation ?? 0) * Math.PI) / 180;
+      const cx = part.x + def.width / 2;
+      const cy = part.y + def.height / 2;
+      const halfW = (def.width * scale) / 2;
+      const halfH = (def.height * scale) / 2;
+      const absCos = Math.abs(Math.cos(rad));
+      const absSin = Math.abs(Math.sin(rad));
+      const extX = halfW * absCos + halfH * absSin;
+      const extY = halfW * absSin + halfH * absCos;
+
+      minX = Math.min(minX, cx - extX);
+      minY = Math.min(minY, cy - extY);
+      maxX = Math.max(maxX, cx + extX);
+      maxY = Math.max(maxY, cy + extY);
+    }
+
+    for (const wire of wires) {
+      if (wire.midX !== undefined && wire.midY !== undefined) {
+        minX = Math.min(minX, wire.midX);
+        minY = Math.min(minY, wire.midY);
+        maxX = Math.max(maxX, wire.midX);
+        maxY = Math.max(maxY, wire.midY);
+      }
+    }
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) return;
+
+    const padding = 48;
+    const boxW = Math.max(160, maxX - minX + padding * 2);
+    const boxH = Math.max(160, maxY - minY + padding * 2);
+    const viewW = el.clientWidth;
+    const viewH = el.clientHeight;
+    if (viewW <= 0 || viewH <= 0) return;
+
+    const rawZoom = Math.min(viewW / boxW, viewH / boxH);
+    const nextZoom = Math.min(1.5, Math.max(0.5, Math.round(rawZoom * 100) / 100));
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    setZoom(nextZoom);
+    requestAnimationFrame(() => {
+      if (!containerRef.current) return;
+      containerRef.current.scrollLeft = Math.max(0, centerX * nextZoom - viewW / 2);
+      containerRef.current.scrollTop = Math.max(0, centerY * nextZoom - viewH / 2);
+    });
+  };
+
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
@@ -437,6 +556,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   ) => {
     e.stopPropagation();
     setSelectedWireId(null);
+    setSelectedPartId(null);
 
     if (!pendingWire) {
       setPendingWire({ fromPartId: partId, fromPinId: pinId, x1: absX, y1: absY });
@@ -466,23 +586,61 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     }
   };
 
+  const handleClickAutoWire = () => {
+    if (!onAutoWireAnswer) return;
+    const hasPartCountDiff =
+      initialPartsCount !== undefined && parts.length !== initialPartsCount;
+    if (wires.length > 0 || hasPartCountDiff) {
+      setShowAutoWireConfirm(true);
+      return;
+    }
+    setPendingWire(null);
+    setSelectedWireId(null);
+    setSelectedPartId(null);
+    onAutoWireAnswer();
+  };
+
+  const handleConfirmAutoWire = () => {
+    if (!onAutoWireAnswer) return;
+    setShowAutoWireConfirm(false);
+    setPendingWire(null);
+    setSelectedWireId(null);
+    setSelectedPartId(null);
+    onAutoWireAnswer();
+  };
+
   return (
     <div className="flex flex-col flex-1 h-full overflow-hidden bg-slate-100">
-      {/* Canvas Toolbar */}
-      <div className="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 text-slate-700 text-xs shrink-0 gap-2 flex-wrap">
-        <div className="flex items-center gap-2.5">
-          <span className="font-semibold text-slate-600">
-            {selectedWire ? '선택한 선 색상:' : '점퍼선 색상:'}
+      {/* Canvas Toolbar — fixed 1-row h-10 with zero layout shift */}
+      <div className="h-10 flex items-center justify-between px-3 bg-white border-b border-slate-200 text-slate-700 text-xs shrink-0 gap-2 flex-nowrap overflow-x-auto">
+        <div className="flex items-center gap-2.5 shrink-0 flex-nowrap">
+          {isPartsCollapsed && onRequestExpandParts && (
+            <button
+              type="button"
+              onClick={onRequestExpandParts}
+              title="부품함 열기"
+              aria-label="부품함 열기"
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-semibold whitespace-nowrap shrink-0"
+            >
+              <PanelLeftOpen className="w-3.5 h-3.5" />
+              <span>부품함 열기</span>
+            </button>
+          )}
+          <span className="font-semibold text-slate-600 whitespace-nowrap shrink-0">
+            선 색상:
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {WIRE_COLORS.map((c) => {
               const isActive = selectedWire ? selectedWire.color === c.hex : wireColor === c.hex;
               return (
                 <button
                   key={c.hex}
+                  type="button"
                   title={c.name}
+                  aria-label={`점퍼선 색상: ${c.name}`}
+                  aria-pressed={wireColor === c.hex}
                   onClick={() => handleColorPick(c.hex)}
-                  className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                  className={`w-5 h-5 rounded-full border-2 transition-transform shrink-0 ${
                     isActive
                       ? 'scale-125 border-slate-900 ring-2 ring-[#02A2EC]'
                       : 'border-slate-300 hover:scale-110'
@@ -492,37 +650,40 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               );
             })}
           </div>
-          <span className="hidden 2xl:inline text-slate-400 ml-1">
+          <span className="hidden 2xl:inline text-slate-400 ml-1 whitespace-nowrap shrink-0">
             💡 전선 우클릭 = 즉시 삭제 · 드래그 = 경로 이동
           </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 shrink-0 flex-nowrap">
           {/* Undo / Redo Buttons */}
-          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden">
+          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
             <button
+              type="button"
               onClick={onUndo}
               disabled={!canUndo}
               title="뒤로 가기 / 실행 취소 (Ctrl+Z)"
-              className="flex items-center gap-1 px-2 py-1.5 hover:bg-slate-200 text-slate-700 disabled:opacity-35 disabled:hover:bg-transparent font-medium border-r border-slate-200"
+              className="flex items-center gap-1 px-2 py-1 hover:bg-slate-200 text-slate-700 disabled:opacity-35 disabled:hover:bg-transparent font-medium border-r border-slate-200 whitespace-nowrap"
             >
               <Undo2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">뒤로</span>
+              <span className="hidden 2xl:inline">뒤로</span>
             </button>
             <button
+              type="button"
               onClick={onRedo}
               disabled={!canRedo}
               title="앞으로 가기 / 다시 실행 (Ctrl+Y)"
-              className="flex items-center gap-1 px-2 py-1.5 hover:bg-slate-200 text-slate-700 disabled:opacity-35 disabled:hover:bg-transparent font-medium"
+              className="flex items-center gap-1 px-2 py-1 hover:bg-slate-200 text-slate-700 disabled:opacity-35 disabled:hover:bg-transparent font-medium whitespace-nowrap"
             >
               <Redo2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">앞으로</span>
+              <span className="hidden 2xl:inline">앞으로</span>
             </button>
           </div>
 
-          {/* Canvas Zoom Controls */}
-          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden">
+          {/* Canvas Zoom Controls + Fit to Screen */}
+          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
             <button
+              type="button"
               onClick={() => applyZoom(zoom - 0.15)}
               title="화면 축소 (마우스 휠 아래로)"
               className="p-1.5 hover:bg-slate-200 text-slate-700"
@@ -530,6 +691,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => applyZoom(1)}
               title="100% 원래 크기로"
               className="px-2 py-1 text-[11px] font-mono font-semibold text-slate-700 hover:bg-slate-200 min-w-[46px] text-center border-x border-slate-200"
@@ -537,6 +699,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               {Math.round(zoom * 100)}%
             </button>
             <button
+              type="button"
               onClick={() => applyZoom(zoom + 0.15)}
               title="화면 확대 (마우스 휠 위로)"
               className="p-1.5 hover:bg-slate-200 text-slate-700"
@@ -545,6 +708,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             </button>
             {zoom !== 1 && (
               <button
+                type="button"
                 onClick={() => applyZoom(1)}
                 title="화면 배율 초기화"
                 className="p-1.5 hover:bg-slate-200 text-slate-500 border-l border-slate-200"
@@ -552,158 +716,23 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                 <RotateCcw className="w-3 h-3" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleFitToScreen}
+              title="전체 부품이 한눈에 보이도록 화면 맞춤"
+              aria-label="화면 맞춤"
+              className="flex items-center gap-1 px-2 py-1 hover:bg-slate-200 text-slate-700 font-medium border-l border-slate-200 whitespace-nowrap"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>화면 맞춤</span>
+            </button>
           </div>
-
-          {/* Selected Wire Controls */}
-          {selectedWire && (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-900">
-              <span className="font-semibold">선택한 전선</span>
-              {selectedWire.midX !== undefined && (
-                <button
-                  onClick={() => onUpdateWire(selectedWire.id, { midX: undefined, midY: undefined }, true)}
-                  title="전선 곡선 초기화"
-                  className="px-1.5 py-1 rounded bg-white hover:bg-sky-100 border border-sky-200 text-[11px]"
-                >
-                  선 펴기
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  onDeleteWire(selectedWire.id);
-                  setSelectedWireId(null);
-                }}
-                className="flex items-center gap-1 px-2 py-1 rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 font-medium"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                삭제
-              </button>
-            </div>
-          )}
-
-          {/* Selected Part Controls (Rotate + Scale + Resistor Value + Delete) */}
-          {selectedPart && (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E0F5FE] border border-[#02A2EC]/40 text-[#0F172A]">
-              <span className="font-semibold max-w-[100px] truncate">{selectedPart.label}</span>
-              {selectedPart.type === 'resistor-220' && (() => {
-                const currentOhms = selectedPart.resistanceOhms ?? 220;
-                const isKilo = currentOhms >= 1000;
-                const displayVal = isKilo
-                  ? Number((currentOhms / 1000).toFixed(2))
-                  : Number(currentOhms.toFixed(1));
-                const applyOhms = (nextOhms: number) => {
-                  const safe = Math.max(1, nextOhms);
-                  const lbl =
-                    safe >= 1000
-                      ? `저항 ${Number((safe / 1000).toFixed(2))}kΩ`
-                      : `저항 ${Number(safe.toFixed(1))}Ω`;
-                  onUpdatePart(selectedPart.id, { resistanceOhms: safe, label: lbl });
-                };
-                return (
-                  <div className="flex items-center gap-1 rounded bg-white border border-[#02A2EC]/40 px-1 py-0.5">
-                    <input
-                      type="number"
-                      min={1}
-                      step="any"
-                      value={displayVal}
-                      onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        if (!Number.isFinite(v) || v <= 0) return;
-                        applyOhms(isKilo ? v * 1000 : v);
-                      }}
-                      title="저항값 숫자 입력"
-                      className="w-14 px-1 text-[11px] font-mono font-bold text-[#0F172A] focus:outline-none"
-                    />
-                    <select
-                      value={isKilo ? 'kohm' : 'ohm'}
-                      onChange={(e) => {
-                        const nextUnit = e.target.value as 'ohm' | 'kohm';
-                        applyOhms(nextUnit === 'kohm' ? displayVal * 1000 : displayVal);
-                      }}
-                      title="저항 단위 선택 (Ω / kΩ)"
-                      className="text-[11px] font-mono font-bold text-[#0284C7] bg-[#F0F9FF] rounded px-1 py-0.5 focus:outline-none cursor-pointer"
-                    >
-                      <option value="ohm">Ω</option>
-                      <option value="kohm">kΩ</option>
-                    </select>
-                  </div>
-                );
-              })()}
-              <button
-                onClick={() =>
-                  onUpdatePart(selectedPart.id, {
-                    rotation: ((selectedPart.rotation ?? 0) + 90) % 360,
-                  })
-                }
-                title="부품 90° 회전 (단축키 R)"
-                className="flex items-center gap-1 px-1.5 py-1 rounded bg-white hover:bg-sky-50 border border-[#02A2EC]/30 font-medium"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                {selectedPart.rotation ?? 0}°
-              </button>
-              <button
-                onClick={() =>
-                  onUpdatePart(selectedPart.id, {
-                    flipX: !selectedPart.flipX,
-                  })
-                }
-                title="부품 좌우 반전 — 핀 위치 좌우 바꾸기 (단축키 F)"
-                className={`flex items-center gap-1 px-1.5 py-1 rounded border font-medium transition-colors ${
-                  selectedPart.flipX
-                    ? 'bg-[#02A2EC] text-white border-[#0284C7]'
-                    : 'bg-white hover:bg-sky-50 border-[#02A2EC]/30'
-                }`}
-              >
-                <FlipHorizontal2 className="w-3.5 h-3.5" />
-                반전
-              </button>
-              <div className="flex items-center rounded bg-white border border-[#02A2EC]/30 overflow-hidden">
-                <button
-                  onClick={() =>
-                    onUpdatePart(selectedPart.id, {
-                      scale: Math.max(0.6, Math.round(((selectedPart.scale ?? 1) - 0.15) * 100) / 100),
-                    })
-                  }
-                  title="선택한 부품 축소"
-                  className="p-1 hover:bg-sky-50"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <button
-                  onClick={() => onUpdatePart(selectedPart.id, { scale: 1 })}
-                  title="부품 크기 100% 초기화"
-                  className="px-1.5 py-0.5 text-[11px] font-mono font-semibold hover:bg-sky-50 border-x border-[#02A2EC]/30"
-                >
-                  {Math.round((selectedPart.scale ?? 1) * 100)}%
-                </button>
-                <button
-                  onClick={() =>
-                    onUpdatePart(selectedPart.id, {
-                      scale: Math.min(2.0, Math.round(((selectedPart.scale ?? 1) + 0.15) * 100) / 100),
-                    })
-                  }
-                  title="선택한 부품 확대"
-                  className="p-1 hover:bg-sky-50"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-              <button
-                onClick={() => {
-                  onDeletePart(selectedPart.id);
-                  setSelectedPartId(null);
-                }}
-                title="선택한 부품 삭제"
-                className="p-1 rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
 
           {showAutoWire && onAutoWireAnswer && (
             <button
-              onClick={onAutoWireAnswer}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-[#FBBF24]/60 hover:bg-amber-100 font-medium whitespace-nowrap"
+              type="button"
+              onClick={handleClickAutoWire}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-[#FBBF24]/60 hover:bg-amber-100 font-medium whitespace-nowrap shrink-0"
               title="정답 회로 배선을 자동으로 연결합니다"
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -711,20 +740,23 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             </button>
           )}
           <button
+            type="button"
             onClick={() => exportCircuitToPng(parts, wires, customParts)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-medium whitespace-nowrap"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-medium whitespace-nowrap shrink-0"
             title="현재 회로도를 고화질 PNG 이미지로 저장합니다"
           >
             <ImageDown className="w-3.5 h-3.5" />
             PNG 저장
           </button>
           <button
+            type="button"
             onClick={() => {
               setPendingWire(null);
               setSelectedWireId(null);
               onClearWires();
             }}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium whitespace-nowrap"
+            title="캔버스의 모든 점퍼선 배선을 지웁니다"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium whitespace-nowrap shrink-0"
           >
             <Undo2 className="w-3.5 h-3.5" />
             배선 초기화
@@ -732,32 +764,285 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
         </div>
       </div>
 
-      {/* Main Fritzing Breadboard Workspace */}
+      {/* Canvas Viewport Wrapper (anchors floating HUDs & modals independent of scroll) */}
       <div
-        ref={containerRef}
-        className={`relative flex-1 overflow-auto fritzing-grid select-none ${
-          panning ? 'cursor-grabbing' : 'cursor-default'
-        }`}
-        onWheel={handleWheel}
-        onMouseDown={(e) => {
-          // Clicking empty canvas clears active selection/wire immediately on mousedown
-          // (avoids accidental deselection when toolbar height shifts between mousedown & mouseup)
-          setPendingWire(null);
-          setSelectedWireId(null);
-          setSelectedPartId(null);
-          if ((e.button === 0 || e.button === 1) && containerRef.current) {
-            setPanning({
-              startX: e.clientX,
-              startY: e.clientY,
-              scrollLeft: containerRef.current.scrollLeft,
-              scrollTop: containerRef.current.scrollTop,
-            });
+        className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
+        onContextMenu={(e) => {
+          if (pendingWire) {
+            e.preventDefault();
+            setPendingWire(null);
           }
         }}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
       >
+        {/* Floating Banner: Pending Wire Connection Mode (z-36) */}
+        {pendingWire && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[36] flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/90 backdrop-blur-md text-white text-xs shadow-lg border border-emerald-400/50 max-w-[calc(100%-24px)] whitespace-nowrap"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            {pendingSourceMeta && (
+              <>
+                <span className="font-semibold text-emerald-300 truncate max-w-[200px]">
+                  {pendingSourceMeta.partLabel} · {pendingSourceMeta.pinLabel}
+                </span>
+                <span className="text-slate-400 shrink-0">→</span>
+              </>
+            )}
+            <span className="text-slate-100 shrink-0">
+              연결할 도착 핀을 클릭하세요 (취소: ESC / 우클릭)
+            </span>
+            <button
+              type="button"
+              onClick={() => setPendingWire(null)}
+              className="ml-1 px-2 py-0.5 rounded-full bg-white/15 hover:bg-rose-500 text-white font-semibold transition-colors shrink-0"
+            >
+              취소 ×
+            </button>
+          </div>
+        )}
+
+        {/* Floating Pill HUD: Selected Wire Controls (z-35) */}
+        {!pendingWire && selectedWire && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[35] flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-sky-300 shadow-lg text-xs text-sky-950 max-w-[calc(100%-24px)] whitespace-nowrap"
+          >
+            <span
+              className="w-3 h-3 rounded-full border border-slate-900/30 shrink-0"
+              style={{ backgroundColor: selectedWire.color }}
+            />
+            <span className="font-semibold">선택한 전선</span>
+            {selectedWire.midX !== undefined && (
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateWire(selectedWire.id, { midX: undefined, midY: undefined }, true)
+                }
+                title="전선 곡선 초기화"
+                className="px-2 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[11px] font-medium"
+              >
+                선 펴기
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteWire(selectedWire.id);
+                setSelectedWireId(null);
+              }}
+              title="선택한 전선 삭제 (Delete / Backspace)"
+              className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 font-medium"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              삭제
+            </button>
+          </div>
+        )}
+
+        {/* Floating Pill HUD: Selected Part Controls (z-35) */}
+        {!pendingWire && selectedPart && (
+          <div
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[35] flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-[#02A2EC]/45 shadow-lg text-xs text-[#0F172A] max-w-[calc(100%-24px)] overflow-x-auto whitespace-nowrap"
+          >
+            <span className="font-bold text-[#0369A1] max-w-[130px] truncate">
+              {selectedPart.label}
+            </span>
+            {selectedPart.type === 'resistor-220' && (() => {
+              const currentOhms = selectedPart.resistanceOhms ?? 220;
+              const isKilo = currentOhms >= 1000;
+              const displayVal = isKilo
+                ? Number((currentOhms / 1000).toFixed(2))
+                : Number(currentOhms.toFixed(1));
+              const applyOhms = (nextOhms: number) => {
+                const safe = Math.max(1, nextOhms);
+                const lbl =
+                  safe >= 1000
+                    ? `저항 ${Number((safe / 1000).toFixed(2))}kΩ`
+                    : `저항 ${Number(safe.toFixed(1))}Ω`;
+                onUpdatePart(selectedPart.id, { resistanceOhms: safe, label: lbl });
+              };
+              return (
+                <div className="flex items-center gap-1 rounded-full bg-white border border-[#02A2EC]/40 px-2 py-0.5">
+                  <input
+                    type="number"
+                    min={1}
+                    step="any"
+                    value={displayVal}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isFinite(v) || v <= 0) return;
+                      applyOhms(isKilo ? v * 1000 : v);
+                    }}
+                    title="저항값 숫자 입력"
+                    className="w-14 px-1 text-[11px] font-mono font-bold text-[#0F172A] bg-transparent focus:outline-none"
+                  />
+                  <select
+                    value={isKilo ? 'kohm' : 'ohm'}
+                    onChange={(e) => {
+                      const nextUnit = e.target.value as 'ohm' | 'kohm';
+                      applyOhms(nextUnit === 'kohm' ? displayVal * 1000 : displayVal);
+                    }}
+                    title="저항 단위 선택 (Ω / kΩ)"
+                    className="text-[11px] font-mono font-bold text-[#0284C7] bg-[#F0F9FF] rounded-full px-1.5 py-0.5 focus:outline-none cursor-pointer"
+                  >
+                    <option value="ohm">Ω</option>
+                    <option value="kohm">kΩ</option>
+                  </select>
+                </div>
+              );
+            })()}
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePart(selectedPart.id, {
+                  rotation: ((selectedPart.rotation ?? 0) + 90) % 360,
+                })
+              }
+              title="부품 90° 회전 (단축키 R)"
+              className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-white hover:bg-sky-50 border border-[#02A2EC]/30 font-medium"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              {selectedPart.rotation ?? 0}°
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdatePart(selectedPart.id, {
+                  flipX: !selectedPart.flipX,
+                })
+              }
+              title="부품 좌우 반전 — 핀 위치 좌우 바꾸기 (단축키 F)"
+              className={`flex items-center gap-1 px-2 py-0.5 rounded-full border font-medium transition-colors ${
+                selectedPart.flipX
+                  ? 'bg-[#02A2EC] text-white border-[#0284C7]'
+                  : 'bg-white hover:bg-sky-50 border-[#02A2EC]/30'
+              }`}
+            >
+              <FlipHorizontal2 className="w-3.5 h-3.5" />
+              반전
+            </button>
+            <div className="flex items-center rounded-full bg-white border border-[#02A2EC]/30 overflow-hidden">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdatePart(selectedPart.id, {
+                    scale: Math.max(
+                      0.6,
+                      Math.round(((selectedPart.scale ?? 1) - 0.15) * 100) / 100
+                    ),
+                  })
+                }
+                title="선택한 부품 축소"
+                className="p-1 hover:bg-sky-50"
+              >
+                <Minus className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdatePart(selectedPart.id, { scale: 1 })}
+                title="부품 크기 100% 초기화"
+                className="px-1.5 py-0.5 text-[11px] font-mono font-semibold hover:bg-sky-50 border-x border-[#02A2EC]/30"
+              >
+                {Math.round((selectedPart.scale ?? 1) * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdatePart(selectedPart.id, {
+                    scale: Math.min(
+                      2.0,
+                      Math.round(((selectedPart.scale ?? 1) + 0.15) * 100) / 100
+                    ),
+                  })
+                }
+                title="선택한 부품 확대"
+                className="p-1 hover:bg-sky-50"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleRequestDeletePart(selectedPart)}
+              title="선택한 부품 삭제 (Delete / Backspace)"
+              className="p-1 rounded-full bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* In-App Confirm Modal for Auto-Wire Answer */}
+        {showAutoWireConfirm && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="autowire-confirm-title"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setShowAutoWireConfirm(false)}
+            className="absolute inset-0 z-50 bg-slate-900/35 backdrop-blur-[1px] flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 space-y-3 text-xs text-[#0F172A]"
+            >
+              <div className="flex items-center gap-2 font-bold text-sm text-amber-800">
+                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                <span id="autowire-confirm-title">정답 배선 보기</span>
+              </div>
+              <p className="text-slate-600 leading-relaxed break-keep">
+                현재 배선과 추가 부품이 기본 정답 회로로 교체됩니다. 적용할까요? (적용 후 Ctrl+Z로 되돌릴 수 있습니다)
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAutoWireConfirm(false)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmAutoWire}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-sm transition-colors"
+                >
+                  정답 배선 적용
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Main Fritzing Breadboard Workspace */}
+        <div
+          ref={containerRef}
+          className={`relative flex-1 overflow-auto fritzing-grid select-none ${
+            panning ? 'cursor-grabbing' : 'cursor-default'
+          }`}
+          onWheel={handleWheel}
+          onMouseDown={(e) => {
+            if (e.button === 2 && pendingWire) return;
+            blurActiveTextInput();
+            // Clicking empty canvas clears active selection/wire immediately on mousedown
+            // (avoids accidental deselection when toolbar height shifts between mousedown & mouseup)
+            setPendingWire(null);
+            setSelectedWireId(null);
+            setSelectedPartId(null);
+            if ((e.button === 0 || e.button === 1) && containerRef.current) {
+              setPanning({
+                startX: e.clientX,
+                startY: e.clientY,
+                scrollLeft: containerRef.current.scrollLeft,
+                scrollTop: containerRef.current.scrollTop,
+              });
+            }
+          }}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onMouseLeave={handleMouseUp}
+        >
         {/* Outer scroll-size wrapper scaled to zoom */}
         <div
           style={{
@@ -800,7 +1085,9 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   }}
                   onMouseDown={(e) => {
                     if (pendingWire) return;
+                    if (e.button === 2) return;
                     e.stopPropagation();
+                    blurActiveTextInput();
                     setSelectedPartId(part.id);
                     setSelectedWireId(null);
                     const pt = getRelativePoint(e.clientX, e.clientY);
@@ -891,12 +1178,18 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       onContextMenu={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
+                        if (pendingWire) {
+                          setPendingWire(null);
+                          return;
+                        }
                         onDeleteWire(wire.id);
                         if (selectedWireId === wire.id) setSelectedWireId(null);
                       }}
                       onMouseDown={(e) => {
                         if (e.button === 2) return;
+                        if (pendingWire) return;
                         e.stopPropagation();
+                        blurActiveTextInput();
                         setSelectedWireId(wire.id);
                         setSelectedPartId(null);
                         const pt = getRelativePoint(e.clientX, e.clientY);
@@ -977,6 +1270,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                         onMouseDown={(e) => {
                           if (e.button === 2) return;
                           e.stopPropagation();
+                          blurActiveTextInput();
                           setSelectedWireId(wire.id);
                           setSelectedPartId(null);
                           onCommitHistory();
@@ -1022,6 +1316,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   <button
                     key={`${part.id}::${pin.id}`}
                     type="button"
+                    aria-label={`${part.label} · ${pin.label}`}
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => handlePinClick(e, part.id, pin.id, absX, absY)}
                     onMouseEnter={() =>
@@ -1114,6 +1409,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               </div>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>

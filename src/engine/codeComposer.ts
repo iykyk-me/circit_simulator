@@ -1,4 +1,24 @@
-import { Lesson, StepCompletionStatus, StepRecord, ValidationResult } from '../types/circuit';
+import { CropResearch, Lesson, StepCompletionStatus, StepRecord, ValidationResult } from '../types/circuit';
+
+/** Update ONLY the top comment header of mod07 code with the student's crop research */
+export function applyProjectCommentHeader(baseCode: string, research: CropResearch): string {
+  const cleanName = research.cropName.trim() || '(미입력)';
+  const cleanSource = research.cropSource.trim() || '(미입력)';
+  const cleanMin = research.moistureMin.trim() || '(미입력)';
+  const cleanMax = research.moistureMax.trim() || '(미입력)';
+  const header = [
+    '// [개인 프로젝트 조사 기록]',
+    `// 작물: ${cleanName} | 출처: ${cleanSource}`,
+    `// 적정 수분 기준: ${cleanMin}% ~ ${cleanMax}%`,
+  ].join('\n');
+
+  const headerRegex =
+    /^\/\/ \[개인 프로젝트 조사 기록\]\n\/\/ 작물:[^\n]*\n\/\/ 적정 수분 기준:[^\n]*/;
+  if (headerRegex.test(baseCode)) {
+    return baseCode.replace(headerRegex, header);
+  }
+  return `${header}\n// --------------------------------------------------\n${baseCode}`;
+}
 
 const MISSION_IDS = new Set(['mod03-2-green-led', 'mod03-3-yellow-led']);
 

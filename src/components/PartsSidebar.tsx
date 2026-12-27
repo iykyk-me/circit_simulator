@@ -12,8 +12,9 @@ import {
   Radio,
   Cog,
   Puzzle,
+  PanelLeftClose,
 } from 'lucide-react';
-import { PartDefinition } from '../types/circuit';
+import { ModuleType, PartDefinition, PlacedPart } from '../types/circuit';
 import { BUILTIN_PARTS, LED_PART_TYPES } from '../parts/catalog';
 import { parseFzpzFile } from '../parts/fzpzImporter';
 
@@ -56,6 +57,9 @@ interface PartsSidebarProps {
   onAddPart: (partType: string, options?: { resistanceOhms?: number }) => void;
   onImportFzpz: (part: PartDefinition) => void;
   onToggleAvailablePart: (partType: string) => void;
+  parts?: PlacedPart[];
+  moduleType?: ModuleType;
+  onToggleCollapse?: () => void;
 }
 
 export const PartsSidebar: React.FC<PartsSidebarProps> = ({
@@ -65,6 +69,9 @@ export const PartsSidebar: React.FC<PartsSidebarProps> = ({
   onAddPart,
   onImportFzpz,
   onToggleAvailablePart,
+  parts = [],
+  moduleType,
+  onToggleCollapse,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -82,6 +89,20 @@ export const PartsSidebar: React.FC<PartsSidebarProps> = ({
   });
 
   const allParts = useMemo(() => [...BUILTIN_PARTS, ...customParts], [customParts]);
+
+  const partCountsByType = useMemo(() => {
+    const counts: Record<string, number> = {};
+    let ledTotal = 0;
+    for (const p of parts) {
+      counts[p.type] = (counts[p.type] || 0) + 1;
+      if (LED_PART_TYPES.includes(p.type)) {
+        ledTotal += 1;
+      }
+    }
+    return { counts, ledTotal };
+  }, [parts]);
+
+  const isUnlimitedMode = isTeacherMode || moduleType === 'free-lab';
 
   const displayedParts = useMemo(() => {
     const rawDisplayed = isTeacherMode
@@ -171,13 +192,26 @@ export const PartsSidebar: React.FC<PartsSidebarProps> = ({
             <Cpu className="w-4 h-4 text-[#0284C7]" />
             <span>부품함</span>
           </div>
-          <button
-            type="button"
-            onClick={toggleAllGroups}
-            className="text-[11px] font-semibold text-[#0284C7] hover:text-[#0369A1] px-1.5 py-0.5 rounded hover:bg-white/60 transition-colors"
-          >
-            {allExpanded ? '모두 접기' : '모두 펼치기'}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleAllGroups}
+              className="text-[11px] font-semibold text-[#0284C7] hover:text-[#0369A1] px-1.5 py-0.5 rounded hover:bg-white/60 transition-colors"
+            >
+              {allExpanded ? '모두 접기' : '모두 펼치기'}
+            </button>
+            {onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                title="부품함 접기"
+                aria-label="부품함 접기"
+                className="p-1 rounded-md text-[#0284C7] hover:text-[#0369A1] hover:bg-white/70 transition-colors"
+              >
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="relative">
@@ -250,7 +284,24 @@ export const PartsSidebar: React.FC<PartsSidebarProps> = ({
                           ? LED_PART_TYPES.some((t) => availablePartTypes.includes(t))
                           : availablePartTypes.includes(part.type);
 
+                        const maxQty = isLedGroup ? 5 : part.kitQty ?? 1;
+                        const placedCount = isLedGroup
+                          ? partCountsByType.ledTotal
+                          : partCountsByType.counts[part.type] || 0;
+
+                        const isUnoLimitReached =
+                          isUnlimitedMode && part.type === 'arduino-uno' && placedCount >= 1;
+                        const isKitLimitReached = !isUnlimitedMode && placedCount >= maxQty;
+                        const isAddDisabled = isUnoLimitReached || isKitLimitReached;
+
+                        const addButtonTitle = isUnoLimitReached
+                          ? '아두이노 Uno는 1개만 배치할 수 있습니다'
+                          : isKitLimitReached
+                          ? `키트 제공 수량(${maxQty}개)을 모두 배치했습니다`
+                          : '캔버스에 부품 추가';
+
                         const handleClickAdd = () => {
+                          if (isAddDisabled) return;
                           if (isResistor) {
                             const parsed = parseFloat(resistorValue);
                             const safeVal = Number.isFinite(parsed) && parsed > 0 ? parsed : 220;
@@ -271,11 +322,27 @@ export const PartsSidebar: React.FC<PartsSidebarProps> = ({
                                 <div className="text-xs font-bold text-[#0F172A] truncate">
                                   {isLedGroup ? '5mm LED (색상 선택)' : part.name}
                                 </div>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  {(isLedGroup || part.kitQty) && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#E0F5FE] text-[#0284C7] font-semibold">
-                                      키트 ×{isLedGroup ? 5 : part.kitQty}
+                                <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
+                                  {!isUnlimitedMode ? (
+                                    <span
+                                      className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${
+                                        isKitLimitReached
+                                          ? 'bg-slate-100 text-slate-500'
+                                          : 'bg-[#E0F5FE] text-[#0284C7]'
+                                      }`}
+                                    >
+                                      키트 {placedCount}/{maxQty}
                                     </span>
+                                  ) : placedCount > maxQty ? (
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200/80 font-semibold">
+                                      배치 {placedCount}개 (기본 키트 ×{maxQty})
+                                    </span>
+                                  ) : (
+                                    (isLedGroup || part.kitQty) && (
+                                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#E0F5FE] text-[#0284C7] font-semibold">
+                                        키트 ×{maxQty}
+                                      </span>
+                                    )
                                   )}
                                   <span className="text-[10px] text-slate-400">
                                     핀 {part.pins.length}개
@@ -300,9 +367,14 @@ export const PartsSidebar: React.FC<PartsSidebarProps> = ({
                                 )}
                                 <button
                                   type="button"
+                                  disabled={isAddDisabled}
                                   onClick={handleClickAdd}
-                                  title="캔버스에 부품 추가"
-                                  className="p-1.5 rounded-lg bg-[#02A2EC] text-white hover:bg-[#0284C7] shadow-sm transition-colors"
+                                  title={addButtonTitle}
+                                  className={`p-1.5 rounded-lg transition-colors ${
+                                    isAddDisabled
+                                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                      : 'bg-[#02A2EC] text-white hover:bg-[#0284C7] shadow-sm'
+                                  }`}
                                 >
                                   <Plus className="w-3 h-3 stroke-[2.5]" />
                                 </button>

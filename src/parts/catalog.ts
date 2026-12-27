@@ -345,6 +345,7 @@ export const BUILTIN_PARTS: PartDefinition[] = [
     description: '확장용 1채널 릴레이 모듈입니다.',
     width: 136,
     height: 110,
+    kitQty: 1,
     pins: [
       { id: 'VCC', label: 'VCC (5V)', x: 12, y: 34, role: 'power' },
       { id: 'GND', label: 'GND', x: 12, y: 55, role: 'gnd' },
@@ -362,6 +363,7 @@ export const BUILTIN_PARTS: PartDefinition[] = [
     description: '토양 수분값과 펌프 상태를 화면에 글자로 표시하는 확장용 16x2 LCD입니다.',
     width: 210,
     height: 102,
+    kitQty: 1,
     pins: [
       { id: 'GND', label: 'GND', x: 12, y: 24, role: 'gnd' },
       { id: 'VCC', label: 'VCC (5V)', x: 12, y: 42, role: 'power' },
@@ -377,6 +379,7 @@ export const BUILTIN_PARTS: PartDefinition[] = [
     description: '주변 공기의 온도와 습도를 측정하는 확장용 디지털 센서입니다.',
     width: 78,
     height: 98,
+    kitQty: 1,
     pins: [
       { id: 'VCC', label: 'VCC (+)', x: 22, y: 88, role: 'power' },
       { id: 'DATA', label: 'DATA (신호)', x: 39, y: 88, role: 'signal' },

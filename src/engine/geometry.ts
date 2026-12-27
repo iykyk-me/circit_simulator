@@ -33,9 +33,19 @@ export interface BreadboardPlugLink {
   y: number;
 }
 
+/** Part types that should never auto-plug or magnetically snap onto breadboard holes */
+export const NON_PLUGGABLE_PART_TYPES = new Set([
+  'breadboard-half',
+  'arduino-uno',
+  'battery-9v',
+  'water-pump',
+  'relay-1ch',
+  'i2c-lcd',
+]);
+
 /**
  * Finds all component pins that are physically seated over a breadboard hole
- * (within `thresholdPx`, default 7.5px — safely smaller than the 10.05px hole pitch).
+ * (within `thresholdPx`, default 4.6px — safely smaller than the 10.05px hole pitch).
  */
 export function findBreadboardPlugLinks(
   parts: PlacedPart[],
@@ -58,7 +68,7 @@ export function findBreadboardPlugLinks(
 
   const links: BreadboardPlugLink[] = [];
   for (const part of parts) {
-    if (part.type === 'breadboard-half' || part.type === 'arduino-uno') continue;
+    if (NON_PLUGGABLE_PART_TYPES.has(part.type)) continue;
     const def = getPartDefinition(part.type, customParts);
     if (!def) continue;
 
@@ -101,7 +111,7 @@ export function computeBreadboardSnapDelta(
   customParts: PartDefinition[] = [],
   snapRadiusPx = 14
 ): { dx: number; dy: number } | null {
-  if (part.type === 'breadboard-half' || part.type === 'arduino-uno') return null;
+  if (NON_PLUGGABLE_PART_TYPES.has(part.type)) return null;
   const def = getPartDefinition(part.type, customParts);
   if (!def || def.pins.length === 0) return null;
 

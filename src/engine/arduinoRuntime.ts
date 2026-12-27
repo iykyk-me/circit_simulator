@@ -82,6 +82,148 @@ function stripLineCommentsAndStrings(line: string): {
   return { codeOnly: out, hasUnclosedDoubleQuote: inDouble };
 }
 
+const ARDUINO_BUILTIN_FUNCTIONS = [
+  'pinMode',
+  'digitalWrite',
+  'analogWrite',
+  'digitalRead',
+  'analogRead',
+  'delay',
+  'delayMicroseconds',
+  'millis',
+  'micros',
+  'map',
+  'constrain',
+  'abs',
+  'min',
+  'max',
+  'pow',
+  'sqrt',
+  'sin',
+  'cos',
+  'tan',
+  'random',
+  'randomSeed',
+  'tone',
+  'noTone',
+  'pulseIn',
+  'shiftOut',
+  'analogReference',
+  'bitRead',
+  'bitWrite',
+  'bitSet',
+  'bitClear',
+  'lowByte',
+  'highByte',
+  'sq',
+  'radians',
+  'degrees',
+  'setup',
+  'loop',
+];
+
+const ARDUINO_ALLOWED_CALL_IDENTIFIERS = new Set<string>([
+  ...ARDUINO_BUILTIN_FUNCTIONS,
+  'int',
+  'long',
+  'float',
+  'double',
+  'byte',
+  'char',
+  'bool',
+  'boolean',
+  'unsigned',
+  'String',
+  'LiquidCrystal_I2C',
+  'if',
+  'else',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'return',
+  'sizeof',
+]);
+
+const SERIAL_ALLOWED_METHODS = [
+  'begin',
+  'print',
+  'println',
+  'available',
+  'read',
+  'write',
+];
+
+const LCD_ALLOWED_METHODS = [
+  'init',
+  'begin',
+  'backlight',
+  'noBacklight',
+  'clear',
+  'setCursor',
+  'print',
+];
+
+const COMMON_TYPO_LOWER_SET = new Set<string>([
+  'pinmode',
+  'digitalwrite',
+  'digitalread',
+  'analogread',
+  'analogwrite',
+  'delay',
+]);
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function findClosestSuggestion(
+  token: string,
+  candidates: Iterable<string>,
+  maxDist = 2
+): string | null {
+  const tokenLower = token.toLowerCase();
+  let bestCandidate: string | null = null;
+  let bestLowerDist = maxDist + 1;
+  let bestPrefixBonus = false;
+  let bestExactDist = Infinity;
+
+  for (const cand of candidates) {
+    const candLower = cand.toLowerCase();
+    const lowerDist = levenshteinDistance(tokenLower, candLower);
+    if (lowerDist <= maxDist) {
+      const exactDist = levenshteinDistance(token, cand);
+      const prefixBonus = candLower.startsWith(tokenLower);
+      const isBetter =
+        lowerDist < bestLowerDist ||
+        (lowerDist === bestLowerDist && prefixBonus && !bestPrefixBonus) ||
+        (lowerDist === bestLowerDist && prefixBonus === bestPrefixBonus && exactDist < bestExactDist);
+      if (isBetter) {
+        bestLowerDist = lowerDist;
+        bestPrefixBonus = prefixBonus;
+        bestExactDist = exactDist;
+        bestCandidate = cand;
+      }
+    }
+  }
+  return bestCandidate;
+}
+
 /**
  * Static pre-check for common Arduino C++ beginner coding mistakes.
  * Returns line-numbered diagnostics (1-based line numbers) so the editor can highlight them.
@@ -93,6 +235,19 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
   const braceStack: number[] = [];
   let inBlockComment = false;
 
+  interface CleanedLine {
+    lineNum: number;
+    codeOnly: string;
+    trimmed: string;
+    hasUnclosedDoubleQuote: boolean;
+  }
+
+  const cleanedLines: CleanedLine[] = [];
+  const userDefinedFunctions = new Set<string>();
+  const definedMacros = new Set<string>();
+  const objectConstructors = new Set<string>();
+
+  // Pass 1: Strip comments & strings per line, and collect user functions / #define / constructors
   for (let i = 0; i < lines.length; i++) {
     const lineNum = i + 1;
     let rawLine = lines[i];
@@ -100,7 +255,10 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
     // Handle multi-line /* ... */ block comments
     if (inBlockComment) {
       const endIdx = rawLine.indexOf('*/');
-      if (endIdx === -1) continue;
+      if (endIdx === -1) {
+        cleanedLines.push({ lineNum, codeOnly: '', trimmed: '', hasUnclosedDoubleQuote: false });
+        continue;
+      }
       rawLine = rawLine.slice(endIdx + 2);
       inBlockComment = false;
     }
@@ -118,6 +276,52 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
 
     const { codeOnly, hasUnclosedDoubleQuote } = stripLineCommentsAndStrings(rawLine);
     const trimmed = codeOnly.trim();
+    cleanedLines.push({ lineNum, codeOnly, trimmed, hasUnclosedDoubleQuote });
+
+    if (!trimmed) continue;
+
+    // Collect #define macro names
+    const defineMatch = trimmed.match(/^#\s*define\s+([A-Za-z_]\w*)\b/);
+    if (defineMatch) {
+      definedMacros.add(defineMatch[1]);
+      continue;
+    }
+
+    // Collect user-defined function names (e.g., `void pumpOn()`, `int calc(int x)`)
+    for (const fm of codeOnly.matchAll(
+      /\b(?:void|(?:unsigned\s+)?(?:int|long|float|double|bool|boolean|byte|char)|String)\s+([A-Za-z_]\w*)\s*\(/g
+    )) {
+      userDefinedFunctions.add(fm[1]);
+    }
+
+    // Collect object constructor declarations (e.g., `LiquidCrystal_I2C lcd(0x27, 16, 2);`)
+    for (const cm of codeOnly.matchAll(/\bLiquidCrystal_I2C\s+([A-Za-z_]\w*)\s*\(/g)) {
+      objectConstructors.add(cm[1]);
+    }
+  }
+
+  // Empty sketch check (after stripping all comments and whitespace)
+  const hasAnyEffectiveCode = cleanedLines.some((l) => l.trimmed.length > 0);
+  if (!hasAnyEffectiveCode) {
+    return [
+      {
+        line: 1,
+        message: '실행할 코드가 비어 있습니다. 아두이노 코드를 작성하거나 [예제 복원]을 눌러 주세요.',
+      },
+    ];
+  }
+
+  const recommendableFunctions = [
+    ...ARDUINO_BUILTIN_FUNCTIONS,
+    ...userDefinedFunctions,
+    ...definedMacros,
+  ];
+  const serialMethodSet = new Set(SERIAL_ALLOWED_METHODS);
+  const lcdMethodSet = new Set(LCD_ALLOWED_METHODS);
+
+  // Pass 2: Line-by-line syntax & symbol checks
+  for (let i = 0; i < cleanedLines.length; i++) {
+    const { lineNum, codeOnly, trimmed, hasUnclosedDoubleQuote } = cleanedLines[i];
     if (!trimmed) continue;
 
     // 1. Unclosed string quote
@@ -128,7 +332,7 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
       });
     }
 
-    // 2. Skip preprocessor directives for semicolon/brace rules
+    // 2. Skip preprocessor directives for semicolon/brace/call rules
     if (trimmed.startsWith('#')) continue;
 
     // 3. Track parentheses & braces
@@ -157,9 +361,11 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
     }
 
     // 4. Case/spelling typos for common Arduino built-ins
+    const reportedTypoLower = new Set<string>();
     for (const typo of COMMON_TYPOS) {
       const match = codeOnly.match(typo.pattern);
       if (match && match[0] !== typo.correct) {
+        reportedTypoLower.add(match[0].toLowerCase());
         errors.push({
           line: lineNum,
           message: `대소문자/철자 오류: '${match[0]}' → '${typo.correct}'로 수정해 주세요.`,
@@ -181,17 +387,92 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
       });
     }
 
+    // 4c. Unknown standalone function calls with Levenshtein (<= 2) suggestions
+    for (const callMatch of codeOnly.matchAll(/(?<![.\w])([A-Za-z_]\w*)\s*\(/g)) {
+      const fnName = callMatch[1];
+      const matchIdx = callMatch.index ?? 0;
+      // Guard against spaced member calls like `Serial . println(`
+      if (codeOnly.slice(0, matchIdx).trimEnd().endsWith('.')) continue;
+
+      if (
+        ARDUINO_ALLOWED_CALL_IDENTIFIERS.has(fnName) ||
+        userDefinedFunctions.has(fnName) ||
+        definedMacros.has(fnName) ||
+        objectConstructors.has(fnName)
+      ) {
+        continue;
+      }
+      // Avoid duplicating diagnostics already reported by COMMON_TYPOS
+      if (
+        COMMON_TYPO_LOWER_SET.has(fnName.toLowerCase()) &&
+        reportedTypoLower.has(fnName.toLowerCase())
+      ) {
+        continue;
+      }
+
+      const suggestion = findClosestSuggestion(fnName, recommendableFunctions, 2);
+      if (suggestion) {
+        errors.push({
+          line: lineNum,
+          message: `'${fnName}'는 알 수 없는 함수입니다. '${suggestion}'의 오타인지 확인해 주세요.`,
+        });
+      } else {
+        errors.push({
+          line: lineNum,
+          message: `'${fnName}'는 알 수 없는 함수입니다. 함수 이름 철자나 선언 여부를 확인해 주세요.`,
+        });
+      }
+    }
+
+    // 4d. Serial.<method> typo check
+    for (const sm of codeOnly.matchAll(/\bSerial\s*\.\s*([A-Za-z_]\w*)\s*\(/g)) {
+      const method = sm[1];
+      if (!serialMethodSet.has(method)) {
+        const suggestion = findClosestSuggestion(method, SERIAL_ALLOWED_METHODS, 2);
+        if (suggestion) {
+          errors.push({
+            line: lineNum,
+            message: `'Serial.${method}'는 알 수 없는 메서드입니다. 'Serial.${suggestion}'의 오타인지 확인해 주세요.`,
+          });
+        } else {
+          errors.push({
+            line: lineNum,
+            message: `'Serial.${method}'는 지원하지 않는 Serial 메서드입니다. (begin, print, println 등을 사용해 주세요.)`,
+          });
+        }
+      }
+    }
+
+    // 4e. lcd.<method> typo check
+    for (const lm of codeOnly.matchAll(/\blcd\s*\.\s*([A-Za-z_]\w*)\s*\(/g)) {
+      const method = lm[1];
+      if (!lcdMethodSet.has(method)) {
+        const suggestion = findClosestSuggestion(method, LCD_ALLOWED_METHODS, 2);
+        if (suggestion) {
+          errors.push({
+            line: lineNum,
+            message: `'lcd.${method}'는 알 수 없는 메서드입니다. 'lcd.${suggestion}'의 오타인지 확인해 주세요.`,
+          });
+        } else {
+          errors.push({
+            line: lineNum,
+            message: `'lcd.${method}'는 지원하지 않는 LCD 메서드입니다. (init, begin, clear, setCursor, print 등을 사용해 주세요.)`,
+          });
+        }
+      }
+    }
+
     // 5. Missing semicolon check on complete statements
     const endsWithBlockOrSemi = /[;{},:]$/.test(trimmed);
     const isControlHeader = /^(?:if|else\s+if|else|for|while|switch|case|default)\b/.test(trimmed);
-    const isFuncHeader = /^(?:void|int|long|float|double|bool|boolean|String)\s+[A-Za-z_]\w*\s*\([^)]*\)$/.test(
+    const isFuncHeader = /^(?:void|(?:unsigned\s+)?(?:int|long|float|double|bool|boolean|byte|char)|String)\s+[A-Za-z_]\w*\s*\([^)]*\)$/.test(
       trimmed
     );
     if (!endsWithBlockOrSemi && !isControlHeader && !isFuncHeader) {
       // Check if next non-empty line starts with '{' or binary continuation
       let nextTrimmed = '';
-      for (let j = i + 1; j < lines.length; j++) {
-        const nt = stripLineCommentsAndStrings(lines[j]).codeOnly.trim();
+      for (let j = i + 1; j < cleanedLines.length; j++) {
+        const nt = cleanedLines[j].trimmed;
         if (nt) {
           nextTrimmed = nt;
           break;
@@ -222,6 +503,21 @@ export function lintArduinoSketch(code: string): CodeDiagnosticError[] {
     errors.push({
       line: braceStack[braceStack.length - 1],
       message: "열린 중괄호 '{'가 닫히지 않았습니다.",
+    });
+  }
+
+  // 6. Required setup() and loop() definitions check
+  const fullCleaned = cleanedLines.map((l) => l.codeOnly).join('\n');
+  if (!/\bvoid\s+setup\s*\(\s*(?:void\s*)?\)\s*\{/.test(fullCleaned)) {
+    errors.push({
+      line: 1,
+      message: "'void setup()' 함수가 정의되지 않았습니다. 아두이노 코드에는 'void setup() { ... }'가 필요합니다.",
+    });
+  }
+  if (!/\bvoid\s+loop\s*\(\s*(?:void\s*)?\)\s*\{/.test(fullCleaned)) {
+    errors.push({
+      line: 1,
+      message: "'void loop()' 함수가 정의되지 않았습니다. 아두이노 코드에는 'void loop() { ... }'가 필요합니다.",
     });
   }
 
@@ -375,7 +671,7 @@ export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): Comp
 
   const constrain = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
-  const wrapperCode = `"use strict";\n${src}\nreturn {\n  setup: typeof setup === 'function' ? setup : async function() {},\n  loop: typeof loop === 'function' ? loop : async function() {}\n};`;
+  const wrapperCode = `"use strict";\n${src}\nif (typeof setup !== 'function') {\n  throw new Error("'void setup()' 함수가 정의되지 않았습니다.");\n}\nif (typeof loop !== 'function') {\n  throw new Error("'void loop()' 함수가 정의되지 않았습니다.");\n}\nreturn {\n  setup,\n  loop\n};`;
 
   try {
     const factory = new Function(
