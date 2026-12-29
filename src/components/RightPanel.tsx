@@ -25,10 +25,15 @@ import {
   History,
   RotateCcw,
 } from 'lucide-react';
-import { CropProfile, CropResearch, Lesson, PlacedPart, SimulationState, StepRecord, StudioModuleKey, ValidationResult } from '../types/circuit';
+import { CropProfile, CropResearch, Lesson, PlacedPart, ProjectReflection, SimulationState, StepRecord, StudioModuleKey, ValidationResult } from '../types/circuit';
 import { LED_PART_TYPES } from '../parts/catalog';
 import { CodeCircuitMatchResult } from '../engine/codeCircuitMatcher';
 import { applyProjectCommentHeader } from '../engine/codeComposer';
+import {
+  countFilledReflectionFields,
+  isProjectLesson,
+  PROJECT_REFLECTION_FIELDS,
+} from '../engine/projectReflection';
 import { toEmbedUrl } from '../engine/excelTemplate';
 import { CodeEditor } from './CodeEditor';
 
@@ -65,6 +70,8 @@ interface RightPanelProps {
   onRestoreStashedStepCode?: () => void;
   cropResearch: CropResearch;
   onCropResearchChange: (next: CropResearch) => void;
+  projectReflection: ProjectReflection;
+  onProjectReflectionChange: (next: ProjectReflection) => void;
   leftSidebarWidth?: number;
 }
 
@@ -124,6 +131,8 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onRestoreStashedStepCode,
   cropResearch,
   onCropResearchChange,
+  projectReflection,
+  onProjectReflectionChange,
   leftSidebarWidth = 256,
 }) => {
   const CORE_TABS: StudioModuleKey[] = ['theory', 'check', 'code', 'quiz'];
@@ -609,6 +618,60 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 </div>
               </div>
             )}
+
+            {isProjectLesson(lesson) && (() => {
+              const filledCount = countFilledReflectionFields(projectReflection);
+              const totalFields = PROJECT_REFLECTION_FIELDS.length;
+              return (
+                <div className="p-3 rounded-xl bg-white border border-[#BAE6FD] shadow-sm space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0F172A]">
+                      📝 프로젝트 마무리 기록
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                        filledCount === totalFields
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : 'bg-[#E0F5FE] border-[#02A2EC]/30 text-[#0284C7]'
+                      }`}
+                    >
+                      {filledCount}/{totalFields} 작성됨
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-slate-600 leading-relaxed">
+                    프로젝트를 진행하며 배우고 해결한 내용을 기록해 보세요. 입력한 내용은 자동으로 임시저장됩니다.
+                  </p>
+                  <div className="space-y-2">
+                    {PROJECT_REFLECTION_FIELDS.map((field) => (
+                      <div key={field.key}>
+                        <label
+                          htmlFor={`panel-reflection-${field.key}`}
+                          className="block text-[10.5px] font-bold text-slate-700 mb-0.5"
+                        >
+                          {field.label}
+                        </label>
+                        <textarea
+                          id={`panel-reflection-${field.key}`}
+                          rows={2}
+                          value={projectReflection[field.key]}
+                          onChange={(e) =>
+                            onProjectReflectionChange({
+                              ...projectReflection,
+                              [field.key]: e.target.value,
+                            })
+                          }
+                          placeholder={field.placeholder}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50/70 focus:bg-white border border-slate-200 text-[11px] text-[#0F172A] leading-relaxed resize-y focus:outline-none focus:border-[#02A2EC] transition-colors"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-500 leading-snug">
+                    ※ 완료 후 상단 <strong>[프로젝트 완료 저장]</strong> 버튼을 누르면 회로·코드와 함께 최종 저장됩니다.
+                  </p>
+                </div>
+              );
+            })()}
 
             {/* Embedded PDF / PPTX / Google Slides / YouTube / Video Viewer */}
             {(lesson.theoryMedia || []).map((media) => {

@@ -35,6 +35,10 @@ export function isSaveTargetLessonId(lessonId: string): boolean {
   return SAVE_TARGET_IDS.has(lessonId);
 }
 
+export function isSaveTargetLesson(lesson: Pick<Lesson, 'id' | 'moduleType'>): boolean {
+  return isSaveTargetLessonId(lesson.id) || lesson.moduleType === 'project';
+}
+
 /** Summarize added/removed/modified non-empty lines compared to the step starter code */
 export function summarizeCodeDiff(
   starterCode: string,

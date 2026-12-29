@@ -328,10 +328,10 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-bold text-[#0F172A]">
-                실물 하드웨어 연결 · 핀 테스트 (PiCo Bridge)
+                보드 연결 · 핀 테스트 (PiCo Bridge)
               </h2>
               <p className="text-[11px] text-slate-500">
-                코딩 전 웹에서 바로 실물 하드웨어와 핀 연결 상태를 확인합니다.
+                코딩 전 웹에서 바로 보드와 핀 연결 상태를 확인합니다.
               </p>
             </div>
           </div>
@@ -369,12 +369,12 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
                 />
                 <span className="font-bold text-[#0F172A]">
                   {status === 'connected-bridge'
-                    ? '실물 하드웨어 (피코 브릿지) 연결됨'
+                    ? '보드 (피코 브릿지) 연결됨'
                     : status === 'connected-no-bridge'
                     ? 'USB 연결됨 (피코 브릿지 미설치)'
                     : status === 'flashing'
                     ? '피코 브릿지 펌웨어 설치 중...'
-                    : '실물 하드웨어 미연결'}
+                    : '보드 미연결'}
                 </span>
               </div>
               {statusMessage && <p className="text-[11px] text-slate-500">{statusMessage}</p>}

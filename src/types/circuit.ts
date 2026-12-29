@@ -202,6 +202,12 @@ export interface CropResearch {
   moistureMax: string;
 }
 
+export interface ProjectReflection {
+  learned: string;      // 1. 배운 점 / 알게 된 점
+  difficulty: string;   // 2. 어려웠거나 힘들었던 점 / 어떻게 극복했나?
+  furtherStudy: string; // 3. 관련해서 더 알아보고 싶은 것
+}
+
 /** Extensible crop cultivation environment profile (ready for future temp/humidity/light sensors) */
 export interface CropProfile {
   id: string;

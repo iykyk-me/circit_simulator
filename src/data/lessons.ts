@@ -213,7 +213,7 @@ export const DEFAULT_LESSONS: Lesson[] = [
             url: 'https://www.wch-ic.com/downloads/CH341SER_EXE.html',
           },
         ],
-        tip: '상단 [실물 연결] 버튼에서 브라우저로 바로 보드를 연결하거나 .hex 파일을 업로드할 수 있습니다.',
+        tip: '상단 [보드 연결] 버튼에서 브라우저로 바로 보드를 연결하거나 .hex 파일을 업로드할 수 있습니다.',
       },
     ],
     rubricCriteria: [

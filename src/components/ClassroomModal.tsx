@@ -15,8 +15,14 @@ import {
   Code2,
   Play,
   Lock,
+  FileText,
 } from 'lucide-react';
 import { Lesson } from '../types/circuit';
+import {
+  buildSchoolReportParts,
+  parseProjectReflection,
+  PROJECT_REFLECTION_FIELDS,
+} from '../engine/projectReflection';
 import {
   exportSubmissionsToCsv,
   fetchRoomSubmissions,
@@ -114,6 +120,8 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [collectNotice, setCollectNotice] = useState<string | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<StudentSubmissionRecord | null>(null);
+  const [copiedReport, setCopiedReport] = useState(false);
   const [nowTick, setNowTick] = useState<number>(Date.now());
 
   useEffect(() => {
@@ -200,6 +208,14 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
   const currentLessonObj = useMemo(
     () => lessons.find((l) => l.id === currentLessonId),
     [lessons, currentLessonId]
+  );
+
+  const customProjectLessons = useMemo(
+    () =>
+      lessons.filter(
+        (l) => l.moduleType === 'project' && l.id !== 'mod07-my-crop-project'
+      ),
+    [lessons]
   );
 
   const filteredRecords = useMemo(() => {
@@ -676,6 +692,11 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     <option value="mod03-3-yellow-led">미션 2: 파란 LED</option>
                     <option value="mod05-2-dry-alert">모듈 05-2: 기준치 미션</option>
                     <option value="mod07-my-crop-project">모듈 07: 개인 프로젝트</option>
+                    {customProjectLessons.map((pl) => (
+                      <option key={pl.id} value={pl.id}>
+                        {shortLessonLabel(pl.title)}: {pl.title}
+                      </option>
+                    ))}
                   </select>
                   <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
                     <button
@@ -775,9 +796,9 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                             <th className="px-3 py-2 whitespace-nowrap">모듈</th>
                             <th className="px-3 py-2 whitespace-nowrap">완성도</th>
                             <th className="px-3 py-2 whitespace-nowrap">퀴즈</th>
-                            <th className="px-3 py-2 whitespace-nowrap">전환 · 코드 변경 요약</th>
+                            <th className="px-3 py-2 whitespace-nowrap">활동 · 마무리 기록 요약</th>
                             <th className="px-3 py-2 whitespace-nowrap">시각</th>
-                            <th className="px-3 py-2 text-right whitespace-nowrap">회로</th>
+                            <th className="px-3 py-2 text-right whitespace-nowrap">보기</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -842,11 +863,41 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                                 <span className="text-slate-400">-</span>
                               )}
                             </td>
-                            <td
-                              className="px-3 py-2 text-slate-600 max-w-[260px] truncate font-mono text-[10px]"
-                              title={rec.reflection || rec.rubric_summary}
-                            >
-                              {rec.reflection || rec.rubric_summary || '-'}
+                            <td className="px-3 py-2 text-slate-600 max-w-[280px]">
+                              {(() => {
+                                const parsed = parseProjectReflection(rec.reflection);
+                                if (parsed.hasStructuredReflection) {
+                                  const preview =
+                                    parsed.reflection.learned.trim() ||
+                                    parsed.reflection.difficulty.trim() ||
+                                    parsed.reflection.furtherStudy.trim() ||
+                                    '(작성 내용 없음)';
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCopiedReport(false);
+                                        setSelectedRecord(rec);
+                                      }}
+                                      title="클릭하여 수행 활동·프로젝트·마무리 기록 전체 보기"
+                                      className="flex items-center gap-1.5 max-w-full text-left hover:text-[#0284C7] transition-colors"
+                                    >
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                                        📝 마무리 기록 ({parsed.filledCount}/3)
+                                      </span>
+                                      <span className="truncate text-[11px]">{preview}</span>
+                                    </button>
+                                  );
+                                }
+                                return (
+                                  <span
+                                    className="block truncate font-mono text-[10px]"
+                                    title={rec.reflection || rec.rubric_summary}
+                                  >
+                                    {rec.reflection || rec.rubric_summary || '-'}
+                                  </span>
+                                );
+                              })()}
                             </td>
                             <td className="px-3 py-2 text-slate-400 text-[11px] whitespace-nowrap">
                               {new Date(rec.created_at).toLocaleTimeString('ko-KR', {
@@ -856,16 +907,30 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                               })}
                             </td>
                             <td className="px-3 py-2 text-right whitespace-nowrap">
-                              <button
-                                onClick={() => {
-                                  onInspectStudentCircuit(rec);
-                                  onClose();
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
-                              >
-                                <Eye className="w-3 h-3" />
-                                열기
-                              </button>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCopiedReport(false);
+                                    setSelectedRecord(rec);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-semibold"
+                                >
+                                  <FileText className="w-3 h-3" />
+                                  기록
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onInspectStudentCircuit(rec);
+                                    onClose();
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  회로
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -880,6 +945,198 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Student Record Detail Modal (학교 전달용 3단 구성 상세 보기 & 원클릭 복사) */}
+      {selectedRecord && (() => {
+        const parts = buildSchoolReportParts(selectedRecord);
+        const handleCopySchoolReport = async () => {
+          try {
+            await navigator.clipboard.writeText(parts.combinedSchoolReport);
+            setCopiedReport(true);
+            window.setTimeout(() => setCopiedReport(false), 1800);
+          } catch {
+            window.prompt('학교 전달용 기록 복사:', parts.combinedSchoolReport);
+          }
+        };
+        return (
+          <div
+            className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setSelectedRecord(null);
+              }
+            }}
+          >
+            <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] text-[#0F172A]">
+              {/* Detail Header */}
+              <div className="px-5 py-4 bg-white border-b border-slate-100 flex items-start justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-[#0F172A]">
+                      {formatStudentLabel(selectedRecord.student_id, selectedRecord.student_name)}
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${
+                        selectedRecord.rubric_level === '상'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : selectedRecord.rubric_level === '하'
+                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                          : 'bg-[#E0F5FE] border-[#02A2EC]/30 text-[#0284C7]'
+                      }`}
+                    >
+                      수준 {selectedRecord.rubric_level || '중'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {selectedRecord.lesson_title} ·{' '}
+                    {new Date(selectedRecord.created_at).toLocaleString('ko-KR')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecord(null)}
+                  aria-label="닫기"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Detail Body */}
+              <div className="p-5 overflow-y-auto space-y-3.5 bg-slate-50/50 text-xs">
+                {/* 1. 수행 활동 내용 */}
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                  <div className="text-xs font-bold text-[#0F172A]">
+                    ① 수행 활동 내용 (무엇을 했는지)
+                  </div>
+                  <p className="text-[11.5px] text-slate-700 leading-relaxed">
+                    {parts.activitySummary}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10.5px]">
+                    <span
+                      className={`px-2 py-0.5 rounded-md font-semibold border ${
+                        selectedRecord.has_short_circuit
+                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                          : selectedRecord.score === 100
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                      }`}
+                    >
+                      회로 {selectedRecord.has_short_circuit ? '합선 주의' : `${selectedRecord.score}% (${selectedRecord.passed_rules}/${selectedRecord.total_rules})`}
+                    </span>
+                    {selectedRecord.quiz_total > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[#0284C7] font-semibold">
+                        퀴즈 {selectedRecord.quiz_correct}/{selectedRecord.quiz_total} ({selectedRecord.quiz_score}%)
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+                      시뮬레이션 {selectedRecord.sim_runs ?? 0}회
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2. 개인 프로젝트 내용 */}
+                {parts.projectSummary && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50/75 border border-emerald-200 space-y-1.5">
+                    <div className="text-xs font-bold text-emerald-900">
+                      ② 개인 프로젝트 내용
+                    </div>
+                    <p className="text-[11.5px] text-emerald-950 leading-relaxed">
+                      {parts.projectSummary}
+                    </p>
+                  </div>
+                )}
+
+                {/* 3. 프로젝트 마무리 기록 */}
+                <div className="p-3.5 rounded-xl bg-white border border-[#BAE6FD] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#0F172A]">
+                      ③ 프로젝트 마무리 기록
+                    </div>
+                    {parts.hasStructuredReflection && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#E0F5FE] border border-[#02A2EC]/30 text-[#0284C7] text-[10.5px] font-bold">
+                        {parts.filledCount}/3 작성됨
+                      </span>
+                    )}
+                  </div>
+                  {parts.hasStructuredReflection ? (
+                    <div className="space-y-2.5">
+                      {PROJECT_REFLECTION_FIELDS.map((field) => {
+                        const val = parts.reflection[field.key].trim();
+                        return (
+                          <div
+                            key={field.key}
+                            className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1"
+                          >
+                            <div className="text-[10.5px] font-bold text-slate-700">
+                              {field.label}
+                            </div>
+                            <p
+                              className={`text-[11.5px] leading-relaxed whitespace-pre-wrap ${
+                                val ? 'text-[#0F172A]' : 'text-slate-400 italic'
+                              }`}
+                            >
+                              {val || '(미작성)'}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-600 font-mono whitespace-pre-wrap leading-relaxed bg-slate-50 p-2.5 rounded-lg border border-slate-200/80">
+                      {parts.legacyNote || selectedRecord.rubric_summary || '작성된 마무리 기록이 없습니다.'}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Detail Footer */}
+              <div className="px-5 py-3.5 bg-white border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopySchoolReport();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition-colors"
+                >
+                  {copiedReport ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      복사됨 ✓
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      학교 전달용 전체 복사
+                    </>
+                  )}
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onInspectStudentCircuit(selectedRecord);
+                      setSelectedRecord(null);
+                      onClose();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] font-semibold text-xs transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    회로 열기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRecord(null)}
+                    className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors"
+                  >
+                    닫기
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

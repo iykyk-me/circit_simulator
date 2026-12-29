@@ -18,7 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { DEFAULT_LESSONS } from './data/lessons';
-import { ClassSchedule, CropProfile, CropResearch, Lesson, PartDefinition, PlacedPart, SimulationState, StepRecord, Wire } from './types/circuit';
+import { ClassSchedule, CropProfile, CropResearch, Lesson, PartDefinition, PlacedPart, ProjectReflection, SimulationState, StepRecord, Wire } from './types/circuit';
 import { CROP_PRESETS } from './data/crops';
 import { getPartDefinition, LED_PART_TYPES } from './parts/catalog';
 import {
@@ -38,9 +38,15 @@ import {
   applyProjectCommentHeader,
   composeCumulativeCodeDetailed,
   evaluateStepRecord,
-  isSaveTargetLessonId,
+  isSaveTargetLesson,
   summarizeCodeDiff,
 } from './engine/codeComposer';
+import {
+  buildProjectSummaryFromData,
+  EMPTY_PROJECT_REFLECTION,
+  formatProjectReflectionText,
+  isProjectLesson,
+} from './engine/projectReflection';
 import { PartsSidebar } from './components/PartsSidebar';
 import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { RightPanel } from './components/RightPanel';
@@ -50,6 +56,7 @@ import { LandingPage } from './components/LandingPage';
 import { StudentLandingPage } from './components/StudentLandingPage';
 import { TeacherLoginModal } from './components/TeacherLoginModal';
 import { HardwareBridgeModal } from './components/HardwareBridgeModal';
+import { ProjectCompleteModal } from './components/ProjectCompleteModal';
 import { PicoLogo } from './components/PicoLogo';
 import { BridgeStatus, PicoSerialBridge } from './engine/webSerialBridge';
 import {
@@ -94,6 +101,7 @@ interface SavedStudentSessionState {
   stashedStepCodeByLesson?: Record<string, string>;
   quizAnswers?: Record<string, number>;
   cropResearch?: CropResearch;
+  projectReflection?: ProjectReflection;
   savedLessonIds?: string[];
   simRuns?: number;
   updatedAt: number;
@@ -158,7 +166,9 @@ function buildWorkSignature(
   parts: PlacedPart[],
   wires: Wire[],
   code: string,
-  quizAnswers: Record<string, number>
+  quizAnswers: Record<string, number>,
+  cropResearch?: CropResearch,
+  projectReflection?: ProjectReflection
 ): string {
   const partSig = parts
     .map((p) => `${p.id}:${p.type}`)
@@ -172,7 +182,13 @@ function buildWorkSignature(
     .sort()
     .map((k) => `${k}:${quizAnswers[k]}`)
     .join(',');
-  return `${partSig}|${wireSig}|${quizSig}|${code}`;
+  const researchSig = cropResearch
+    ? `${cropResearch.cropName}|${cropResearch.cropSource}|${cropResearch.moistureMin}|${cropResearch.moistureMax}`
+    : '';
+  const reflectionSig = projectReflection
+    ? `${projectReflection.learned}|${projectReflection.difficulty}|${projectReflection.furtherStudy}`
+    : '';
+  return `${partSig}|${wireSig}|${quizSig}|${researchSig}|${reflectionSig}|${code}`;
 }
 
 function saveActiveStudentSessionMeta(meta: ActiveStudentSessionMeta | null) {
@@ -628,7 +644,7 @@ export default function App() {
       () => {
         stopSimulationRef.current();
         showFloatingToastRef.current(
-          '⚠️ 실물 아두이노 연결이 끊어졌습니다. USB 케이블을 확인해 주세요.',
+          '⚠️ 아두이노 보드 연결이 끊어졌습니다. USB 케이블을 확인해 주세요.',
           'warning',
           5000
         );
@@ -666,6 +682,8 @@ export default function App() {
   const [savedWorkSignatureByLesson, setSavedWorkSignatureByLesson] = useState<Record<string, string>>({});
   const [lastSavedAt, setLastSavedAt] = useState<number | undefined>(undefined);
   const [cropResearch, setCropResearch] = useState<CropResearch>(EMPTY_CROP_RESEARCH);
+  const [projectReflection, setProjectReflection] = useState<ProjectReflection>(EMPTY_PROJECT_REFLECTION);
+  const [projectCompleteModalOpen, setProjectCompleteModalOpen] = useState(false);
   const [inspectingStudent, setInspectingStudent] = useState<{
     record: StudentSubmissionRecord;
     teacherBackup: {
@@ -762,6 +780,8 @@ export default function App() {
   quizAnswersRef.current = quizAnswers;
   const cropResearchRef = useRef(cropResearch);
   cropResearchRef.current = cropResearch;
+  const projectReflectionRef = useRef(projectReflection);
+  projectReflectionRef.current = projectReflection;
   const savedLessonIdsRef = useRef(savedLessonIds);
   savedLessonIdsRef.current = savedLessonIds;
   const savedWorkSignatureByLessonRef = useRef(savedWorkSignatureByLesson);
@@ -780,8 +800,8 @@ export default function App() {
     ) => void
   >(() => {});
   const saveSnapshotRef = useRef<
-    (triggerLabel: '본인이동' | '강사전환' | '일괄수집' | '본인완료', lessonOverride?: Lesson) => Promise<void>
-  >(async () => {});
+    (triggerLabel: '본인이동' | '강사전환' | '일괄수집' | '본인완료', lessonOverride?: Lesson) => Promise<boolean>
+  >(async () => false);
 
   const digitalOutputsRef = useRef<Record<string, boolean>>({});
   const pinModesRef = useRef<Record<string, 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP'>>({});
@@ -920,6 +940,7 @@ export default function App() {
         stashedStepCodeByLesson,
         quizAnswers,
         cropResearch,
+        projectReflection,
         savedLessonIds,
         simRuns: simRunsRef.current,
         updatedAt: Date.now(),
@@ -939,6 +960,7 @@ export default function App() {
     stashedStepCodeByLesson,
     quizAnswers,
     cropResearch,
+    projectReflection,
     savedLessonIds,
   ]);
 
@@ -958,6 +980,7 @@ export default function App() {
         stashedStepCodeByLesson: stashedStepCodeByLessonRef.current,
         quizAnswers: quizAnswersRef.current,
         cropResearch: cropResearchRef.current,
+        projectReflection: projectReflectionRef.current,
         savedLessonIds: savedLessonIdsRef.current,
         simRuns: simRunsRef.current,
         updatedAt: Date.now(),
@@ -1214,6 +1237,16 @@ export default function App() {
             if (saved.cropResearch && typeof saved.cropResearch === 'object') {
               setCropResearch(saved.cropResearch);
               cropResearchRef.current = saved.cropResearch;
+            } else {
+              setCropResearch(EMPTY_CROP_RESEARCH);
+              cropResearchRef.current = EMPTY_CROP_RESEARCH;
+            }
+            if (saved.projectReflection && typeof saved.projectReflection === 'object') {
+              setProjectReflection(saved.projectReflection);
+              projectReflectionRef.current = saved.projectReflection;
+            } else {
+              setProjectReflection(EMPTY_PROJECT_REFLECTION);
+              projectReflectionRef.current = EMPTY_PROJECT_REFLECTION;
             }
             if (Array.isArray(saved.savedLessonIds)) {
               setSavedLessonIds(saved.savedLessonIds);
@@ -1348,7 +1381,7 @@ export default function App() {
             },
             onCollectRequest: (req) => {
               const lesson = currentLessonRef.current;
-              if (!req.onlySaveTargets || isSaveTargetLessonId(lesson.id)) {
+              if (!req.onlySaveTargets || isSaveTargetLesson(lesson)) {
                 void saveSnapshotRef.current('일괄수집', lesson);
               }
             },
@@ -1447,6 +1480,11 @@ export default function App() {
     setStashedStepCodeByLesson({});
     stashedStepCodeByLessonRef.current = {};
     setUncarriedCodeLessonId(null);
+    setCropResearch(EMPTY_CROP_RESEARCH);
+    cropResearchRef.current = EMPTY_CROP_RESEARCH;
+    setProjectReflection(EMPTY_PROJECT_REFLECTION);
+    projectReflectionRef.current = EMPTY_PROJECT_REFLECTION;
+    setProjectCompleteModalOpen(false);
     setLastSavedAt(undefined);
     setIsDemoLive(true);
     setTeacherDemoLive(false);
@@ -1485,15 +1523,16 @@ export default function App() {
     async (
       triggerLabel: '본인이동' | '강사전환' | '일괄수집' | '본인완료',
       lessonOverride?: Lesson
-    ) => {
+    ): Promise<boolean> => {
       const sess = classroomSessionRef.current;
-      if (sess.role !== 'student') return;
+      if (sess.role !== 'student') return false;
 
       const isManualComplete = triggerLabel === '본인완료';
       if (isManualComplete) setIsSavingProject(true);
 
       try {
         const targetLesson = lessonOverride || currentLessonRef.current;
+        const isProject = isProjectLesson(targetLesson);
         const currentCode = codeRef.current;
         const starter = stepStarterCodeRef.current;
         const currentParts = partsRef.current;
@@ -1519,22 +1558,47 @@ export default function App() {
             ? '중'
             : '하';
 
-        const crop = cropProfileRef.current;
-        const research = cropResearchRef.current;
-        const researchDesc = research.cropName.trim()
-          ? `작물 '${research.cropName.trim()}'(${research.moistureMin.trim() || '?'}~${research.moistureMax.trim() || '?'}%, 출처: ${research.cropSource.trim() || '미입력'})`
-          : `작물 '${crop.name}'(${crop.soilMoistureMin}~${crop.soilMoistureMax}%, 성장도 ${cropGrowthRef.current}%)`;
+        const shortLabel = (title: string) => {
+          const m = title.match(/모듈\s*[\d-]+/);
+          return m ? m[0] : title.slice(0, 12);
+        };
+        const progressedLabels = Object.values(stepRecordsRef.current)
+          .filter((r) => r.status === 'completed' || r.status === 'partial')
+          .sort((a, b) => a.recordedAt - b.recordedAt)
+          .map((r) => shortLabel(r.lessonTitle));
+        const currShort = shortLabel(targetLesson.title);
+        if (!progressedLabels.includes(currShort)) {
+          progressedLabels.push(currShort);
+        }
+
+        const projectSummary = isProject
+          ? buildProjectSummaryFromData(
+              targetLesson.id,
+              targetLesson.title,
+              cropResearchRef.current,
+              currentCode
+            )
+          : null;
+
+        const codeChangeDesc =
+          diff.changedCount > 0
+            ? `코드변경 ${diff.changedCount}줄 (${diff.summary})`
+            : '코드 변경 없음';
 
         const summaryParts = [
           `[${triggerLabel}]`,
+          progressedLabels.length > 0 ? `수행 단계: ${progressedLabels.join(' → ')}.` : null,
           `[${targetLesson.title}] 회로 완성도 ${val.score}%(${val.passedRules}/${val.totalRules})${val.hasShortCircuit ? ' [합선]' : ''}`,
-          `코드변경 ${diff.changedCount}줄`,
+          codeChangeDesc,
           quizTotal > 0 ? `퀴즈 ${quizCorrect}/${quizTotal}(${quizScore}%)` : null,
-          targetLesson.id === 'mod07-my-crop-project' ? researchDesc : null,
+          projectSummary,
           `시뮬레이션 ${simRunsRef.current}회, 수준 '${rubricLevel}'.`,
         ].filter(Boolean);
 
         const diffNote = `[${triggerLabel}] ${diff.summary}`;
+        const reflectionText = isProject
+          ? formatProjectReflectionText(projectReflectionRef.current)
+          : diffNote;
 
         const res = await submitStudentRecord({
           room_code: sess.roomCode || 'DEFAULT',
@@ -1552,7 +1616,7 @@ export default function App() {
           quiz_total: quizTotal,
           rubric_level: rubricLevel,
           rubric_summary: summaryParts.join(' '),
-          reflection: diffNote,
+          reflection: reflectionText,
           code: currentCode,
           parts_json: currentParts,
           wires_json: currentWires,
@@ -1561,7 +1625,14 @@ export default function App() {
         if (res.ok) {
           const ts = Date.now();
           const nextSavedIds = Array.from(new Set([...savedLessonIdsRef.current, targetLesson.id]));
-          const savedSig = buildWorkSignature(currentParts, currentWires, currentCode, quizAnswersRef.current);
+          const savedSig = buildWorkSignature(
+            currentParts,
+            currentWires,
+            currentCode,
+            quizAnswersRef.current,
+            cropResearchRef.current,
+            projectReflectionRef.current
+          );
           const nextSigs = { ...savedWorkSignatureByLessonRef.current, [targetLesson.id]: savedSig };
           savedLessonIdsRef.current = nextSavedIds;
           savedWorkSignatureByLessonRef.current = nextSigs;
@@ -1582,13 +1653,16 @@ export default function App() {
           } else {
             showAutoSaveToast(`자동 저장 완료 (${targetLesson.title.split('.')[0]} · ${triggerLabel})`);
           }
-        } else if (isManualComplete) {
+          return true;
+        }
+        if (isManualComplete) {
           showFloatingToast(
             `저장에 실패했습니다: ${res.error || '네트워크 상태를 확인해 주세요.'}`,
             'error',
             4500
           );
         }
+        return false;
       } finally {
         if (isManualComplete) setIsSavingProject(false);
       }
@@ -1597,6 +1671,27 @@ export default function App() {
   );
 
   saveSnapshotRef.current = saveStudentStepSnapshot;
+
+  const handleCropResearchChange = useCallback((next: CropResearch) => {
+    cropResearchRef.current = next;
+    setCropResearch(next);
+  }, []);
+
+  const handleCropResearchChangeWithHeader = useCallback(
+    (next: CropResearch) => {
+      cropResearchRef.current = next;
+      setCropResearch(next);
+      if (currentLessonRef.current.id === 'mod07-my-crop-project') {
+        handleCodeChange(applyProjectCommentHeader(codeRef.current, next));
+      }
+    },
+    [handleCodeChange]
+  );
+
+  const handleProjectReflectionChange = useCallback((next: ProjectReflection) => {
+    projectReflectionRef.current = next;
+    setProjectReflection(next);
+  }, []);
 
   const handleSubmitStudentWork = async (_reflection: string) => {
     await saveStudentStepSnapshot('본인이동');
@@ -1761,7 +1856,7 @@ export default function App() {
       // 1. Auto-save mission & final project steps to DB when leaving them (including F5 sync jump when saved state exists)
       const shouldAutoSave =
         classroomSessionRef.current.role === 'student' &&
-        isSaveTargetLessonId(curr.id) &&
+        isSaveTargetLesson(curr) &&
         (trigger !== 'sync' || Boolean(options?.saveBeforeSync));
       if (shouldAutoSave) {
         const label = trigger === 'self' ? '본인이동' : '강사전환';
@@ -1864,6 +1959,7 @@ export default function App() {
           stashedStepCodeByLesson: stashedStepCodeByLessonRef.current,
           quizAnswers: quizAnswersRef.current,
           cropResearch: cropResearchRef.current,
+          projectReflection: projectReflectionRef.current,
           savedLessonIds: savedLessonIdsRef.current,
           simRuns: simRunsRef.current,
           updatedAt: Date.now(),
@@ -2687,7 +2783,29 @@ export default function App() {
           onOpenLessonStudio={handleOpenLessonStudio}
           onGoToStudentPage={() => navigateTo('student-landing')}
         />
-        <HardwareBridgeModal
+        <ProjectCompleteModal
+        isOpen={projectCompleteModalOpen && isProjectLesson(currentLesson)}
+        onClose={() => {
+          if (!isSavingProject) setProjectCompleteModalOpen(false);
+        }}
+        lesson={currentLesson}
+        validation={validation}
+        quizCorrect={(currentLesson.quiz || []).filter((q) => quizAnswers[q.id] === q.answerIndex).length}
+        quizTotal={(currentLesson.quiz || []).length}
+        cropResearch={cropResearch}
+        onCropResearchChange={handleCropResearchChangeWithHeader}
+        projectReflection={projectReflection}
+        onProjectReflectionChange={handleProjectReflectionChange}
+        isSaving={isSavingProject}
+        onConfirmSave={async () => {
+          const ok = await saveStudentStepSnapshot('본인완료', currentLesson);
+          if (ok) {
+            setProjectCompleteModalOpen(false);
+          }
+        }}
+      />
+
+      <HardwareBridgeModal
         isOpen={hardwareModalOpen}
         onClose={() => setHardwareModalOpen(false)}
         bridge={bridgeRef.current}
@@ -2843,7 +2961,7 @@ export default function App() {
 
           <button
             onClick={() => setHardwareModalOpen(true)}
-            title="실물 하드웨어 USB 연결 · 브릿지(.hex) 설치 · 핀 테스트"
+            title="보드 USB 연결 · 브릿지(.hex) 설치 · 핀 테스트"
             className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
               bridgeStatus === 'connected-bridge'
                 ? 'bg-[#2DD48F] border-emerald-300 text-[#0F172A] font-bold hover:bg-[#22C581]'
@@ -2855,10 +2973,10 @@ export default function App() {
             <Usb className="w-3.5 h-3.5" />
             <span className="hidden md:inline">
               {bridgeStatus === 'connected-bridge'
-                ? '실물 연결됨'
+                ? '보드 연결됨'
                 : bridgeStatus === 'connected-no-bridge'
                 ? '브릿지 설치'
-                : '실물 연결'}
+                : '보드 연결'}
             </span>
           </button>
 
@@ -3056,16 +3174,23 @@ export default function App() {
                 {autoSaveNotice}
               </span>
             )}
-            {currentLesson.id === 'mod07-my-crop-project' && (() => {
+            {isProjectLesson(currentLesson) && (() => {
               const isSaved = savedLessonIds.includes(currentLesson.id);
               const savedSig = savedWorkSignatureByLesson[currentLesson.id];
-              const currentSig = buildWorkSignature(parts, wires, code, quizAnswers);
+              const currentSig = buildWorkSignature(
+                parts,
+                wires,
+                code,
+                quizAnswers,
+                cropResearch,
+                projectReflection
+              );
               const hasUnsavedChanges = isSaved && Boolean(savedSig) && savedSig !== currentSig;
               return (
                 <button
                   disabled={isSavingProject}
                   onClick={() => {
-                    void saveStudentStepSnapshot('본인완료', currentLesson);
+                    setProjectCompleteModalOpen(true);
                   }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-bold shadow-sm transition-colors ${
                     isSavingProject
@@ -3297,7 +3422,9 @@ export default function App() {
             onToggleAutoEvaporate={() => setAutoEvaporate((v) => !v)}
             enabledModules={activeSchedule?.enabledModules}
             cropResearch={cropResearch}
-            onCropResearchChange={setCropResearch}
+            onCropResearchChange={handleCropResearchChange}
+            projectReflection={projectReflection}
+            onProjectReflectionChange={handleProjectReflectionChange}
             leftSidebarWidth={showPartsSidebar ? 256 : 0}
           />
         )}
@@ -3325,6 +3452,28 @@ export default function App() {
           <span>{floatingToast.message}</span>
         </div>
       )}
+
+      <ProjectCompleteModal
+        isOpen={projectCompleteModalOpen && isProjectLesson(currentLesson)}
+        onClose={() => {
+          if (!isSavingProject) setProjectCompleteModalOpen(false);
+        }}
+        lesson={currentLesson}
+        validation={validation}
+        quizCorrect={(currentLesson.quiz || []).filter((q) => quizAnswers[q.id] === q.answerIndex).length}
+        quizTotal={(currentLesson.quiz || []).length}
+        cropResearch={cropResearch}
+        onCropResearchChange={handleCropResearchChangeWithHeader}
+        projectReflection={projectReflection}
+        onProjectReflectionChange={handleProjectReflectionChange}
+        isSaving={isSavingProject}
+        onConfirmSave={async () => {
+          const ok = await saveStudentStepSnapshot('본인완료', currentLesson);
+          if (ok) {
+            setProjectCompleteModalOpen(false);
+          }
+        }}
+      />
 
       <HardwareBridgeModal
         isOpen={hardwareModalOpen}

@@ -1,4 +1,5 @@
 import { ClassSchedule, Lesson, PlacedPart, Wire } from '../types/circuit';
+import { buildSchoolReportParts } from './projectReflection';
 
 export interface ClassroomBroadcastPayload {
   lessonId: string;
@@ -706,7 +707,7 @@ function readLocalSubmissions(): StudentSubmissionRecord[] {
   }
 }
 
-/** Downloads student records as UTF-8 BOM CSV for Korean Excel (생기부 세특 작성용) */
+/** Downloads student records as UTF-8 BOM CSV for Korean Excel (학교 전달용 학생 활동 기록) */
 export function exportSubmissionsToCsv(records: StudentSubmissionRecord[], roomCode: string) {
   const headers = [
     '제출시각',
@@ -721,7 +722,12 @@ export function exportSubmissionsToCsv(records: StudentSubmissionRecord[], roomC
     '퀴즈점수(%)',
     '퀴즈정답',
     '시뮬레이션실행횟수',
-    '학생활동소감',
+    '수행활동요약',
+    '개인프로젝트내용',
+    '배운점_알게된점',
+    '어려웠던점_극복방법',
+    '더알아보고싶은것',
+    '학교전달용종합기록',
     '세특참고초안',
     '제출코드',
   ];
@@ -731,30 +737,38 @@ export function exportSubmissionsToCsv(records: StudentSubmissionRecord[], roomC
     return `"${s}"`;
   };
 
-  const rows = records.map((r) => [
-    new Date(r.created_at).toLocaleString('ko-KR'),
-    r.room_code,
-    r.student_id,
-    r.student_name,
-    r.lesson_title,
-    r.rubric_level || '중',
-    r.score,
-    `${r.passed_rules}/${r.total_rules}`,
-    r.has_short_circuit ? '합선발생' : '정상',
-    r.quiz_score ?? 0,
-    `${r.quiz_correct ?? 0}/${r.quiz_total ?? 0}`,
-    r.sim_runs,
-    r.reflection || '',
-    r.rubric_summary || '',
-    r.code,
-  ]);
+  const rows = records.map((r) => {
+    const parts = buildSchoolReportParts(r);
+    return [
+      new Date(r.created_at).toLocaleString('ko-KR'),
+      r.room_code,
+      r.student_id,
+      r.student_name,
+      r.lesson_title,
+      r.rubric_level || '중',
+      r.score,
+      `${r.passed_rules}/${r.total_rules}`,
+      r.has_short_circuit ? '합선발생' : '정상',
+      r.quiz_score ?? 0,
+      `${r.quiz_correct ?? 0}/${r.quiz_total ?? 0}`,
+      r.sim_runs,
+      parts.activitySummary,
+      parts.projectSummary,
+      parts.hasStructuredReflection ? parts.reflection.learned : '',
+      parts.hasStructuredReflection ? parts.reflection.difficulty : '',
+      parts.hasStructuredReflection ? parts.reflection.furtherStudy : '',
+      parts.combinedSchoolReport,
+      r.rubric_summary || '',
+      r.code,
+    ];
+  });
 
   const csvBody = [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n');
   const blob = new Blob(['\uFEFF' + csvBody], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `피지컬코딩_생기부세특기록_${roomCode || '전체'}.csv`;
+  a.download = `피지컬코딩_학생활동기록_${roomCode || '전체'}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
