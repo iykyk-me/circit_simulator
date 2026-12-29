@@ -21,33 +21,70 @@ import {
   Video,
   Puzzle,
 } from 'lucide-react';
-import { ClassSchedule, Lesson } from '../types/circuit';
 import { TeacherAuthSession } from '../engine/supabaseClassroom';
 import { PicoLogo } from './PicoLogo';
 
+interface PreviewSample {
+  id: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  modules: string[];
+}
+
+const PREVIEW_SAMPLES: PreviewSample[] = [
+  {
+    id: 'preview-basic-1',
+    badge: '예시 · 1차시',
+    title: '스마트팜 1차시 기초 (예시)',
+    subtitle: '1차시 · 모듈 02~03',
+    description: '아두이노 시작하기 + 빨간 LED + 미션 1(노랑) + 미션 2(파랑)',
+    modules: [
+      '모듈 02. 아두이노 시작하기',
+      '모듈 03-1. 빨간 LED 켜기 (기본)',
+      '모듈 03-2. 미션 1: 노란 LED 추가 (D10)',
+      '모듈 03-3. 미션 2: 파란 LED 직접 추가 (D9)',
+    ],
+  },
+  {
+    id: 'preview-full-3',
+    badge: '예시 · 3차시',
+    title: '스마트팜 3차시 체험 (예시)',
+    subtitle: '3차시 · 모듈 02~07',
+    description:
+      '아두이노 시작 → LED(기본/미션1/미션2) → 수분센서 → 부저/경보 → 워터펌프 → 개인 프로젝트',
+    modules: [
+      '모듈 02. 아두이노 시작하기',
+      '모듈 03-1. 빨간 LED 켜기 (기본)',
+      '모듈 03-2. 미션 1: 노란 LED 추가 (D10)',
+      '모듈 03-3. 미션 2: 파란 LED 직접 추가 (D9)',
+      '모듈 04. 수분 센서 읽기 & 보정',
+      '모듈 05-1. 피에조 부저 소리내기',
+      '모듈 05-2. 흙이 마르면 알리기 (기준치 미션)',
+      '모듈 06. 펌프로 물 주기',
+      '모듈 07. [개인 프로젝트] 우리 작물 맞춤 화분',
+    ],
+  },
+];
+
 interface LandingPageProps {
-  lessons: Lesson[];
-  schedules: ClassSchedule[];
   teacherAuth: TeacherAuthSession | null;
   onOpenLogin: () => void;
   onLogout: () => void;
   onStartDemoPreview: () => void;
   onStartTeacherSimulator: () => void;
   onOpenLessonStudio: () => void;
-  onActivateSchedule: (schedule: ClassSchedule) => void;
   onGoToStudentPage: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
-  lessons,
-  schedules,
   teacherAuth,
   onOpenLogin,
   onLogout,
   onStartDemoPreview,
   onStartTeacherSimulator,
   onOpenLessonStudio,
-  onActivateSchedule,
   onGoToStudentPage,
 }) => {
   const isLoggedIn = Boolean(teacherAuth);
@@ -71,8 +108,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <a href="#features" className="hover:text-slate-900 transition-colors">
               주요 기능
             </a>
-            <a href="#schedules" className="hover:text-slate-900 transition-colors">
-              수업 편성
+            <a href="#preview" className="hover:text-slate-900 transition-colors">
+              예시 미리보기
             </a>
             <button
               type="button"
@@ -160,16 +197,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-slate-900">오늘의 수업</span>
                   <span className="text-[10px] font-mono font-semibold text-[#0284C7] bg-[#E0F5FE] px-2 py-0.5 rounded-md">
-                    교실 {schedules[0]?.roomCode ?? '4821'}
+                    교실 4821
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                   <div className="text-[11px] font-semibold text-slate-800 truncate">
-                    {schedules[0]?.schoolName ?? '피지컬 코딩 기초반'}
+                    아두이노 기초반
                   </div>
                   <div className="flex items-center gap-1 text-[10px] text-slate-500">
                     <Clock className="w-3 h-3 text-[#02A2EC]" />
-                    <span>{schedules[0]?.classGroup ?? '1회차 · 실습'}</span>
+                    <span>1회차 · 실습</span>
                   </div>
                 </div>
               </div>
@@ -233,10 +270,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="space-y-3">
               <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-tight leading-[1.15]">
                 <span className="block text-[#0F172A]">회로 검증과 코딩 실습</span>
-                <span className="block text-slate-400">하나의 화면에서</span>
+                <span className="block text-slate-400">설치 없이 웹에서 바로</span>
               </h1>
               <p className="text-sm sm:text-[15px] text-slate-500 font-normal">
-                피지컬 코딩, 회로 시뮬레이션·검증, 실습, 평가 기록까지 한 번에.
+                하드웨어 연결 확인, 시뮬레이션, 학생 평가 기록을 브라우저에서 관리합니다.
               </p>
             </div>
 
@@ -434,8 +471,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-white border border-slate-200/80 text-[11px] font-semibold text-slate-600 soft-pill-shadow">
               Features
             </span>
-            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
-              수업에 필요한 모든 도구를 한곳에
+            <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 break-keep">
+              피지컬 코딩 수업에 필요한 모든 도구를 한 곳에
             </h2>
           </div>
 
@@ -449,7 +486,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       <Radio className="w-4 h-4" />
                     </span>
                     <div>
-                      <div className="text-xs font-semibold text-[#0F172A]">실시간 방 연결</div>
+                      <div className="text-xs font-semibold text-[#0F172A]">실시간 교실 연결</div>
                       <div className="text-[11px] text-slate-400">학생 24명 접속 중</div>
                     </div>
                   </div>
@@ -485,13 +522,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <span>학교 · 날짜별 편성</span>
                     <Calendar className="w-3.5 h-3.5 text-slate-400" />
                   </div>
-                  {(schedules.slice(0, 2).length > 0
-                    ? schedules.slice(0, 2)
-                    : [
-                        { id: 'ex1', date: '2026-04-12', schoolName: '기초반', roomCode: '4821' },
-                        { id: 'ex2', date: '2026-04-19', schoolName: '심화반', roomCode: '7392' },
-                      ]
-                  ).map((item) => (
+                  {[
+                    { id: 'ex1', date: '2026-04-12', schoolName: '피지컬 코딩 기초반' },
+                    { id: 'ex2', date: '2026-04-19', schoolName: '스마트팜 심화반' },
+                  ].map((item) => (
                     <div
                       key={item.id}
                       className="px-3 py-2 rounded-xl bg-white border border-slate-200/70 flex items-center justify-between text-[11px]"
@@ -579,17 +613,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* 4. SCHEDULED CLASSES (LIVE DATA) */}
-        <section id="schedules" className="space-y-6">
+        {/* 4. DEMO PREVIEW SAMPLES */}
+        <section id="preview" className="space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                준비된 수업
+                예시 미리보기
               </h2>
               <p className="text-xs text-slate-500">
-                {isLoggedIn
-                  ? '편성된 수업을 선택하면 해당 차시와 교실 코드가 바로 열립니다.'
-                  : '강사 로그인 후 수업 교실을 열고 편성을 관리할 수 있습니다.'}
+                로그인 없이도 대표 예시 수업을 시뮬레이터로 바로 체험해 볼 수 있습니다.
               </p>
             </div>
             <button
@@ -611,60 +643,43 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {schedules.map((s) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {PREVIEW_SAMPLES.map((sample) => (
               <div
-                key={s.id}
+                key={sample.id}
                 className="p-5 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono text-slate-400">{s.date}</span>
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-semibold">
-                      교실 {s.roomCode}
+                    <span className="font-mono text-slate-400">{sample.badge}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#E0F5FE] text-[#0284C7] font-semibold">
+                      미리보기
                     </span>
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-slate-900">{s.schoolName}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">{s.classGroup}</div>
+                    <div className="text-sm font-bold text-slate-900">{sample.title}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{sample.subtitle}</div>
                   </div>
-                  {s.memo && <p className="text-xs text-slate-500 line-clamp-2">{s.memo}</p>}
+                  <p className="text-xs text-slate-500 line-clamp-2">{sample.description}</p>
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {s.lessonIds.map((lid, idx) => {
-                      const found = lessons.find((l) => l.id === lid);
-                      if (!found) return null;
-                      return (
-                        <span
-                          key={lid}
-                          className="text-[10px] px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/70 text-slate-600"
-                        >
-                          {idx + 1}. {found.title.replace(/^\d+단계\.\s*/, '')}
-                        </span>
-                      );
-                    })}
+                    {sample.modules.map((mod, idx) => (
+                      <span
+                        key={mod}
+                        className="text-[10px] px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/70 text-slate-600"
+                      >
+                        {idx + 1}. {mod}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => (isLoggedIn ? onActivateSchedule(s) : onOpenLogin())}
-                  className={`w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-semibold text-xs transition-colors ${
-                    isLoggedIn
-                      ? 'bg-[#02A2EC] hover:bg-[#0284C7] text-white'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                  }`}
+                  onClick={onStartDemoPreview}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-semibold text-xs transition-colors bg-[#02A2EC] hover:bg-[#0284C7] text-white"
                 >
-                  {isLoggedIn ? (
-                    <>
-                      <Radio className="w-3.5 h-3.5" />
-                      수업 시작
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5 text-slate-400" />
-                      로그인 후 시작
-                    </>
-                  )}
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  예시 미리보기
                 </button>
               </div>
             ))}

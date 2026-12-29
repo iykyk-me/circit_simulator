@@ -2639,8 +2639,6 @@ export default function App() {
     return (
       <>
         <LandingPage
-          lessons={lessons}
-          schedules={schedules}
           teacherAuth={teacherAuth}
           onOpenLogin={() => setTeacherLoginOpen(true)}
           onLogout={() => {
@@ -2656,6 +2654,7 @@ export default function App() {
           }}
           onStartDemoPreview={() => {
             stopSimulation();
+            setActiveScheduleId(null);
             const demoLesson =
               lessons.find((l) => l.id === 'mod03-1-red-led') || lessons[0];
             if (demoLesson) {
@@ -2686,15 +2685,6 @@ export default function App() {
             navigateTo('workspace');
           }}
           onOpenLessonStudio={handleOpenLessonStudio}
-          onActivateSchedule={(sched) => {
-            if (!teacherAuth) {
-              setTeacherLoginOpen(true);
-              return;
-            }
-            setIsDemoPreview(false);
-            handleActivateSchedule(sched);
-            navigateTo('workspace');
-          }}
           onGoToStudentPage={() => navigateTo('student-landing')}
         />
         <HardwareBridgeModal
