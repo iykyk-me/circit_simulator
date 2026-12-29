@@ -1,4 +1,5 @@
 import { CropResearch, Lesson, StepCompletionStatus, StepRecord, ValidationResult } from '../types/circuit';
+import { lintArduinoSketch } from './arduinoRuntime';
 
 /** Update ONLY the top comment header of mod07 code with the student's crop research */
 export function applyProjectCommentHeader(baseCode: string, research: CropResearch): string {
@@ -121,6 +122,301 @@ function stripComments(code: string): string {
   return code
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/[^\n]*/g, '');
+}
+
+/** Remove comments and string/char literals for delimiter safety checks */
+function stripCommentsAndStrings(code: string): string {
+  let out = '';
+  let i = 0;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let inDouble = false;
+  let inSingle = false;
+
+  while (i < code.length) {
+    const ch = code[i];
+    const next = code[i + 1];
+
+    if (inLineComment) {
+      if (ch === '\n') {
+        inLineComment = false;
+        out += '\n';
+      }
+      i++;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i += 2;
+        continue;
+      }
+      if (ch === '\n') out += '\n';
+      i++;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '\\' && i + 1 < code.length) {
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inDouble = false;
+      else if (ch === '\n') out += '\n';
+      i++;
+      continue;
+    }
+    if (inSingle) {
+      if (ch === '\\' && i + 1 < code.length) {
+        i += 2;
+        continue;
+      }
+      if (ch === "'") inSingle = false;
+      else if (ch === '\n') out += '\n';
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      i++;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      i++;
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return out;
+}
+
+/** Checks that `{`/`}` and `(`/`)` delimiters stay balanced throughout the code */
+export function hasBalancedDelimiters(code: string): boolean {
+  const clean = stripCommentsAndStrings(code);
+  let braceDepth = 0;
+  let parenDepth = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === '{') braceDepth++;
+    else if (ch === '}') {
+      braceDepth--;
+      if (braceDepth < 0) return false;
+    } else if (ch === '(') parenDepth++;
+    else if (ch === ')') {
+      parenDepth--;
+      if (parenDepth < 0) return false;
+    }
+  }
+  return braceDepth === 0 && parenDepth === 0;
+}
+
+/** Ensures a single line can safely be re-emitted as `// [고쳐 보세요] ...` without brace/paren risks */
+function isSafeSingleLineForFixComment(rawLine: string): boolean {
+  if (/[\r\n]/.test(rawLine)) return false;
+  const clean = stripCommentsAndStrings(rawLine);
+  if (clean.includes('{') || clean.includes('}')) return false;
+  let parenDepth = 0;
+  for (let i = 0; i < clean.length; i++) {
+    if (clean[i] === '(') parenDepth++;
+    else if (clean[i] === ')') {
+      parenDepth--;
+      if (parenDepth < 0) return false;
+    }
+  }
+  return parenDepth === 0;
+}
+
+function getFunctionLineRange(code: string, fnName: string): { startLine: number; endLine: number } | null {
+  const re = new RegExp(`\\bvoid\\s+${fnName}\\s*\\([^)]*\\)\\s*\\{`);
+  const m = re.exec(code);
+  if (!m) return null;
+  let depth = 1;
+  let i = m.index + m[0].length;
+  while (i < code.length && depth > 0) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') depth--;
+    i++;
+  }
+  if (depth !== 0) return null;
+  const startLine = code.slice(0, m.index).split('\n').length;
+  const endLine = code.slice(0, i).split('\n').length;
+  return { startLine, endLine };
+}
+
+interface FixCommentBuckets {
+  decl: string[];
+  setup: string[];
+  loop: string[];
+}
+
+function extractFixComments(prevCode: string, prevStarterCode?: string): FixCommentBuckets {
+  const buckets: FixCommentBuckets = { decl: [], setup: [], loop: [] };
+  if (!hasBalancedDelimiters(prevCode)) {
+    return buckets;
+  }
+
+  const lines = prevCode.replace(/\r\n/g, '\n').split('\n');
+  const starterCounts = new Map<string, number>();
+  if (prevStarterCode) {
+    for (const raw of prevStarterCode.replace(/\r\n/g, '\n').split('\n')) {
+      const t = raw.trim();
+      if (!t) continue;
+      starterCounts.set(t, (starterCounts.get(t) || 0) + 1);
+    }
+  }
+
+  const firstFnIdx = prevCode.search(/\b(?:void|int|long|float|double|bool|boolean|String)\s+[A-Za-z_]\w*\s*\(/);
+  const firstFnLine = firstFnIdx >= 0 ? prevCode.slice(0, firstFnIdx).split('\n').length : lines.length + 1;
+  const setupRange = getFunctionLineRange(prevCode, 'setup');
+  const loopRange = getFunctionLineRange(prevCode, 'loop');
+
+  const classifyBucket = (lineNum: number): 'decl' | 'setup' | 'loop' | null => {
+    if (lineNum < firstFnLine) return 'decl';
+    if (setupRange && lineNum >= setupRange.startLine && lineNum <= setupRange.endLine) return 'setup';
+    if (loopRange && lineNum >= loopRange.startLine && lineNum <= loopRange.endLine) return 'loop';
+    return null;
+  };
+
+  const seenDecl = new Set<string>();
+  const seenSetup = new Set<string>();
+  const seenLoop = new Set<string>();
+  const addComment = (bucket: 'decl' | 'setup' | 'loop', commentLine: string) => {
+    const set = bucket === 'decl' ? seenDecl : bucket === 'setup' ? seenSetup : seenLoop;
+    if (set.has(commentLine)) return;
+    set.add(commentLine);
+    buckets[bucket].push(commentLine);
+  };
+
+  // Preserve already-generated `// [고쳐 보세요] ...` comments in place
+  for (let idx = 0; idx < lines.length; idx++) {
+    const trimmed = lines[idx].trim();
+    if (!trimmed.startsWith('// [고쳐 보세요]')) continue;
+    const bucket = classifyBucket(idx + 1);
+    if (bucket && isSafeSingleLineForFixComment(trimmed.replace(/^\/\/ \[고쳐 보세요\]\s*/, ''))) {
+      addComment(bucket, trimmed);
+    }
+  }
+
+  // Convert newly introduced single-line syntax errors into `// [고쳐 보세요] 원래 줄`
+  const diagnostics = lintArduinoSketch(prevCode);
+  const errorLineNums = new Set(diagnostics.map((d) => d.line));
+  const remainingStarter = new Map(starterCounts);
+
+  for (let idx = 0; idx < lines.length; idx++) {
+    const lineNum = idx + 1;
+    const rawLine = lines[idx];
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    // Exclude lines that existed unchanged in the step starter code (e.g. skipped mission blanks)
+    const cnt = remainingStarter.get(trimmed) || 0;
+    if (cnt > 0) {
+      remainingStarter.set(trimmed, cnt - 1);
+      continue;
+    }
+
+    if (!errorLineNums.has(lineNum)) continue;
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*')) continue;
+    if (/=\s*;/.test(stripComments(trimmed)) || /\(\s*,|,\s*\)/.test(stripComments(trimmed))) {
+      continue;
+    }
+    if (!isSafeSingleLineForFixComment(rawLine)) continue;
+
+    const bucket = classifyBucket(lineNum);
+    if (!bucket) continue;
+    addComment(bucket, `// [고쳐 보세요] ${trimmed}`);
+  }
+
+  return buckets;
+}
+
+function normalizeComparableLine(rawLine: string): { isCommentOnly: boolean; key: string } {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return { isCommentOnly: true, key: '' };
+  const codeOnly = stripComments(trimmed).trim();
+  if (!codeOnly) {
+    return { isCommentOnly: true, key: trimmed };
+  }
+  const normalized = codeOnly
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([=(),;])\s*/g, '$1')
+    .trim();
+  return { isCommentOnly: false, key: normalized };
+}
+
+function isAutoProjectHeaderComment(trimmed: string): boolean {
+  return (
+    trimmed.startsWith('// [개인 프로젝트 조사 기록]') ||
+    trimmed.startsWith('// 작물:') ||
+    trimmed.startsWith('// 적정 수분 기준:')
+  );
+}
+
+function detectUncarriedStudentCode(
+  prevCode: string,
+  prevStarterCode: string | undefined,
+  nextCode: string
+): boolean {
+  if (!prevStarterCode) return false;
+
+  const starterCounts = new Map<string, number>();
+  for (const raw of prevStarterCode.replace(/\r\n/g, '\n').split('\n')) {
+    const trimmed = raw.trim();
+    if (!trimmed || isAutoProjectHeaderComment(trimmed)) continue;
+    const norm = normalizeComparableLine(trimmed);
+    if (!norm.key) continue;
+    starterCounts.set(norm.key, (starterCounts.get(norm.key) || 0) + 1);
+  }
+
+  const nextExecutableSet = new Set<string>();
+  for (const raw of nextCode.replace(/\r\n/g, '\n').split('\n')) {
+    const norm = normalizeComparableLine(raw);
+    if (!norm.isCommentOnly && norm.key) {
+      nextExecutableSet.add(norm.key);
+    }
+  }
+
+  for (const raw of prevCode.replace(/\r\n/g, '\n').split('\n')) {
+    const trimmed = raw.trim();
+    if (!trimmed || isAutoProjectHeaderComment(trimmed)) continue;
+    if (trimmed.startsWith('// [고쳐 보세요]')) return true;
+
+    const norm = normalizeComparableLine(trimmed);
+    if (!norm.key) continue;
+
+    // Subtract lines present in the starter code for this step
+    const starterCnt = starterCounts.get(norm.key) || 0;
+    if (starterCnt > 0) {
+      starterCounts.set(norm.key, starterCnt - 1);
+      continue;
+    }
+
+    // Ignore untouched unfilled mission blanks
+    if (!norm.isCommentOnly && (/=;$/.test(norm.key) || /\(,\)/.test(norm.key))) {
+      continue;
+    }
+
+    // Student-authored comment-only line or code line missing from nextCode's executable lines
+    if (norm.isCommentOnly || !nextExecutableSet.has(norm.key)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /** Extract a numeric constant value from student code if modified (e.g., DRY, WET, LIMIT) */
@@ -415,17 +711,34 @@ export function evaluateStepRecord(
  * - Skipped mission blanks are never injected.
  * - Preserves student-tuned calibration/project constants (DRY, WET, LIMIT, WATER_TIME, WAIT_TIME).
  */
-export function composeCumulativeCode(
+export interface ComposeCodeResult {
+  code: string;
+  hasUncarriedCode: boolean;
+}
+
+function buildLessonTemplate(
   nextLesson: Lesson,
   prevCode: string,
-  _stepRecords: Record<string, StepRecord>
+  fixComments: FixCommentBuckets
 ): string {
   const added = extractStudentAdditions(prevCode);
-  const extraDeclsBlock = added.extraDecls.length > 0 ? `\n${added.extraDecls.join('\n')}` : '';
-  const extraSetupBlock =
-    added.extraSetupLines.length > 0
-      ? `\n${added.extraSetupLines.map((l) => `  ${l}`).join('\n')}`
+  const fixDeclBlock =
+    fixComments.decl.length > 0 ? `\n${fixComments.decl.join('\n')}` : '';
+  const fixSetupBlock =
+    fixComments.setup.length > 0
+      ? `\n${fixComments.setup.map((l) => `  ${l}`).join('\n')}`
       : '';
+  const fixLoopBlock =
+    fixComments.loop.length > 0
+      ? `\n${fixComments.loop.map((l) => `  ${l}`).join('\n')}`
+      : '';
+
+  const extraDeclsBlock =
+    (added.extraDecls.length > 0 ? `\n${added.extraDecls.join('\n')}` : '') + fixDeclBlock;
+  const extraSetupBlock =
+    (added.extraSetupLines.length > 0
+      ? `\n${added.extraSetupLines.map((l) => `  ${l}`).join('\n')}`
+      : '') + fixSetupBlock;
   const extraHighBlock =
     added.extraHighLines.length > 0
       ? `\n${added.extraHighLines.map((l) => `  ${l}`).join('\n')}`
@@ -473,7 +786,7 @@ void loop() {
   digitalWrite(LED, HIGH); // 빨간 LED 켜기${extraHighBlock}
   Serial.println("빨간 LED ON");
   delay(500);
-  digitalWrite(LED, LOW);  // 빨간 LED 끄기${extraLowBlock}
+  digitalWrite(LED, LOW);  // 빨간 LED 끄기${extraLowBlock}${fixLoopBlock}
   Serial.println("빨간 LED OFF");
   delay(500);
 }`;
@@ -524,7 +837,7 @@ void loop() {
   // 3) 여기에 노란 LED 켜기(HIGH) 코드를 직접 작성하세요!
   delay(500);
 
-  digitalWrite(LED, LOW);${extraLowBlock}
+  digitalWrite(LED, LOW);${extraLowBlock}${fixLoopBlock}
   // 4) 여기에 노란 LED 끄기(LOW) 코드를 직접 작성하세요!
   delay(500);
 }`;
@@ -557,7 +870,7 @@ void loop() {
   // 2) [기존 누적] LED 깜빡임 동작 확인
   digitalWrite(LED, HIGH);${extraHighBlock}
   delay(300);
-  digitalWrite(LED, LOW);${extraLowBlock}
+  digitalWrite(LED, LOW);${extraLowBlock}${fixLoopBlock}
   delay(300);
 }`;
 
@@ -592,7 +905,7 @@ void loop() {
   delay(150);
 
   digitalWrite(BUZZER, LOW);  // 소리 끄기
-  digitalWrite(LED, LOW);${extraLowBlock}
+  digitalWrite(LED, LOW);${extraLowBlock}${fixLoopBlock}
   delay(850);
 }`;
 
@@ -633,7 +946,7 @@ void loop() {
     digitalWrite(BUZZER, LOW);
   } else { // 충분함
     digitalWrite(LED, LOW);${wetExtra}
-  }
+  }${fixLoopBlock}
   delay(600);
 }`;
 
@@ -695,7 +1008,7 @@ void loop() {
     digitalWrite(LED, LOW);${wetExtra}
     pumpOff();
     delay(800);
-  }
+  }${fixLoopBlock}
 }`;
 
     case 'mod07-my-crop-project':
@@ -763,10 +1076,48 @@ void loop() {
     digitalWrite(LED, LOW);${wetExtra}
     pumpOff();
     delay(800);
-  }
+  }${fixLoopBlock}
 }`;
 
     default:
       return nextLesson.exampleCode;
   }
+}
+
+export function composeCumulativeCodeDetailed(
+  nextLesson: Lesson,
+  prevCode: string,
+  _stepRecords: Record<string, StepRecord>,
+  prevStarterCode?: string
+): ComposeCodeResult {
+  const fixComments = extractFixComments(prevCode, prevStarterCode);
+  let nextCode = buildLessonTemplate(nextLesson, prevCode, fixComments);
+
+  // Guarantee inserted fix comments never produce unbalanced braces/parentheses
+  if (
+    (fixComments.decl.length > 0 || fixComments.setup.length > 0 || fixComments.loop.length > 0) &&
+    !hasBalancedDelimiters(nextCode)
+  ) {
+    nextCode = buildLessonTemplate(nextLesson, prevCode, { decl: [], setup: [], loop: [] });
+  }
+
+  const hasUncarriedCode = detectUncarriedStudentCode(prevCode, prevStarterCode, nextCode);
+  return { code: nextCode, hasUncarriedCode };
+}
+
+/**
+ * Compose cumulative Arduino code for the next lesson:
+ * - Required (non-mission) modules always accumulate from previous required modules.
+ * - Any valid declarations, pinMode(), and digitalWrite() lines actually authored by the student
+ *   (including partial work such as declaring `const int YELLOW = 11;` without digitalWrite)
+ *   are ALWAYS preserved in all subsequent steps.
+ * - Skipped mission blanks are never injected.
+ * - Preserves student-tuned calibration/project constants (DRY, WET, LIMIT, WATER_TIME, WAIT_TIME).
+ */
+export function composeCumulativeCode(
+  nextLesson: Lesson,
+  prevCode: string,
+  stepRecords: Record<string, StepRecord>
+): string {
+  return composeCumulativeCodeDetailed(nextLesson, prevCode, stepRecords).code;
 }

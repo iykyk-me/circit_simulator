@@ -12,7 +12,7 @@ export interface ClassroomBroadcastPayload {
 export interface TeacherStatePayload {
   lessonId: string;
   isDemoLive: boolean;
-  reason: 'lesson_change' | 'demo_toggle' | 'sync_reply' | 'room_open';
+  reason: 'lesson_change' | 'demo_toggle' | 'sync_reply' | 'room_open' | 'teacher_reconnect';
   targetStudentId?: string;
   updatedAt: number;
 }

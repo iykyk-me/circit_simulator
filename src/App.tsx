@@ -36,7 +36,7 @@ import {
 } from './engine/arduinoRuntime';
 import {
   applyProjectCommentHeader,
-  composeCumulativeCode,
+  composeCumulativeCodeDetailed,
   evaluateStepRecord,
   isSaveTargetLessonId,
   summarizeCodeDiff,
@@ -91,6 +91,7 @@ interface SavedStudentSessionState {
   code: string;
   stepStarterCode: string;
   stepRecords: Record<string, StepRecord>;
+  stashedStepCodeByLesson?: Record<string, string>;
   quizAnswers?: Record<string, number>;
   cropResearch?: CropResearch;
   savedLessonIds?: string[];
@@ -610,6 +611,8 @@ export default function App() {
   const [code, setCode] = useState<string>(currentLesson.exampleCode);
   const [stepStarterCode, setStepStarterCode] = useState<string>(currentLesson.exampleCode);
   const [stepRecords, setStepRecords] = useState<Record<string, StepRecord>>({});
+  const [stashedStepCodeByLesson, setStashedStepCodeByLesson] = useState<Record<string, string>>({});
+  const [uncarriedCodeLessonId, setUncarriedCodeLessonId] = useState<string | null>(null);
   const [wireColor, setWireColor] = useState<string>(WIRE_COLORS[0].hex);
 
   const handleCodeChange = useCallback((nextCode: string) => {
@@ -656,6 +659,8 @@ export default function App() {
   stepStarterCodeRef.current = stepStarterCode;
   const stepRecordsRef = useRef(stepRecords);
   stepRecordsRef.current = stepRecords;
+  const stashedStepCodeByLessonRef = useRef(stashedStepCodeByLesson);
+  stashedStepCodeByLessonRef.current = stashedStepCodeByLesson;
   const currentLessonIdRef = useRef(currentLessonId);
   currentLessonIdRef.current = currentLessonId;
   const teacherBroadcastLessonIdRef = useRef<string>(currentLessonId);
@@ -831,6 +836,7 @@ export default function App() {
         code,
         stepStarterCode,
         stepRecords,
+        stashedStepCodeByLesson,
         quizAnswers,
         cropResearch,
         savedLessonIds,
@@ -849,6 +855,7 @@ export default function App() {
     code,
     stepStarterCode,
     stepRecords,
+    stashedStepCodeByLesson,
     quizAnswers,
     cropResearch,
     savedLessonIds,
@@ -867,6 +874,7 @@ export default function App() {
         code: codeRef.current,
         stepStarterCode: stepStarterCodeRef.current,
         stepRecords: stepRecordsRef.current,
+        stashedStepCodeByLesson: stashedStepCodeByLessonRef.current,
         quizAnswers: quizAnswersRef.current,
         cropResearch: cropResearchRef.current,
         savedLessonIds: savedLessonIdsRef.current,
@@ -960,6 +968,7 @@ export default function App() {
     teacherBroadcastLessonIdRef.current = currentLessonIdRef.current;
     setLiveStudents({});
     let wasTeacherConnected = false;
+    let hasSentInitialRoomOpen = false;
     const ch = new ClassroomRealtimeChannel(
       roomCode,
       {
@@ -989,7 +998,7 @@ export default function App() {
           ch.broadcastTeacherState({
             lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
             isDemoLive: isDemoLiveRef.current,
-            reason: 'room_open',
+            reason: 'teacher_reconnect',
             updatedAt: Date.now(),
           });
           showFloatingToast('교실 연결이 복구되었습니다.', 'success', 3000);
@@ -999,12 +1008,15 @@ export default function App() {
         setClassroomSession((prev) => ({ ...prev, isConnected: connected }));
         if (connected) {
           wasTeacherConnected = true;
-          ch.broadcastTeacherState({
-            lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
-            isDemoLive: isDemoLiveRef.current,
-            reason: 'room_open',
-            updatedAt: Date.now(),
-          });
+          if (!hasSentInitialRoomOpen) {
+            hasSentInitialRoomOpen = true;
+            ch.broadcastTeacherState({
+              lessonId: teacherBroadcastLessonIdRef.current || currentLessonIdRef.current,
+              isDemoLive: isDemoLiveRef.current,
+              reason: 'room_open',
+              updatedAt: Date.now(),
+            });
+          }
         } else if (wasTeacherConnected) {
           wasTeacherConnected = false;
           showFloatingToast(
@@ -1110,6 +1122,10 @@ export default function App() {
               setStepRecords(saved.stepRecords);
               stepRecordsRef.current = saved.stepRecords;
             }
+            if (saved.stashedStepCodeByLesson && typeof saved.stashedStepCodeByLesson === 'object') {
+              setStashedStepCodeByLesson(saved.stashedStepCodeByLesson);
+              stashedStepCodeByLessonRef.current = saved.stashedStepCodeByLesson;
+            }
             if (saved.quizAnswers && typeof saved.quizAnswers === 'object') {
               setQuizAnswers(saved.quizAnswers);
               quizAnswersRef.current = saved.quizAnswers;
@@ -1213,6 +1229,7 @@ export default function App() {
                   isBehindTeacherLesson(payload.lessonId) &&
                   (payload.reason === 'sync_reply' ||
                     payload.reason === 'room_open' ||
+                    payload.reason === 'teacher_reconnect' ||
                     (payload.reason === 'lesson_change' && payload.isDemoLive))
                 ) {
                   const trigger = payload.reason === 'lesson_change' ? 'teacher' : 'sync';
@@ -1230,16 +1247,22 @@ export default function App() {
                 return;
               }
 
+              // Teacher reconnect must NEVER move already-connected students; only sync status banner & ping dashboard
+              if (payload.reason === 'teacher_reconnect') {
+                setTeacherDemoLive(payload.isDemoLive);
+                emitStudentStatus('update');
+                return;
+              }
+
               setTeacherDemoLive(payload.isDemoLive);
               const shouldMove =
                 Boolean(payload.lessonId) &&
                 isBehindTeacherLesson(payload.lessonId) &&
-                (payload.reason === 'room_open' ||
-                  (payload.reason === 'lesson_change' && payload.isDemoLive));
+                payload.isDemoLive &&
+                (payload.reason === 'room_open' || payload.reason === 'lesson_change');
 
               if (shouldMove) {
-                const trigger = payload.reason === 'lesson_change' ? 'teacher' : 'sync';
-                transitionToLessonRef.current(payload.lessonId, trigger);
+                transitionToLessonRef.current(payload.lessonId, 'teacher');
               }
             },
             onCollectRequest: (req) => {
@@ -1340,6 +1363,9 @@ export default function App() {
     setSavedLessonIds([]);
     setSavedWorkSignatureByLesson({});
     savedWorkSignatureByLessonRef.current = {};
+    setStashedStepCodeByLesson({});
+    stashedStepCodeByLessonRef.current = {};
+    setUncarriedCodeLessonId(null);
     setLastSavedAt(undefined);
     setIsDemoLive(true);
     setTeacherDemoLive(false);
@@ -1582,6 +1608,33 @@ export default function App() {
     return () => disconnectChannel();
   }, [disconnectChannel]);
 
+  const handleApplyPreviousStepCode = useCallback(
+    (snapshotCode: string) => {
+      const lessonId = currentLessonIdRef.current;
+      if (!stashedStepCodeByLessonRef.current[lessonId]) {
+        const nextStashed = {
+          ...stashedStepCodeByLessonRef.current,
+          [lessonId]: codeRef.current,
+        };
+        stashedStepCodeByLessonRef.current = nextStashed;
+        setStashedStepCodeByLesson(nextStashed);
+      }
+      handleCodeChange(snapshotCode);
+    },
+    [handleCodeChange]
+  );
+
+  const handleRestoreStashedStepCode = useCallback(() => {
+    const lessonId = currentLessonIdRef.current;
+    const stashed = stashedStepCodeByLessonRef.current[lessonId];
+    if (stashed === undefined) return;
+    const nextStashed = { ...stashedStepCodeByLessonRef.current };
+    delete nextStashed[lessonId];
+    stashedStepCodeByLessonRef.current = nextStashed;
+    setStashedStepCodeByLesson(nextStashed);
+    handleCodeChange(stashed);
+  }, [handleCodeChange]);
+
   // Core lesson transition used by both self navigation and teacher forced/late-join sync.
   // Keeps existing student wires strictly intact, adds missing parts across jumped steps,
   // preserves mission code edits via composeCumulativeCode, and auto-saves mission/project steps.
@@ -1651,41 +1704,49 @@ export default function App() {
           ? allLessons.slice(rangeStart, rangeEnd + 1)
           : allLessons.slice(0, rangeEnd + 1);
 
-      setParts((prevParts) => {
-        const existingIds = new Set(prevParts.map((p) => p.id));
-        const existingTypes = new Set(prevParts.map((p) => p.type));
-        const nextParts = [...prevParts];
-        for (const l of rangeLessons) {
-          for (const np of l.initialParts) {
-            if (!existingIds.has(np.id) && !existingTypes.has(np.type)) {
-              existingIds.add(np.id);
-              existingTypes.add(np.type);
-              const def = getPartDefinition(np.type, customPartsRef.current);
-              let placement = { ...np };
-              if (def) {
-                const box = getPartBox(placement, customPartsRef.current);
-                const overlapsExisting = nextParts.some((ep) =>
-                  boxesOverlap(box, getPartBox(ep, customPartsRef.current), 6)
-                );
-                if (overlapsExisting) {
-                  const spot = findOpenCanvasSpot(nextParts, def, customPartsRef.current);
-                  placement = { ...placement, x: spot.x, y: spot.y };
-                }
+      const prevParts = partsRef.current;
+      const existingIds = new Set(prevParts.map((p) => p.id));
+      const existingTypes = new Set(prevParts.map((p) => p.type));
+      const computedNextParts = [...prevParts];
+      for (const l of rangeLessons) {
+        for (const np of l.initialParts) {
+          if (!existingIds.has(np.id) && !existingTypes.has(np.type)) {
+            existingIds.add(np.id);
+            existingTypes.add(np.type);
+            const def = getPartDefinition(np.type, customPartsRef.current);
+            let placement = { ...np };
+            if (def) {
+              const box = getPartBox(placement, customPartsRef.current);
+              const overlapsExisting = computedNextParts.some((ep) =>
+                boxesOverlap(box, getPartBox(ep, customPartsRef.current), 6)
+              );
+              if (overlapsExisting) {
+                const spot = findOpenCanvasSpot(computedNextParts, def, customPartsRef.current);
+                placement = { ...placement, x: spot.x, y: spot.y };
               }
-              nextParts.push(placement);
             }
+            computedNextParts.push(placement);
           }
         }
-        return nextParts.length !== prevParts.length ? nextParts : prevParts;
-      });
+      }
+      const nextParts = computedNextParts.length !== prevParts.length ? computedNextParts : prevParts;
+      if (nextParts !== prevParts) {
+        partsRef.current = nextParts;
+        setParts(nextParts);
+      }
       // 4. Keep student's wires strictly as-is (never auto-wire or wipe)
 
       // 5. Compose cumulative code (when revisiting a past module, prefer its saved code snapshot)
       const savedSnapshot = isBackward ? updatedRecords[next.id]?.codeSnapshot : undefined;
-      let nextCode =
-        typeof savedSnapshot === 'string' && savedSnapshot.trim().length > 0
-          ? savedSnapshot
-          : composeCumulativeCode(next, currentCode, updatedRecords);
+      let nextCode: string;
+      let hasUncarriedCode = false;
+      if (typeof savedSnapshot === 'string' && savedSnapshot.trim().length > 0) {
+        nextCode = savedSnapshot;
+      } else {
+        const composed = composeCumulativeCodeDetailed(next, currentCode, updatedRecords, currentStarter);
+        nextCode = composed.code;
+        hasUncarriedCode = composed.hasUncarriedCode;
+      }
       if (next.id === 'mod07-my-crop-project') {
         nextCode = applyProjectCommentHeader(nextCode, cropResearchRef.current);
       }
@@ -1697,8 +1758,38 @@ export default function App() {
       codeRef.current = nextCode;
       setStepStarterCode(nextCode);
       stepStarterCodeRef.current = nextCode;
+
+      if (hasUncarriedCode) {
+        setUncarriedCodeLessonId(next.id);
+        showFloatingToast(
+          '일부 코드는 옮기지 못했어요. [이전 단계 코드]에서 볼 수 있어요.',
+          'warning',
+          5000
+        );
+      } else {
+        setUncarriedCodeLessonId(null);
+      }
+
+      // Immediately persist stepRecords and new workspace so F5 / tab close right after forced move keeps everything
+      const sess = classroomSessionRef.current;
+      if (sess.role === 'student' && sess.roomCode && sess.studentId) {
+        persistStudentState(sess.roomCode, sess.studentId, {
+          lessonId: next.id,
+          parts: nextParts,
+          wires: wiresRef.current,
+          code: nextCode,
+          stepStarterCode: nextCode,
+          stepRecords: updatedRecords,
+          stashedStepCodeByLesson: stashedStepCodeByLessonRef.current,
+          quizAnswers: quizAnswersRef.current,
+          cropResearch: cropResearchRef.current,
+          savedLessonIds: savedLessonIdsRef.current,
+          simRuns: simRunsRef.current,
+          updatedAt: Date.now(),
+        });
+      }
     },
-    [saveStudentStepSnapshot]
+    [saveStudentStepSnapshot, showFloatingToast]
   );
 
   transitionToLessonRef.current = transitionToLesson;
@@ -3045,6 +3136,10 @@ export default function App() {
             codeMatch={codeMatch}
             sim={sim}
             stepRecords={stepRecords}
+            stashedNewStepCode={stashedStepCodeByLesson[currentLesson.id] ?? null}
+            hasUncarriedNotice={uncarriedCodeLessonId === currentLesson.id}
+            onApplyPreviousStepCode={handleApplyPreviousStepCode}
+            onRestoreStashedStepCode={handleRestoreStashedStepCode}
             isTeacherMode={isTeacherMode}
             onSoilMoistureChange={(percent) => {
               setSim((prev) => ({

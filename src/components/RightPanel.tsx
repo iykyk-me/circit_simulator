@@ -22,6 +22,8 @@ import {
   ChevronDown,
   ChevronUp,
   X,
+  History,
+  RotateCcw,
 } from 'lucide-react';
 import { CropProfile, CropResearch, Lesson, PlacedPart, SimulationState, StepRecord, StudioModuleKey, ValidationResult } from '../types/circuit';
 import { LED_PART_TYPES } from '../parts/catalog';
@@ -56,6 +58,10 @@ interface RightPanelProps {
   onToggleAutoEvaporate: () => void;
   enabledModules?: StudioModuleKey[];
   stepRecords?: Record<string, StepRecord>;
+  stashedNewStepCode?: string | null;
+  hasUncarriedNotice?: boolean;
+  onApplyPreviousStepCode?: (snapshotCode: string) => void;
+  onRestoreStashedStepCode?: () => void;
   cropResearch: CropResearch;
   onCropResearchChange: (next: CropResearch) => void;
   leftSidebarWidth?: number;
@@ -89,6 +95,10 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onSelectQuizAnswer,
   enabledModules,
   stepRecords = {},
+  stashedNewStepCode = null,
+  hasUncarriedNotice = false,
+  onApplyPreviousStepCode,
+  onRestoreStashedStepCode,
   cropResearch,
   onCropResearchChange,
   leftSidebarWidth = 256,
@@ -128,11 +138,37 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   const [isResizing, setIsResizing] = useState(false);
   const [focusLine, setFocusLine] = useState<{ line: number; seq: number } | null>(null);
   const [showProjectHint, setShowProjectHint] = useState(false);
+  const [showPrevCodePanel, setShowPrevCodePanel] = useState(false);
+  const [selectedPrevLessonId, setSelectedPrevLessonId] = useState<string>('');
+  const [copiedPrevCode, setCopiedPrevCode] = useState(false);
   const serialLogContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setShowProjectHint(false);
+    setShowPrevCodePanel(false);
+    setSelectedPrevLessonId('');
+    setCopiedPrevCode(false);
   }, [lesson.id]);
+
+  const previousStepRecords = Object.values(stepRecords)
+    .filter((r) => r.lessonId !== lesson.id && typeof r.codeSnapshot === 'string')
+    .sort((a, b) => b.recordedAt - a.recordedAt);
+
+  const selectedPrevRecord =
+    previousStepRecords.find((r) => r.lessonId === selectedPrevLessonId) ||
+    previousStepRecords[0] ||
+    null;
+
+  const handleCopyPrevCode = async () => {
+    if (!selectedPrevRecord?.codeSnapshot) return;
+    try {
+      await navigator.clipboard.writeText(selectedPrevRecord.codeSnapshot);
+      setCopiedPrevCode(true);
+      window.setTimeout(() => setCopiedPrevCode(false), 1800);
+    } catch {
+      // Fallback ignored
+    }
+  };
 
   useEffect(() => {
     if (showSerialMonitor && serialLogContainerRef.current) {
@@ -934,7 +970,28 @@ export const RightPanel: React.FC<RightPanelProps> = ({
               <span className="text-xs text-[#0F172A] font-bold truncate">
                 텍스트 코드 에디터
               </span>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                {previousStepRecords.length > 0 && (
+                  <button
+                    type="button"
+                    aria-expanded={showPrevCodePanel}
+                    onClick={() => setShowPrevCodePanel((v) => !v)}
+                    className={`relative flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                      showPrevCodePanel
+                        ? 'bg-[#02A2EC] border-[#0284C7] text-white shadow-sm'
+                        : hasUncarriedNotice
+                        ? 'bg-amber-50 hover:bg-amber-100 border-amber-400 text-amber-900'
+                        : 'bg-white hover:bg-slate-50 border-[#BAE6FD] text-slate-700'
+                    }`}
+                    title="이전 단계에서 작성한 코드 원문을 확인하고 가져올 수 있습니다"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    <span>이전 단계 코드</span>
+                    {hasUncarriedNotice && !showPrevCodePanel && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    )}
+                  </button>
+                )}
                 {lesson.id === 'mod07-my-crop-project' && (
                   <button
                     type="button"
@@ -1037,6 +1094,104 @@ if (moisture < LIMIT) {
 } else {
   // 적정할 때: 초록 LED 켜기
 }`}</pre>
+              </div>
+            )}
+
+            {showPrevCodePanel && selectedPrevRecord && (
+              <div className="p-2.5 rounded-xl bg-white border border-[#02A2EC]/50 shadow-sm space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-[#0369A1] flex items-center gap-1">
+                    <History className="w-3.5 h-3.5" />
+                    <span>이전 단계 코드 보관함</span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="이전 단계 코드 닫기"
+                    onClick={() => setShowPrevCodePanel(false)}
+                    className="p-0.5 rounded hover:bg-slate-100 text-slate-500"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {previousStepRecords.map((rec) => {
+                    const active = rec.lessonId === selectedPrevRecord.lessonId;
+                    const shortTitle = rec.lessonTitle.match(/모듈\s*[\d-]+/)?.[0] || rec.lessonTitle.slice(0, 12);
+                    return (
+                      <button
+                        key={rec.lessonId}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPrevLessonId(rec.lessonId);
+                          setCopiedPrevCode(false);
+                        }}
+                        className={`px-2 py-0.5 rounded-md border text-[10.5px] font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#E0F5FE] border-[#02A2EC] text-[#0284C7]'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {shortTitle}
+                        {rec.codeModified ? ' · 수정됨' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                <pre className="max-h-40 overflow-auto p-2 rounded-lg bg-slate-900 text-slate-100 font-mono text-[10.5px] leading-relaxed whitespace-pre">
+                  {selectedPrevRecord.codeSnapshot}
+                </pre>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyPrevCode}
+                    className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+                  >
+                    {copiedPrevCode ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" />
+                        <span className="text-emerald-700">복사됨</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>복사</span>
+                      </>
+                    )}
+                  </button>
+                  {onApplyPreviousStepCode && selectedPrevRecord.codeSnapshot && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyPreviousStepCode(selectedPrevRecord.codeSnapshot!)}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#02A2EC] hover:bg-[#0284C7] text-white font-semibold"
+                    >
+                      <span>내 코드로 바꾸기</span>
+                    </button>
+                  )}
+                  {stashedNewStepCode !== null && onRestoreStashedStepCode && (
+                    <button
+                      type="button"
+                      onClick={onRestoreStashedStepCode}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>새 단계 코드로 돌아가기</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {stashedNewStepCode !== null && onRestoreStashedStepCode && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-950 flex items-center justify-between gap-2">
+                <span className="font-semibold">이전 단계 코드를 불러와 편집 중입니다.</span>
+                <button
+                  type="button"
+                  onClick={onRestoreStashedStepCode}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>새 단계 코드로 돌아가기</span>
+                </button>
               </div>
             )}
 
