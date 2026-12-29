@@ -109,6 +109,7 @@ export interface TheorySection {
   title: string;
   body: string;
   tip?: string;
+  links?: Array<{ label: string; url: string }>;
 }
 
 export interface TheoryMedia {

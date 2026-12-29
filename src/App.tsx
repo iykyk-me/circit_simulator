@@ -370,6 +370,18 @@ function migrateDefaultLessons(loaded: Lesson[]): Lesson[] {
   return loaded.map((l) => {
     const def = DEFAULT_LESSONS.find((d) => d.id === l.id);
     if (!def) return l;
+
+    // Backfill default theoryMedia items missing by id
+    let mergedTheoryMedia = l.theoryMedia;
+    if (def.theoryMedia && def.theoryMedia.length > 0) {
+      const existing = l.theoryMedia || [];
+      const existingIds = new Set(existing.map((m) => m.id));
+      const missing = def.theoryMedia.filter((m) => !existingIds.has(m.id));
+      if (missing.length > 0) {
+        mergedTheoryMedia = [...existing, ...missing.map((m) => ({ ...m }))];
+      }
+    }
+
     if ((def.answerVersion ?? 0) > (l.answerVersion ?? 0)) {
       return {
         ...l,
@@ -383,9 +395,36 @@ function migrateDefaultLessons(loaded: Lesson[]): Lesson[] {
         answerWires: def.answerWires.map((w) => ({ ...w })),
         rules: def.rules.map((r) => ({ ...r })),
         exampleCode: def.exampleCode,
+        theory: def.theory
+          ? def.theory.map((s) => ({
+              ...s,
+              links: s.links ? s.links.map((lk) => ({ ...lk })) : undefined,
+            }))
+          : l.theory,
+        theoryMedia: mergedTheoryMedia,
       };
     }
-    return { ...l, initialWires: undefined };
+    // Backfill default theory links if a cached/cloud section predates the links field
+    let mergedTheory = l.theory;
+    if (def.theory && l.theory) {
+      let changed = false;
+      const nextTheory = l.theory.map((sec) => {
+        if (sec.links && sec.links.length > 0) return sec;
+        const defSec = def.theory?.find((ds) => ds.id === sec.id);
+        if (defSec?.links && defSec.links.length > 0) {
+          changed = true;
+          return { ...sec, links: defSec.links.map((lk) => ({ ...lk })) };
+        }
+        return sec;
+      });
+      if (changed) mergedTheory = nextTheory;
+    }
+    return {
+      ...l,
+      initialWires: undefined,
+      theory: mergedTheory,
+      theoryMedia: mergedTheoryMedia,
+    };
   });
 }
 
@@ -569,12 +608,25 @@ export default function App() {
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>('disconnected');
   const [bridgeMessage, setBridgeMessage] = useState<string>('');
   const [syncRealHardware, setSyncRealHardware] = useState<boolean>(true);
+  const showFloatingToastRef = useRef<
+    (message: string, kind?: 'success' | 'warning' | 'error' | 'info', durationMs?: number) => void
+  >(() => {});
   const bridgeRef = useRef<PicoSerialBridge | null>(null);
   if (!bridgeRef.current) {
-    bridgeRef.current = new PicoSerialBridge((st, msg) => {
-      setBridgeStatus(st);
-      if (msg !== undefined) setBridgeMessage(msg);
-    });
+    bridgeRef.current = new PicoSerialBridge(
+      (st, msg) => {
+        setBridgeStatus(st);
+        if (msg !== undefined) setBridgeMessage(msg);
+      },
+      () => {
+        stopSimulationRef.current();
+        showFloatingToastRef.current(
+          '⚠️ 실물 아두이노 연결이 끊어졌습니다. USB 케이블을 확인해 주세요.',
+          'warning',
+          5000
+        );
+      }
+    );
   }
   const syncRealHardwareRef = useRef(syncRealHardware);
   syncRealHardwareRef.current = syncRealHardware;
@@ -777,6 +829,7 @@ export default function App() {
     },
     []
   );
+  showFloatingToastRef.current = showFloatingToast;
 
   const showAutoSaveToast = useCallback((msg: string) => {
     setAutoSaveNotice(msg);

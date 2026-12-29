@@ -186,6 +186,7 @@ export const DEFAULT_LESSONS: Lesson[] = [
     subtitle: 'UNO 입출력 핀 · 브레드보드 연결 구조 · 전원 분배 연습',
     description:
       '아두이노 UNO의 입력 핀(A5)과 출력 핀(D5~D12), 브레드보드 내부 연결 구조를 익힙니다. 아두이노 5V와 GND를 브레드보드 상단 전원 레일(+ / -)에 연결하고 [코드 실행]으로 시리얼 모니터를 확인해 보세요.',
+    answerVersion: 4,
     theory: [
       {
         id: 't02-1',
@@ -202,6 +203,16 @@ export const DEFAULT_LESSONS: Lesson[] = [
         id: 't02-3',
         title: '3. 실물 업로드 준비 4단계 & CH340 드라이버',
         body: '1) USB 케이블로 PC와 보드 연결 → 2) 보드: Arduino Uno 선택 → 3) 포트: COM 번호 선택 → 4) 업로드 버튼 클릭.\n포트가 보이지 않으면 장치 관리자(COM & LPT)에서 USB-SERIAL CH340 여부를 확인하고 CH341SER.EXE 드라이버를 설치합니다.',
+        links: [
+          {
+            label: '아두이노 IDE 다운로드',
+            url: 'https://www.arduino.cc/en/software/',
+          },
+          {
+            label: '아두이노 윈도우 드라이버 (CH340)',
+            url: 'https://www.wch-ic.com/downloads/CH341SER_EXE.html',
+          },
+        ],
         tip: '상단 [실물 연결] 버튼에서 브라우저로 바로 보드를 연결하거나 .hex 파일을 업로드할 수 있습니다.',
       },
     ],
@@ -670,6 +681,14 @@ void loop() {
     subtitle: '3색 LED(파랑 D9·노랑 D10·빨강 D11) + 토양 수분 센서(A5) · map()으로 % 변환',
     description:
       '파랑(D9)·노랑(D10)·빨강(D11) LED 3개와 토양 수분 센서 모듈(VCC→5V, GND→GND, AO→A5)을 연결한 뒤 시리얼 모니터로 원시값을 확인하고, 수분(%)에 따라 3색 LED가 켜지는지 확인해 보세요.',
+    theoryMedia: [
+      {
+        id: 'tm04-assembly',
+        title: '실물 조립 가이드: 토양수분습도센서 연결 (1쪽)',
+        kind: 'pdf',
+        url: '/guides/smartfarm_assembly_guide.pdf#page=1&view=FitH',
+      },
+    ],
     theory: [
       {
         id: 't04-1',
@@ -1152,6 +1171,14 @@ void loop() {
     subtitle: '3색 LED(D9·D10·D11) + 부저(D12) + L9110S(D5·D6)·워터펌프 · 2초 급수 & 5초 대기',
     description:
       '파랑(D9)·노랑(D10)·빨강(D11) 3색 LED, 수분 센서(A5), 부저(D12) 회로에 L9110S 모터드라이버(VCC→5V, GND→GND, A-IA→D5, A-IB→D6)와 워터펌프(A 단자)를 연결하세요. 건조할 때 빨간 LED·부저와 함께 2초 급수 후 5초 대기하며, 적정 시 노랑 LED, 과습 시 파랑 LED가 켜집니다.',
+    theoryMedia: [
+      {
+        id: 'tm06-assembly',
+        title: '실물 조립 가이드: 모터드라이버 · 워터펌프 · 호스 연결 (2~4쪽)',
+        kind: 'pdf',
+        url: '/guides/smartfarm_assembly_guide.pdf#page=2&view=FitH',
+      },
+    ],
     theory: [
       {
         id: 't06-1',
@@ -1438,6 +1465,14 @@ void loop() {
     subtitle: '작물 물 요구·과습 조건 조사(농사로·AI) · 3색 LED(D9·D10·D11) + 부저 + 워터펌프 완성',
     description:
       '나만의 스마트팜 작물을 정하고 농사로(nongsaro.go.kr)나 인공지능(AI, 출처 요청 필수)으로 물 요구와 과습 조건을 조사해 보세요. 조사한 작물·출처·적정 수분(%)을 기록한 뒤, 3색 LED(파랑 D9 과습 · 노랑 D10 적정 · 빨강 D11 건조) + 부저(D12) + 수분 센서(A5) + 워터펌프(D5·D6) 전체 회로를 완성하고 LIMIT/OVER_LIMIT 값을 맞춤 설정해 보세요.',
+    theoryMedia: [
+      {
+        id: 'tm07-assembly',
+        title: '실물 조립 가이드 전체 (센서 · 모터드라이버 · 워터펌프 · 호스)',
+        kind: 'pdf',
+        url: '/guides/smartfarm_assembly_guide.pdf#page=1&view=FitH',
+      },
+    ],
     theory: [
       {
         id: 't07-1',

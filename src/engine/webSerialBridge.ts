@@ -6,6 +6,8 @@ declare global {
   interface Navigator {
     serial?: {
       requestPort: () => Promise<WebSerialPort>;
+      addEventListener?: (type: string, listener: EventListener) => void;
+      removeEventListener?: (type: string, listener: EventListener) => void;
     };
   }
 }
@@ -26,14 +28,43 @@ export class PicoSerialBridge {
   private lineListeners: Array<(line: string) => void> = [];
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
+  private isIntentionalDisconnect = false;
+  private isFlashing = false;
 
   /** Latest analog readings A0..A5 cached from real hardware */
   public analogCache: Record<string, number> = {};
   public status: BridgeStatus = 'disconnected';
   private onStatusChange: (status: BridgeStatus, message?: string) => void;
+  private onUnexpectedDisconnect?: () => void;
 
-  constructor(onStatusChange: (status: BridgeStatus, message?: string) => void) {
+  constructor(
+    onStatusChange: (status: BridgeStatus, message?: string) => void,
+    onUnexpectedDisconnect?: () => void
+  ) {
     this.onStatusChange = onStatusChange;
+    this.onUnexpectedDisconnect = onUnexpectedDisconnect;
+  }
+
+  private handlePortDisconnect = (ev: Event) => {
+    const target: unknown = ev.target;
+    if (this.port && target === this.port) {
+      this.handleUnexpectedDisconnect();
+    }
+  };
+
+  private handleUnexpectedDisconnect() {
+    if (!this.port || this.isIntentionalDisconnect || this.isFlashing) return;
+    navigator.serial?.removeEventListener?.('disconnect', this.handlePortDisconnect);
+    this.readLoopActive = false;
+    this.readLoopPromise = null;
+    this.reader = null;
+    this.writer = null;
+    this.port = null;
+    this.writeQueue = Promise.resolve();
+    this.analogCache = {};
+    this.lineListeners = [];
+    this.setStatus('disconnected', '실물 아두이노 연결이 끊어졌습니다. USB 케이블을 확인해 주세요.');
+    this.onUnexpectedDisconnect?.();
   }
 
   static isSupported(): boolean {
@@ -55,6 +86,7 @@ export class PicoSerialBridge {
     const port = await navigator.serial!.requestPort();
     await port.open({ baudRate: 115200 });
     this.port = port;
+    navigator.serial?.addEventListener?.('disconnect', this.handlePortDisconnect);
 
     // Wait for Arduino Uno auto-reset after opening serial port
     await sleep(1600);
@@ -99,7 +131,11 @@ export class PicoSerialBridge {
           }
         }
       } catch {
-        // stream closed
+        // stream closed or device disconnected
+      } finally {
+        if (this.readLoopActive && !this.isIntentionalDisconnect && !this.isFlashing) {
+          this.handleUnexpectedDisconnect();
+        }
       }
     })();
   }
@@ -141,8 +177,15 @@ export class PicoSerialBridge {
   async sendLine(line: string) {
     const task = this.writeQueue.then(async () => {
       if (!this.writer) return;
-      await this.writer.write(this.encoder.encode(`${line}\n`));
-      await sleep(4);
+      try {
+        await this.writer.write(this.encoder.encode(`${line}\n`));
+        await sleep(4);
+      } catch (err) {
+        if (!this.isIntentionalDisconnect && !this.isFlashing) {
+          this.handleUnexpectedDisconnect();
+        }
+        throw err;
+      }
     });
     this.writeQueue = task.catch(() => {});
     return task;
@@ -222,6 +265,7 @@ export class PicoSerialBridge {
       throw new Error('먼저 [USB 아두이노 연결] 버튼으로 보드를 연결해 주세요.');
     }
 
+    this.isFlashing = true;
     this.setStatus('flashing', '피코 브릿지 펌웨어 업로드 중...');
     await this.stopReadLoop();
 
@@ -262,6 +306,8 @@ export class PicoSerialBridge {
       }
       this.setStatus('connected-no-bridge', err instanceof Error ? err.message : '업로드 실패');
       throw err;
+    } finally {
+      this.isFlashing = false;
     }
   }
 
@@ -277,6 +323,7 @@ export class PicoSerialBridge {
     }
 
     const label = fileName ? `${fileName}` : '스케치(.hex)';
+    this.isFlashing = true;
     this.setStatus('flashing', `${label} 아두이노 업로드 중...`);
     await this.stopReadLoop();
 
@@ -312,19 +359,29 @@ export class PicoSerialBridge {
       }
       this.setStatus('connected-no-bridge', err instanceof Error ? err.message : '업로드 실패');
       throw err;
+    } finally {
+      this.isFlashing = false;
     }
   }
 
   async disconnect() {
-    await this.stopReadLoop();
-    if (this.port) {
-      try {
-        await this.port.close();
-      } catch {
-        // ignore
+    this.isIntentionalDisconnect = true;
+    try {
+      navigator.serial?.removeEventListener?.('disconnect', this.handlePortDisconnect);
+      await this.stopReadLoop();
+      if (this.port) {
+        try {
+          await this.port.close();
+        } catch {
+          // ignore
+        }
+        this.port = null;
       }
-      this.port = null;
+      this.analogCache = {};
+      this.lineListeners = [];
+      this.setStatus('disconnected');
+    } finally {
+      this.isIntentionalDisconnect = false;
     }
-    this.setStatus('disconnected');
   }
 }
