@@ -44,6 +44,7 @@ interface RightPanelProps {
   onSoilMoistureChange: (percent: number) => void;
   onClearLogs: () => void;
   onCaptureAnswerCircuit: () => void;
+  onSaveAsAnswerCircuit?: () => void;
   onCopyShareLink: () => void;
   onOpenLessonStudio: () => void;
   onExportLessonJson: () => void;
@@ -87,6 +88,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onSoilMoistureChange,
   onClearLogs,
   onCaptureAnswerCircuit,
+  onSaveAsAnswerCircuit,
   onCopyShareLink,
   onOpenLessonStudio,
   onExportLessonJson,
@@ -291,7 +293,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
                 className="flex-1 h-1.5 accent-[#02A2EC] cursor-pointer"
               />
               <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded bg-white text-[#0284C7] border border-[#BAE6FD] font-semibold shrink-0">
-                {sim.soilMoisturePercent}% · A0:{sim.soilAnalogRaw}
+                {sim.soilMoisturePercent}% · A5:{sim.soilAnalogRaw}
               </span>
             </div>
           )}
@@ -1088,11 +1090,11 @@ const int OVER_LIMIT = 과습기준; // 예: 70
 
 // 2) loop() 안에서 건조 / 과습 / 적정 나누기
 if (moisture < LIMIT) {
-  // 건조할 때: 빨간 LED 켜기 + 급수
+  // 건조할 때: 빨간 LED(D11) 켜기 + 급수
 } else if (moisture > OVER_LIMIT) {
-  // 과습할 때: 노란 LED 켜기 (펌프 끄기)
+  // 과습할 때: 파란 LED(D9) 켜기 (펌프 끄기)
 } else {
-  // 적정할 때: 초록 LED 켜기
+  // 적정할 때: 노란 LED(D10) 켜기
 }`}</pre>
               </div>
             )}
@@ -1318,10 +1320,21 @@ if (moisture < LIMIT) {
             <button
               onClick={onCaptureAnswerCircuit}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-[#FBBF24]/60 text-amber-800 text-xs font-semibold"
+              title="현재 캔버스의 부품 배치, 배선, 코드를 학생용 시작(기본) 회로로 저장합니다"
             >
               <BookmarkCheck className="w-3.5 h-3.5" />
               기본 회로로 저장
             </button>
+            {onSaveAsAnswerCircuit && (
+              <button
+                onClick={onSaveAsAnswerCircuit}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-300/70 text-indigo-700 text-xs font-semibold"
+                title="현재 캔버스의 부품 배치, 배선, 코드를 이 모듈의 정답 회로와 자동 채점 규칙으로 저장합니다"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                정답 회로로 저장
+              </button>
+            )}
             <button
               onClick={onExportLessonJson}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium"

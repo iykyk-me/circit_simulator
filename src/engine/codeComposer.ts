@@ -634,22 +634,22 @@ export function evaluateStepRecord(
   let circuitMissionPassed = validation.isValid && !validation.hasShortCircuit;
 
   if (lesson.id === 'mod03-2-green-led') {
-    const check = checkLedBlinkCoded(code, 12, ['GREEN']);
+    const check = checkLedBlinkCoded(code, 9, ['BLUE', 'LED_BLUE']);
     codePassed = check.ok;
     codeNote = check.ok
-      ? '초록 LED(D12) 깜빡임 코드 완성'
-      : `초록 LED 코드 미완성 (${check.missing.join(', ')})`;
+      ? '파란 LED(D9) 깜빡임 코드 완성'
+      : `파란 LED 코드 미완성 (${check.missing.join(', ')})`;
 
-    const greenRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-green'));
+    const blueRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-blue'));
     circuitMissionPassed =
       !validation.hasShortCircuit &&
-      greenRules.length > 0 &&
-      greenRules.every((r) => r.passed);
+      blueRules.length > 0 &&
+      blueRules.every((r) => r.passed);
   } else if (lesson.id === 'mod03-3-yellow-led') {
-    const check = checkLedBlinkCoded(code, 11, ['YELLOW']);
+    const check = checkLedBlinkCoded(code, 10, ['YELLOW', 'LED_YELLOW']);
     codePassed = check.ok;
     codeNote = check.ok
-      ? '노란 LED(D11) 깜빡임 코드 완성'
+      ? '노란 LED(D10) 깜빡임 코드 완성'
       : `노란 LED 코드 미완성 (${check.missing.join(', ')})`;
 
     const yellowRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-yellow'));
@@ -749,13 +749,19 @@ function buildLessonTemplate(
       : '';
 
   // For conditional alert/pump stages (05-2, 06, 07), only toggle extra LEDs if the student actually wrote digitalWrite for them
-  const hasGreenOutput = added.activeOutputVars.has('GREEN');
-  const otherActiveOutputs = Array.from(added.activeOutputVars).filter((v) => v !== 'GREEN');
+  const blueVar = added.activeOutputVars.has('BLUE')
+    ? 'BLUE'
+    : added.activeOutputVars.has('LED_BLUE')
+    ? 'LED_BLUE'
+    : null;
+  const otherActiveOutputs = Array.from(added.activeOutputVars).filter(
+    (v) => v !== 'BLUE' && v !== 'LED_BLUE'
+  );
   const dryExtra =
-    (hasGreenOutput ? `\n    digitalWrite(GREEN, LOW);` : '') +
+    (blueVar ? `\n    digitalWrite(${blueVar}, LOW);` : '') +
     otherActiveOutputs.map((v) => `\n    digitalWrite(${v}, HIGH);`).join('');
   const wetExtra =
-    (hasGreenOutput ? `\n    digitalWrite(GREEN, HIGH);` : '') +
+    (blueVar ? `\n    digitalWrite(${blueVar}, HIGH);` : '') +
     otherActiveOutputs.map((v) => `\n    digitalWrite(${v}, LOW);`).join('');
 
   const dryVal = extractIntConst(prevCode, 'DRY', 950);
@@ -765,16 +771,55 @@ function buildLessonTemplate(
     'LIMIT',
     nextLesson.id === 'mod07-my-crop-project' ? 35 : 30
   );
+  const overLimitVal = extractIntConst(prevCode, 'OVER_LIMIT', 70);
   const waterTimeVal = extractIntConst(prevCode, 'WATER_TIME', 2000);
   const waitTimeVal = extractIntConst(prevCode, 'WAIT_TIME', 5000);
+
+  // Filter out 3-LED identifiers already declared natively in modules 04~07 to prevent duplicate declarations
+  const RESERVED_3LED_NAMES = new Set([
+    'BLUE',
+    'YELLOW',
+    'RED',
+    'LED_BLUE',
+    'LED_YELLOW',
+    'LED_RED',
+    'OVER_LIMIT',
+  ]);
+  const isNot3LedLine = (line: string) => {
+    const m = line.match(
+      /(?:const\s+)?(?:unsigned\s+)?(?:int|byte|long|float|double|bool|boolean|char|String)\s+([A-Za-z_]\w*)\b|#define\s+([A-Za-z_]\w*)\b|pinMode\s*\(\s*([A-Za-z_]\w*)|digitalWrite\s*\(\s*([A-Za-z_]\w*)/
+    );
+    const name = m?.[1] || m?.[2] || m?.[3] || m?.[4];
+    return !name || !RESERVED_3LED_NAMES.has(name);
+  };
+  const extra3Decls = added.extraDecls.filter(isNot3LedLine);
+  const extra3Setup = added.extraSetupLines.filter(isNot3LedLine);
+  const extra3High = added.extraHighLines.filter(isNot3LedLine);
+  const extra3Low = added.extraLowLines.filter(isNot3LedLine);
+  const extra3DeclsBlock =
+    (extra3Decls.length > 0 ? `\n${extra3Decls.join('\n')}` : '') + fixDeclBlock;
+  const extra3SetupBlock =
+    (extra3Setup.length > 0 ? `\n${extra3Setup.map((l) => `  ${l}`).join('\n')}` : '') +
+    fixSetupBlock;
+  const extra3HighBlock =
+    extra3High.length > 0 ? `\n${extra3High.map((l) => `  ${l}`).join('\n')}` : '';
+  const extra3LowBlock =
+    extra3Low.length > 0 ? `\n${extra3Low.map((l) => `  ${l}`).join('\n')}` : '';
+  const otherNon3LedOutputs = Array.from(added.activeOutputVars).filter(
+    (v) => !RESERVED_3LED_NAMES.has(v)
+  );
+  const dryExtra3 = otherNon3LedOutputs.map((v) => `\n    digitalWrite(${v}, HIGH);`).join('');
+  const wetExtra3 = otherNon3LedOutputs.map((v) => `\n    digitalWrite(${v}, LOW);`).join('');
+  void dryExtra;
+  void wetExtra;
 
   switch (nextLesson.id) {
     case 'mod02-arduino-start':
       return nextLesson.exampleCode;
 
     case 'mod03-1-red-led':
-      return `// [모듈 02 + 03-1] 시리얼 모니터 + 빨간 LED(D13) 깜빡이기
-const int LED = 13;${extraDeclsBlock}
+      return `// [모듈 02 + 03-1] 시리얼 모니터 + 빨간 LED(D11) 깜빡이기
+const int LED = 11;${extraDeclsBlock}
 
 void setup() {
   Serial.begin(9600);
@@ -792,25 +837,25 @@ void loop() {
 }`;
 
     case 'mod03-2-green-led':
-      return `// [미션 1] 앞 단계 빨간 LED에 초록 LED(D12) 깜빡임 추가하기
-const int LED = 13;    // [기존] 빨간 LED
-const int GREEN =   ;  // ① 초록 LED 핀 번호 (12)를 빈칸에 채워 보세요!
+      return `// [미션 1] 앞 단계 빨간 LED에 파란 LED(D9) 깜빡임 추가하기
+const int LED = 11;    // [기존] 빨간 LED
+const int BLUE =   ;   // ① 파란 LED 핀 번호 (9)를 빈칸에 채워 보세요!
 
 void setup() {
   Serial.begin(9600);
   pinMode(LED, OUTPUT);
-  pinMode(GREEN, OUTPUT);
-  Serial.println("미션 1: 빨간 + 초록 LED 깜빡이기");
+  pinMode(BLUE, OUTPUT);
+  Serial.println("미션 1: 빨간 + 파란 LED 깜빡이기");
 }
 
 void loop() {
   digitalWrite(LED, HIGH);
-  // ② 빈칸에 초록 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
+  // ② 빈칸에 파란 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
   digitalWrite(     ,     );
   delay(500);
 
   digitalWrite(LED, LOW);
-  // ③ 빈칸에 초록 LED 핀 이름과 끄기(LOW)를 채워 보세요!
+  // ③ 빈칸에 파란 LED 핀 이름과 끄기(LOW)를 채워 보세요!
   digitalWrite(     ,     );
   delay(500);
 }`;
@@ -818,12 +863,12 @@ void loop() {
     case 'mod03-3-yellow-led': {
       const missionNote =
         added.extraDecls.length > 0
-          ? '// [미션 2] 앞 단계 작성 코드 유지 + 노란 LED(D11) 깜빡임 4곳 추가하기'
-          : '// [미션 2] 빨간 LED + 노란 LED(D11) 깜빡임 4곳 추가하기';
+          ? '// [미션 2] 앞 단계 작성 코드 유지 + 노란 LED(D10) 깜빡임 4곳 추가하기'
+          : '// [미션 2] 빨간 LED + 노란 LED(D10) 깜빡임 4곳 추가하기';
 
       return `${missionNote}
-const int LED = 13;    // [기존] 빨간 LED${extraDeclsBlock}
-// 1) 여기에 노란 LED 핀 번호(11)를 직접 정의하세요! (예: const int YELLOW = 11;)
+const int LED = 11;    // [기존] 빨간 LED${extraDeclsBlock}
+// 1) 여기에 노란 LED 핀 번호(10)를 직접 정의하세요! (예: const int YELLOW = 10;)
 
 void setup() {
   Serial.begin(9600);
@@ -844,19 +889,24 @@ void loop() {
     }
 
     case 'mod04-soil-sensor':
-      return `// [모듈 04 누적] 앞 단계 LED 코드 + 토양 수분 센서(A0) 읽기 & % 변환
-const int LED = 13;    // [기존] 빨간 LED${extraDeclsBlock}
-const int SOIL = A0;   // [추가] 토양 수분 센서
-const int DRY = ${dryVal};   // 공기 중 (완전히 마름) 측정값
-const int WET = ${wetVal};   // 물티슈 / 물속 (완전히 젖음) 측정값
+      return `// [모듈 04 누적] 3색 LED(파랑 D9 · 노랑 D10 · 빨강 D11) + 토양 수분 센서(A5) 읽기 & % 변환
+const int LED_BLUE = 9;     // 과습(충분)
+const int LED_YELLOW = 10;  // 적정
+const int LED_RED = 11;     // 건조${extra3DeclsBlock}
+const int SOIL = A5;        // [추가] 토양 수분 센서
+const int DRY = ${dryVal};        // 공기 중 (완전히 마름) 측정값
+const int WET = ${wetVal};        // 물티슈 / 물속 (완전히 젖음) 측정값
+const int LIMIT = ${limitVal};
+const int OVER_LIMIT = ${overLimitVal};
 
 void setup() {
   Serial.begin(9600);
-  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(LED_BLUE, OUTPUT);
+  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(LED_RED, OUTPUT);${extra3SetupBlock}
 }
 
 void loop() {
-  // 1) 토양 수분 센서 읽기 & 0~100% 변환
   int raw = analogRead(SOIL);
   int moisture = map(raw, DRY, WET, 0, 100);
   moisture = constrain(moisture, 0, 100);
@@ -867,65 +917,76 @@ void loop() {
   Serial.print(moisture);
   Serial.println("%");
 
-  // 2) [기존 누적] LED 깜빡임 동작 확인
-  digitalWrite(LED, HIGH);${extraHighBlock}
-  delay(300);
-  digitalWrite(LED, LOW);${extraLowBlock}${fixLoopBlock}
-  delay(300);
+  if (moisture > OVER_LIMIT) { // 과습(충분)
+    digitalWrite(LED_BLUE, HIGH);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_RED, LOW);${extra3LowBlock}
+  } else if (moisture >= LIMIT) { // 적정
+    digitalWrite(LED_BLUE, LOW);
+    digitalWrite(LED_YELLOW, HIGH);
+    digitalWrite(LED_RED, LOW);${extra3LowBlock}
+  } else { // 건조
+    digitalWrite(LED_BLUE, LOW);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_RED, HIGH);${extra3HighBlock}
+  }${fixLoopBlock}
+  delay(500);
 }`;
 
     case 'mod05-1-buzzer-sound':
-      return `// [모듈 05-1 누적] LED + 수분 센서 + 피에조 부저(D7) 소리내기 추가
-const int LED = 13;    // [기존] 빨간 LED${extraDeclsBlock}
-const int SOIL = A0;   // [기존] 토양 수분 센서
-const int BUZZER = 7;  // [추가] 능동형 피에조 부저
-
-const int DRY = ${dryVal};
-const int WET = ${wetVal};
+      return `// [모듈 05-1 누적] 3색 LED(D9·D10·D11) + 피에조 부저(D12) 소리내기 테스트
+const int LED_BLUE = 9;     // 과습(충분)
+const int LED_YELLOW = 10;  // 적정
+const int LED_RED = 11;     // 건조${extra3DeclsBlock}
+const int BUZZER = 12;      // [추가] 능동형 피에조 부저
 
 void setup() {
   Serial.begin(9600);
-  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(LED_BLUE, OUTPUT);
+  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(LED_RED, OUTPUT);${extra3SetupBlock}
   pinMode(BUZZER, OUTPUT);
+  digitalWrite(BUZZER, LOW);
 }
 
 void loop() {
-  // 1) [기존] 토양 수분 센서 값 출력
-  int raw = analogRead(SOIL);
-  int moisture = map(raw, DRY, WET, 0, 100);
-  moisture = constrain(moisture, 0, 100);
-  Serial.print("수분(%): ");
-  Serial.print(moisture);
-  Serial.println("%");
-
-  // 2) [기존 LED + 추가 부저] 깜빡임 & 알림음 테스트
-  digitalWrite(LED, HIGH);${extraHighBlock}
+  digitalWrite(LED_RED, HIGH);
+  digitalWrite(LED_YELLOW, HIGH);
+  digitalWrite(LED_BLUE, HIGH);${extra3HighBlock}
   digitalWrite(BUZZER, HIGH); // 소리 켜기
-  Serial.println("삑! (부저 ON)");
+  Serial.println("삑! (부저 + 3색 LED ON)");
   delay(150);
 
   digitalWrite(BUZZER, LOW);  // 소리 끄기
-  digitalWrite(LED, LOW);${extraLowBlock}${fixLoopBlock}
+  digitalWrite(LED_RED, LOW);
+  digitalWrite(LED_YELLOW, LOW);
+  digitalWrite(LED_BLUE, LOW);${extra3LowBlock}${fixLoopBlock}
   delay(850);
 }`;
 
     case 'mod05-2-dry-alert':
-      return `// [모듈 05-2 누적] 물티슈로 읽은 값과 기준치(LIMIT)를 if문에 적용하기
-const int SOIL = A0;
-const int LED = 13;${extraDeclsBlock}
-const int BUZZER = 7;
+      return `// [모듈 05-2 누적] 3색 LED + 부저 + 수분 기준치(LIMIT/OVER_LIMIT) if문 적용
+const int SOIL = A5;
+const int LED_BLUE = 9;     // 과습(충분)
+const int LED_YELLOW = 10;  // 적정
+const int LED_RED = 11;     // 건조${extra3DeclsBlock}
+const int BUZZER = 12;
 
 // ① 내가 측정한 공기 중(DRY) / 물티슈(WET) 값을 넣어 보세요!
 const int DRY = ${dryVal};
 const int WET = ${wetVal};
 
-// ② 경보가 울릴 건조 기준치(%)를 정해 보세요! (예: 30)
+// ② 건조(LIMIT) / 과습(OVER_LIMIT) 기준치(%)를 정해 보세요!
 const int LIMIT = ${limitVal};
+const int OVER_LIMIT = ${overLimitVal};
 
 void setup() {
   Serial.begin(9600);
-  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(LED_BLUE, OUTPUT);
+  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(LED_RED, OUTPUT);${extra3SetupBlock}
   pinMode(BUZZER, OUTPUT);
+  digitalWrite(BUZZER, LOW);
 }
 
 void loop() {
@@ -939,28 +1000,41 @@ void loop() {
   Serial.print(moisture);
   Serial.println("%");
 
-  if (moisture < LIMIT) { // 마름
-    digitalWrite(LED, HIGH);${dryExtra}
+  if (moisture < LIMIT) { // 건조
+    digitalWrite(LED_RED, HIGH);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_BLUE, LOW);${dryExtra3}
     digitalWrite(BUZZER, HIGH);
     delay(100); // 짧게 삑
     digitalWrite(BUZZER, LOW);
-  } else { // 충분함
-    digitalWrite(LED, LOW);${wetExtra}
+  } else if (moisture > OVER_LIMIT) { // 과습(충분)
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_BLUE, HIGH);${wetExtra3}
+    digitalWrite(BUZZER, LOW);
+  } else { // 적정
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_YELLOW, HIGH);
+    digitalWrite(LED_BLUE, LOW);${wetExtra3}
+    digitalWrite(BUZZER, LOW);
   }${fixLoopBlock}
   delay(600);
 }`;
 
     case 'mod06-water-pump':
-      return `// [모듈 06 누적] 건조 시 펌프 2초 작동 + 5초 스며들기 대기
-const int SOIL = A0;
-const int LED = 13;${extraDeclsBlock}
-const int BUZZER = 7;
+      return `// [모듈 06 누적] 3색 LED(D9·D10·D11) + 부저(D12) + 펌프(D5·D6) 2초 급수 & 5초 대기
+const int SOIL = A5;
+const int LED_BLUE = 9;     // 과습(충분)
+const int LED_YELLOW = 10;  // 적정
+const int LED_RED = 11;     // 건조${extra3DeclsBlock}
+const int BUZZER = 12;
 const int A_IA = 5;
 const int A_IB = 6;
 
 const int DRY = ${dryVal};
 const int WET = ${wetVal};
 const int LIMIT = ${limitVal};
+const int OVER_LIMIT = ${overLimitVal};
 const int WATER_TIME = ${waterTimeVal}; // 2초 물 주기
 const int WAIT_TIME = ${waitTimeVal};  // 5초 스며들기 대기
 
@@ -976,10 +1050,13 @@ void pumpOff() {
 
 void setup() {
   Serial.begin(9600);
-  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(LED_BLUE, OUTPUT);
+  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(LED_RED, OUTPUT);${extra3SetupBlock}
   pinMode(BUZZER, OUTPUT);
   pinMode(A_IA, OUTPUT);
   pinMode(A_IB, OUTPUT);
+  digitalWrite(BUZZER, LOW);
   pumpOff();
 }
 
@@ -992,10 +1069,12 @@ void loop() {
   Serial.print(moisture);
   Serial.println("%");
 
-  if (moisture < LIMIT) {
-    digitalWrite(LED, HIGH);${dryExtra}
+  if (moisture < LIMIT) { // 건조 -> 급수
+    digitalWrite(LED_RED, HIGH);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_BLUE, LOW);${dryExtra3}
     digitalWrite(BUZZER, HIGH);
-    delay(100);
+    delay(200);
     digitalWrite(BUZZER, LOW);
 
     Serial.println("💧 건조 감지! 2초간 물 주기 시작");
@@ -1004,8 +1083,18 @@ void loop() {
     pumpOff();
     Serial.println("⏳ 5초 스며들기 대기...");
     delay(WAIT_TIME);  // 5초 스며들기
-  } else {
-    digitalWrite(LED, LOW);${wetExtra}
+  } else if (moisture > OVER_LIMIT) { // 과습(충분)
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_BLUE, HIGH);${wetExtra3}
+    digitalWrite(BUZZER, LOW);
+    pumpOff();
+    delay(800);
+  } else { // 적정
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_YELLOW, HIGH);
+    digitalWrite(LED_BLUE, LOW);${wetExtra3}
+    digitalWrite(BUZZER, LOW);
     pumpOff();
     delay(800);
   }${fixLoopBlock}
@@ -1016,14 +1105,17 @@ void loop() {
 // 작물: (미입력) | 출처: (미입력)
 // 적정 수분 기준: (미입력)% ~ (미입력)%
 // --------------------------------------------------
-// 위 조사 기록을 참고해 아래 코드(LIMIT, 과습 조건 등)를 직접 수정해 보세요!
+// 위 조사 기록을 참고해 아래 기준치(LIMIT, OVER_LIMIT, 급수 시간)를 직접 수정해 보세요!
 const int LIMIT = ${limitVal};        // 건조 기준 (%)
+const int OVER_LIMIT = ${overLimitVal};   // 과습 기준 (%)
 const int WATER_TIME = ${waterTimeVal}; // 물 주는 시간 (ms)
 const int WAIT_TIME = ${waitTimeVal};  // 흙에 스며들기 대기 시간 (ms)
 
-const int SOIL = A0;
-const int LED = 13;${extraDeclsBlock}
-const int BUZZER = 7;
+const int SOIL = A5;
+const int LED_BLUE = 9;     // 과습(충분)
+const int LED_YELLOW = 10;  // 적정
+const int LED_RED = 11;     // 건조${extra3DeclsBlock}
+const int BUZZER = 12;
 const int A_IA = 5;
 const int A_IB = 6;
 const int DRY = ${dryVal};
@@ -1041,10 +1133,13 @@ void pumpOff() {
 
 void setup() {
   Serial.begin(9600);
-  pinMode(LED, OUTPUT);${extraSetupBlock}
+  pinMode(LED_BLUE, OUTPUT);
+  pinMode(LED_YELLOW, OUTPUT);
+  pinMode(LED_RED, OUTPUT);${extra3SetupBlock}
   pinMode(BUZZER, OUTPUT);
   pinMode(A_IA, OUTPUT);
   pinMode(A_IB, OUTPUT);
+  digitalWrite(BUZZER, LOW);
   pumpOff();
   Serial.println("🌱 나의 맞춤 스마트 화분 가동!");
 }
@@ -1056,14 +1151,18 @@ void loop() {
 
   Serial.print("현재 수분: ");
   Serial.print(moisture);
-  Serial.print("% (기준 LIMIT: ");
+  Serial.print("% (건조<");
   Serial.print(LIMIT);
+  Serial.print("%, 과습>");
+  Serial.print(OVER_LIMIT);
   Serial.println("%)");
 
-  if (moisture < LIMIT) {
-    digitalWrite(LED, HIGH);${dryExtra}
+  if (moisture < LIMIT) { // 건조 -> 급수
+    digitalWrite(LED_RED, HIGH);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_BLUE, LOW);${dryExtra3}
     digitalWrite(BUZZER, HIGH);
-    delay(100);
+    delay(200);
     digitalWrite(BUZZER, LOW);
 
     Serial.println("💧 맞춤 급수 시작!");
@@ -1072,8 +1171,18 @@ void loop() {
     pumpOff();
     Serial.println("⏳ 스며들기 대기 중...");
     delay(WAIT_TIME);
-  } else {
-    digitalWrite(LED, LOW);${wetExtra}
+  } else if (moisture > OVER_LIMIT) { // 과습(충분)
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_YELLOW, LOW);
+    digitalWrite(LED_BLUE, HIGH);${wetExtra3}
+    digitalWrite(BUZZER, LOW);
+    pumpOff();
+    delay(800);
+  } else { // 적정
+    digitalWrite(LED_RED, LOW);
+    digitalWrite(LED_YELLOW, HIGH);
+    digitalWrite(LED_BLUE, LOW);${wetExtra3}
+    digitalWrite(BUZZER, LOW);
     pumpOff();
     delay(800);
   }${fixLoopBlock}

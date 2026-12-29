@@ -169,6 +169,10 @@ export interface Lesson {
   initialParts: PlacedPart[];
   /** Pre-wired starter circuit given to students at the beginning of the lesson */
   initialWires?: Wire[];
+  /** Optional schema version for migrating built-in answer circuits safely */
+  answerVersion?: number;
+  /** Optional part placements for the answer circuit (e.g. LED/resistor/buzzer plugged into breadboard) */
+  answerParts?: PlacedPart[];
   answerWires: Wire[];
   rules: ConnectionRule[];
   exampleCode: string;

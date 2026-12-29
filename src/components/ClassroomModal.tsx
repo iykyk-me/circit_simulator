@@ -672,7 +672,7 @@ export const ClassroomModal: React.FC<ClassroomModalProps> = ({
                     className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] focus:outline-none focus:border-[#02A2EC]"
                   >
                     <option value="ALL">전체 저장 모듈</option>
-                    <option value="mod03-2-green-led">미션 1: 초록 LED</option>
+                    <option value="mod03-2-green-led">미션 1: 파란 LED</option>
                     <option value="mod03-3-yellow-led">미션 2: 노란 LED</option>
                     <option value="mod05-2-dry-alert">모듈 05-2: 기준치 미션</option>
                     <option value="mod07-my-crop-project">모듈 07: 개인 프로젝트</option>

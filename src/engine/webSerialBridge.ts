@@ -21,6 +21,7 @@ export class PicoSerialBridge {
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private readLoopActive = false;
   private readLoopPromise: Promise<void> | null = null;
+  private writeQueue: Promise<void> = Promise.resolve();
   private rxBuffer = '';
   private lineListeners: Array<(line: string) => void> = [];
   private encoder = new TextEncoder();
@@ -134,11 +135,17 @@ export class PicoSerialBridge {
       }
       this.writer = null;
     }
+    this.writeQueue = Promise.resolve();
   }
 
   async sendLine(line: string) {
-    if (!this.writer) return;
-    await this.writer.write(this.encoder.encode(`${line}\n`));
+    const task = this.writeQueue.then(async () => {
+      if (!this.writer) return;
+      await this.writer.write(this.encoder.encode(`${line}\n`));
+      await sleep(4);
+    });
+    this.writeQueue = task.catch(() => {});
+    return task;
   }
 
   waitForLine(predicate: (line: string) => boolean, timeoutMs = 1000): Promise<string | null> {

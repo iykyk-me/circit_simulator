@@ -327,7 +327,7 @@ function decodeSharePayload(encoded: string): {
   return null;
 }
 
-const LESSONS_STORAGE_KEY = 'smartfarm_lessons_3session_v11';
+const LESSONS_STORAGE_KEY = 'smartfarm_lessons_3session_v14';
 const SCHEDULES_STORAGE_KEY = 'smartfarm_schedules_3session_v3';
 
 const DEFAULT_SCHEDULES: ClassSchedule[] = [
@@ -356,7 +356,7 @@ const DEFAULT_SCHEDULES: ClassSchedule[] = [
     classGroup: '1차시 · 모듈 02~03',
     date: new Date().toISOString().slice(0, 10),
     roomCode: '7392',
-    memo: '아두이노 시작하기 + 빨간 LED + 미션 1(초록) + 미션 2(노랑)',
+    memo: '아두이노 시작하기 + 빨간 LED + 미션 1(파랑) + 미션 2(노랑)',
     lessonIds: [
       'mod02-arduino-start',
       'mod03-1-red-led',
@@ -365,6 +365,29 @@ const DEFAULT_SCHEDULES: ClassSchedule[] = [
     ],
   },
 ];
+
+function migrateDefaultLessons(loaded: Lesson[]): Lesson[] {
+  return loaded.map((l) => {
+    const def = DEFAULT_LESSONS.find((d) => d.id === l.id);
+    if (!def) return l;
+    if ((def.answerVersion ?? 0) > (l.answerVersion ?? 0)) {
+      return {
+        ...l,
+        subtitle: def.subtitle,
+        description: def.description,
+        availablePartTypes: [...def.availablePartTypes],
+        initialParts: def.initialParts.map((p) => ({ ...p })),
+        initialWires: undefined,
+        answerVersion: def.answerVersion,
+        answerParts: def.answerParts ? def.answerParts.map((p) => ({ ...p })) : undefined,
+        answerWires: def.answerWires.map((w) => ({ ...w })),
+        rules: def.rules.map((r) => ({ ...r })),
+        exampleCode: def.exampleCode,
+      };
+    }
+    return { ...l, initialWires: undefined };
+  });
+}
 
 export default function App() {
   const [lessons, setLessons] = useState<Lesson[]>(() => {
@@ -377,7 +400,7 @@ export default function App() {
           parsed.length > 0 &&
           parsed.every((l) => typeof l.id === 'string' && l.id.startsWith('step'));
         if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id && !isLegacyOnly) {
-          return parsed;
+          return migrateDefaultLessons(parsed);
         }
       }
     } catch {
@@ -498,11 +521,9 @@ export default function App() {
     fetchTeacherWorkspace(teacherAuth).then((res) => {
       if (cancelled) return;
       if (res.lessons) {
-        // Ensure mod03-3-yellow-led exists if cloud workspace predates mission 1/2 split, and never auto-wire default lessons
-        const cloudLessons = res.lessons.map((l) => {
-          const isDefault = DEFAULT_LESSONS.some((d) => d.id === l.id);
-          return isDefault ? { ...l, initialWires: undefined } : l;
-        });
+        // Ensure mod03-3-yellow-led exists if cloud workspace predates mission 1/2 split,
+        // never auto-wire default lessons, and migrate built-in answer circuits via answerVersion.
+        const cloudLessons = migrateDefaultLessons(res.lessons);
         const hasMission2 = cloudLessons.some((l) => l.id === 'mod03-3-yellow-led');
         const mission1Idx = cloudLessons.findIndex((l) => l.id === 'mod03-2-green-led');
         const defaultMission2 = DEFAULT_LESSONS.find((d) => d.id === 'mod03-3-yellow-led');
@@ -1867,6 +1888,21 @@ export default function App() {
 
   const stopSimulation = useCallback((options?: { clearLogs?: boolean }) => {
     runIdRef.current += 1;
+    if (syncRealHardwareRef.current && bridgeRef.current?.status === 'connected-bridge') {
+      const activePins = new Set<string>([
+        ...Object.keys(digitalOutputsRef.current),
+        ...Object.entries(pinModesRef.current)
+          .filter(([, mode]) => mode === 'OUTPUT')
+          .map(([pin]) => pin),
+      ]);
+      for (const key of activePins) {
+        if (!/^D\d+$/.test(key)) continue;
+        const pinNum = parseInt(key.slice(1), 10);
+        if (!Number.isNaN(pinNum)) {
+          void bridgeRef.current.digitalWrite(pinNum, false);
+        }
+      }
+    }
     digitalOutputsRef.current = {};
     pinModesRef.current = {};
     lcdBufferRef.current = ['                ', '                '];
@@ -2236,7 +2272,7 @@ export default function App() {
 
   const handleAutoWireAnswer = () => {
     pushHistory();
-    setParts(currentLesson.initialParts.map((p) => ({ ...p })));
+    setParts((currentLesson.answerParts ?? currentLesson.initialParts).map((p) => ({ ...p })));
     setWires(currentLesson.answerWires.map((w) => ({ ...w })));
   };
 
@@ -2292,7 +2328,11 @@ export default function App() {
     const targetLesson = lessons.find((l) => l.id === lessonId);
     if (!targetLesson) return;
     setCurrentLessonId(targetLesson.id);
-    setParts(targetLesson.initialParts.map((p) => ({ ...p })));
+    const partsToLoad =
+      mode === 'answer' && targetLesson.answerParts && targetLesson.answerParts.length > 0
+        ? targetLesson.answerParts
+        : targetLesson.initialParts;
+    setParts(partsToLoad.map((p) => ({ ...p })));
     const wiresToLoad =
       mode === 'answer' && targetLesson.answerWires && targetLesson.answerWires.length > 0
         ? targetLesson.answerWires
@@ -2344,7 +2384,8 @@ export default function App() {
         return {
           ...l,
           availablePartTypes: placedTypes,
-          initialParts: parts.map((p) => ({ ...p })),
+          answerVersion: Math.max(l.answerVersion ?? 0, 3),
+          answerParts: parts.map((p) => ({ ...p })),
           answerWires: wires.map((w) => ({ ...w })),
           rules: extractedRules,
           exampleCode: code,
@@ -2394,13 +2435,46 @@ export default function App() {
               ...l,
               initialParts: parts.map((p) => ({ ...p })),
               initialWires: wires.map((w) => ({ ...w })),
-              answerWires: wires.map((w) => ({ ...w })),
               exampleCode: code,
             }
           : l
       )
     );
-    alert('현재 캔버스의 부품 배치, 배선, 예제 코드가 이 단계의 기본 제공 회로로 저장되었습니다!');
+    showFloatingToast('현재 캔버스가 이 단계의 기본(시작) 회로로 저장되었습니다!', 'success');
+  };
+
+  const handleSaveAsAnswerCircuit = () => {
+    if (inspectingStudentRef.current) {
+      showFloatingToast('학생 회로 열람 중에는 정답 회로로 저장할 수 없습니다.', 'warning');
+      return;
+    }
+    const placedTypes = Array.from(
+      new Set([...(currentLesson.availablePartTypes || []), ...parts.map((p) => p.type)])
+    );
+    const isFreeLab = currentLesson.moduleType === 'free-lab';
+    const extractedRules = isFreeLab
+      ? currentLesson.rules || []
+      : extractConnectionRulesFromCircuit(parts, wires, customParts);
+
+    setLessons((prev) =>
+      prev.map((l) =>
+        l.id === currentLesson.id
+          ? {
+              ...l,
+              availablePartTypes: placedTypes,
+              answerVersion: Math.max(l.answerVersion ?? 0, 3),
+              answerParts: parts.map((p) => ({ ...p })),
+              answerWires: wires.map((w) => ({ ...w })),
+              rules: extractedRules,
+              exampleCode: code,
+            }
+          : l
+      )
+    );
+    const msg = isFreeLab
+      ? `정답 회로(부품 ${parts.length}개 · 배선 ${wires.length}개)와 코드가 저장되었습니다! (자유 실습 모드)`
+      : `정답 회로(부품 ${parts.length}개 · 배선 ${wires.length}개)와 자동 채점 규칙 ${extractedRules.length}개가 저장되었습니다!`;
+    showFloatingToast(msg, 'success');
   };
 
   const handleCopyShareLink = async () => {
@@ -3150,6 +3224,7 @@ export default function App() {
             }}
             onClearLogs={() => setSim((prev) => ({ ...prev, serialLogs: [] }))}
             onCaptureAnswerCircuit={handleCaptureAnswerCircuit}
+            onSaveAsAnswerCircuit={handleSaveAsAnswerCircuit}
             onCopyShareLink={handleCopyShareLink}
             onOpenLessonStudio={handleOpenLessonStudio}
             onExportLessonJson={handleExportLessonJson}

@@ -282,6 +282,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         { id: 'bb-1', type: 'breadboard-half', label: '브레드보드 400홀', x: 90, y: 320 },
       ],
       initialWires: [],
+      answerParts: undefined,
       answerWires: [],
       rules: [],
       exampleCode: `void setup() {\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  delay(1000);\n}`,
@@ -321,7 +322,9 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         title: `[미션] ${src.title} 확장하기`,
         subtitle: `${src.title} 회로를 바탕으로 추가 과제 완성하기`,
         description: `앞선 단계(${src.title})의 완성 회로를 바탕으로 새로운 부품 또는 코드 조건을 추가해 미션을 완성해 보세요.`,
+        initialParts: cloned.answerParts ?? cloned.initialParts,
         initialWires: baseWires,
+        answerParts: cloned.answerParts ?? cloned.initialParts,
         answerWires: baseWires,
         quiz: [],
       };
@@ -338,7 +341,9 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         availablePartTypes: Array.from(
           new Set([...(cloned.availablePartTypes || []), ...ALL_BUILTIN_PART_TYPES])
         ),
+        initialParts: cloned.answerParts ?? cloned.initialParts,
         initialWires: baseWires,
+        answerParts: undefined,
         answerWires: [],
         rules: [],
         quiz: [],
@@ -359,7 +364,9 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
         availablePartTypes: Array.from(
           new Set([...(cloned.availablePartTypes || []), ...ALL_BUILTIN_PART_TYPES])
         ),
+        initialParts: cloned.answerParts ?? cloned.initialParts,
         initialWires: baseWires,
+        answerParts: cloned.answerParts ?? cloned.initialParts,
         answerWires: baseWires,
         quiz: [],
       };
@@ -1357,6 +1364,7 @@ export const LessonStudioModal: React.FC<LessonStudioModalProps> = ({
                       new Set([...(target.availablePartTypes || []), ...(cloned.availablePartTypes || [])])
                     ),
                     initialParts: cloned.initialParts || [],
+                    answerParts: cloned.answerParts,
                     answerWires,
                     rules: target.moduleType === 'free-lab' ? [] : cloned.rules || [],
                   });

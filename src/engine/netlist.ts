@@ -343,14 +343,14 @@ export function validateCircuit(
           id: `rule-${rule.id}`,
           severity: 'warning',
           title: `저항 누락: ${rule.description}`,
-          detail: '220Ω 보호 저항을 직렬로 거쳐 연결하세요.',
+          detail: '220Ω 보호 저항을 (+ 또는 - 다리 어느 쪽이든) 직렬로 거쳐 연결하세요.',
         });
       } else if (lowSeriesResistance !== null) {
         issues.push({
           id: `rule-${rule.id}`,
           severity: 'warning',
           title: `저항 부족: ${rule.description}`,
-          detail: `현재 직렬 저항이 ${Math.round(lowSeriesResistance)}Ω입니다. 220Ω 보호 저항을 직렬로 거쳐 연결하세요.`,
+          detail: `현재 직렬 저항이 ${Math.round(lowSeriesResistance)}Ω입니다. 220Ω 보호 저항을 (+ 또는 - 다리 어느 쪽이든) 직렬로 거쳐 연결하세요.`,
         });
       } else {
         issues.push({
