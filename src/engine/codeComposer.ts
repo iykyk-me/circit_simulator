@@ -634,18 +634,6 @@ export function evaluateStepRecord(
   let circuitMissionPassed = validation.isValid && !validation.hasShortCircuit;
 
   if (lesson.id === 'mod03-2-green-led') {
-    const check = checkLedBlinkCoded(code, 9, ['BLUE', 'LED_BLUE']);
-    codePassed = check.ok;
-    codeNote = check.ok
-      ? '파란 LED(D9) 깜빡임 코드 완성'
-      : `파란 LED 코드 미완성 (${check.missing.join(', ')})`;
-
-    const blueRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-blue'));
-    circuitMissionPassed =
-      !validation.hasShortCircuit &&
-      blueRules.length > 0 &&
-      blueRules.every((r) => r.passed);
-  } else if (lesson.id === 'mod03-3-yellow-led') {
     const check = checkLedBlinkCoded(code, 10, ['YELLOW', 'LED_YELLOW']);
     codePassed = check.ok;
     codeNote = check.ok
@@ -657,6 +645,18 @@ export function evaluateStepRecord(
       !validation.hasShortCircuit &&
       yellowRules.length > 0 &&
       yellowRules.every((r) => r.passed);
+  } else if (lesson.id === 'mod03-3-yellow-led') {
+    const check = checkLedBlinkCoded(code, 9, ['BLUE', 'LED_BLUE']);
+    codePassed = check.ok;
+    codeNote = check.ok
+      ? '파란 LED(D9) 깜빡임 코드 완성'
+      : `파란 LED 코드 미완성 (${check.missing.join(', ')})`;
+
+    const blueRules = validation.ruleStatuses.filter((r) => r.rule.id.startsWith('led-blue'));
+    circuitMissionPassed =
+      !validation.hasShortCircuit &&
+      blueRules.length > 0 &&
+      blueRules.every((r) => r.passed);
   } else {
     codePassed = true;
     codeNote = validation.isValid
@@ -837,25 +837,25 @@ void loop() {
 }`;
 
     case 'mod03-2-green-led':
-      return `// [미션 1] 앞 단계 빨간 LED에 파란 LED(D9) 깜빡임 추가하기
+      return `// [미션 1] 앞 단계 빨간 LED에 노란 LED(D10) 깜빡임 추가하기
 const int LED = 11;    // [기존] 빨간 LED
-const int BLUE =   ;   // ① 파란 LED 핀 번호 (9)를 빈칸에 채워 보세요!
+const int YELLOW =   ; // ① 노란 LED 핀 번호 (10)를 빈칸에 채워 보세요!
 
 void setup() {
   Serial.begin(9600);
   pinMode(LED, OUTPUT);
-  pinMode(BLUE, OUTPUT);
-  Serial.println("미션 1: 빨간 + 파란 LED 깜빡이기");
+  pinMode(YELLOW, OUTPUT);
+  Serial.println("미션 1: 빨간 + 노란 LED 깜빡이기");
 }
 
 void loop() {
   digitalWrite(LED, HIGH);
-  // ② 빈칸에 파란 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
+  // ② 빈칸에 노란 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
   digitalWrite(     ,     );
   delay(500);
 
   digitalWrite(LED, LOW);
-  // ③ 빈칸에 파란 LED 핀 이름과 끄기(LOW)를 채워 보세요!
+  // ③ 빈칸에 노란 LED 핀 이름과 끄기(LOW)를 채워 보세요!
   digitalWrite(     ,     );
   delay(500);
 }`;
@@ -863,27 +863,27 @@ void loop() {
     case 'mod03-3-yellow-led': {
       const missionNote =
         added.extraDecls.length > 0
-          ? '// [미션 2] 앞 단계 작성 코드 유지 + 노란 LED(D10) 깜빡임 4곳 추가하기'
-          : '// [미션 2] 빨간 LED + 노란 LED(D10) 깜빡임 4곳 추가하기';
+          ? '// [미션 2] 앞 단계 작성 코드 유지 + 파란 LED(D9) 깜빡임 4곳 추가하기'
+          : '// [미션 2] 빨간 LED + 파란 LED(D9) 깜빡임 4곳 추가하기';
 
       return `${missionNote}
 const int LED = 11;    // [기존] 빨간 LED${extraDeclsBlock}
-// 1) 여기에 노란 LED 핀 번호(10)를 직접 정의하세요! (예: const int YELLOW = 10;)
+// 1) 여기에 파란 LED 핀 번호(9)를 직접 정의하세요! (예: const int BLUE = 9;)
 
 void setup() {
   Serial.begin(9600);
   pinMode(LED, OUTPUT);${extraSetupBlock}
-  // 2) 여기에 노란 LED pinMode를 직접 작성하세요!
+  // 2) 여기에 파란 LED pinMode를 직접 작성하세요!
   Serial.println("미션 2: LED 깜빡이기 테스트");
 }
 
 void loop() {
   digitalWrite(LED, HIGH);${extraHighBlock}
-  // 3) 여기에 노란 LED 켜기(HIGH) 코드를 직접 작성하세요!
+  // 3) 여기에 파란 LED 켜기(HIGH) 코드를 직접 작성하세요!
   delay(500);
 
   digitalWrite(LED, LOW);${extraLowBlock}${fixLoopBlock}
-  // 4) 여기에 노란 LED 끄기(LOW) 코드를 직접 작성하세요!
+  // 4) 여기에 파란 LED 끄기(LOW) 코드를 직접 작성하세요!
   delay(500);
 }`;
     }

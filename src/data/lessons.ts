@@ -399,20 +399,20 @@ void loop() {
   },
 
   // =========================================================================
-  // 모듈 03-2: 미션 1 — 초록 LED 추가 (D12)
+  // 모듈 03-2: 미션 1 — 노란 LED 추가 (D10)
   // =========================================================================
   {
     id: 'mod03-2-green-led',
     courseName: '스마트팜 3차시 · 1차시',
-    title: '모듈 03-2. 미션 1: 파란 LED 추가 (D9)',
-    subtitle: '파란 LED(D9) + 220Ω 저항 추가 · 코드 빈칸 채우기',
+    title: '모듈 03-2. 미션 1: 노란 LED 추가 (D10)',
+    subtitle: '노란 LED(D10) + 220Ω 저항 추가 · 코드 빈칸 채우기',
     description:
-      '기존 D11 빨간 LED는 그대로 두고, 좌측 부품함에서 파란 LED와 220Ω 저항을 꺼내 D9와 GND에 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬 연결!) 코드의 ①~③ 주석을 채워 빨강·파랑 LED가 함께 깜빡이는지 확인합니다.',
+      '기존 D11 빨간 LED는 그대로 두고, 좌측 부품함에서 노란 LED와 220Ω 저항을 꺼내 D10과 GND에 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬 연결!) 코드의 ①~③ 주석을 채워 빨강·노랑 LED가 함께 깜빡이는지 확인합니다.',
     theory: [
       {
         id: 't03m1-1',
-        title: '미션 1: 파란 LED 회로 추가 (D9)',
-        body: '• 파란 LED 긴 다리(+) → D9\n• 파란 LED 짧은 다리(−) → 220Ω 저항 → GND (브레드보드 − 줄 활용)\n(220Ω 저항은 + 쪽이나 − 쪽 어느 쪽에 직렬 연결해도 통과됩니다.)\n코드에서 ① 핀 번호(BLUE = 9), ② 파랑 켜기(HIGH), ③ 파랑 끄기(LOW)를 완성하세요.',
+        title: '미션 1: 노란 LED 회로 추가 (D10)',
+        body: '• 노란 LED 긴 다리(+) → D10\n• 노란 LED 짧은 다리(−) → 220Ω 저항 → GND (브레드보드 − 줄 활용)\n(220Ω 저항은 + 쪽이나 − 쪽 어느 쪽에 직렬 연결해도 통과됩니다.)\n코드에서 ① 핀 번호(YELLOW = 10), ② 노랑 켜기(HIGH), ③ 노랑 끄기(LOW)를 완성하세요.',
         tip: 'GND 구멍이 모자라면 브레드보드 파란색(−) 가로 줄에 함께 꽂으면 모두 연결됩니다.',
       },
     ],
@@ -420,21 +420,21 @@ void loop() {
       {
         id: 'r03m1-1',
         domain: '회로 설계',
-        high: '기존 빨간 LED(D11)를 유지한 채 파란 LED(D9)와 220Ω 저항을 극성 오류 없이 추가함',
-        mid: '피드백을 보고 파란 LED 극성 또는 저항 연결을 수정함',
-        low: '파란 LED 추가 배선에 도움이 필요함',
+        high: '기존 빨간 LED(D11)를 유지한 채 노란 LED(D10)와 220Ω 저항을 극성 오류 없이 추가함',
+        mid: '피드백을 보고 노란 LED 극성 또는 저항 연결을 수정함',
+        low: '노란 LED 추가 배선에 도움이 필요함',
       },
     ],
     quiz: [
       {
         id: 'q03m1-1',
         rubricDomain: '코드 응용',
-        question: 'D9 핀에 연결한 파란 LED(BLUE)를 켜기 위해 setup()과 loop()에 필요한 함수 조합은?',
+        question: 'D10 핀에 연결한 노란 LED(YELLOW)를 켜기 위해 setup()과 loop()에 필요한 함수 조합은?',
         options: [
-          'pinMode(BLUE, OUTPUT) / digitalWrite(BLUE, HIGH)',
-          'pinMode(BLUE, INPUT) / analogRead(BLUE)',
-          'Serial.begin(9) / delay(9)',
-          'pinMode(BLUE, OUTPUT) / digitalWrite(BLUE, LOW)',
+          'pinMode(YELLOW, OUTPUT) / digitalWrite(YELLOW, HIGH)',
+          'pinMode(YELLOW, INPUT) / analogRead(YELLOW)',
+          'Serial.begin(10) / delay(10)',
+          'pinMode(YELLOW, OUTPUT) / digitalWrite(YELLOW, LOW)',
         ],
         answerIndex: 0,
         explanation: 'pinMode(..., OUTPUT)으로 출력 모드를 설정하고 digitalWrite(..., HIGH)로 불을 켭니다.',
@@ -445,7 +445,7 @@ void loop() {
       'breadboard-half',
       'resistor-220',
       'led-red',
-      'led-blue',
+      'led-yellow',
     ],
     initialParts: [
       { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
@@ -453,12 +453,13 @@ void loop() {
       { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
       { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
-    answerVersion: 3,
-    answerParts: [STD_UNO, STD_BB, ANS_RESISTOR, ANS_RED_LED],
+    answerVersion: 4,
+    answerParts: [STD_UNO, STD_BB, ANS_RES_YELLOW, ANS_YELLOW_LED, ANS_RESISTOR, ANS_RED_LED],
     answerWires: [
       { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_0', color: '#EF4444' },
       { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_0', color: '#1E293B' },
       { id: 'w-gnd-rail', fromPartId: 'bb-1', fromPinId: 'T_NEG_1', toPartId: 'bb-1', toPinId: 'B_NEG_1', color: '#1E293B' },
+      { id: 'w-d10', fromPartId: 'uno-1', fromPinId: 'D10', toPartId: 'bb-1', toPinId: 'L_22_j', color: '#EAB308' },
       { id: 'w-d11', fromPartId: 'uno-1', fromPinId: 'D11', toPartId: 'bb-1', toPinId: 'L_28_j', color: '#EF4444' },
     ],
     rules: [
@@ -482,63 +483,63 @@ void loop() {
         ],
       },
       {
-        id: 'led-blue-anode',
-        description: '[미션 1] 아두이노 D9 → 파란 LED (+) (220Ω 저항 직렬)',
-        hint: '좌측 부품함에서 파란 LED와 220Ω 저항을 꺼내 D9 핀과 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬)',
+        id: 'led-yellow-anode',
+        description: '[미션 1] 아두이노 D10 → 노란 LED (+) (220Ω 저항 직렬)',
+        hint: '좌측 부품함에서 노란 LED와 220Ω 저항을 꺼내 D10 핀과 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬)',
         endpoints: [
-          { partType: 'arduino-uno', pinIds: ['D9'] },
-          { partType: 'led-blue', pinIds: ['ANODE'] },
+          { partType: 'arduino-uno', pinIds: ['D10'] },
+          { partType: 'led-yellow', pinIds: ['ANODE'] },
         ],
         minSeriesResistanceOhms: 100,
       },
       {
-        id: 'led-blue-cathode',
-        description: '[미션 1] 파란 LED (-) → (220Ω 저항) → GND',
-        hint: '파란 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
+        id: 'led-yellow-cathode',
+        description: '[미션 1] 노란 LED (-) → (220Ω 저항) → GND',
+        hint: '노란 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
         endpoints: [
-          { partType: 'led-blue', pinIds: ['CATHODE'] },
+          { partType: 'led-yellow', pinIds: ['CATHODE'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
         ],
       },
     ],
-    exampleCode: `// [미션 1] 파란 LED(D9) 빈칸 채우기
+    exampleCode: `// [미션 1] 노란 LED(D10) 빈칸 채우기
 const int LED = 11;    // 기본 빨간 LED
-const int BLUE =   ;   // ① 파란 LED 핀 번호 (9)를 빈칸에 채워 보세요!
+const int YELLOW =   ; // ① 노란 LED 핀 번호 (10)를 빈칸에 채워 보세요!
 
 void setup() {
   Serial.begin(9600);
   pinMode(LED, OUTPUT);
-  pinMode(BLUE, OUTPUT);
+  pinMode(YELLOW, OUTPUT);
 }
 
 void loop() {
   digitalWrite(LED, HIGH);
-  // ② 빈칸에 파란 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
+  // ② 빈칸에 노란 LED 핀 이름과 켜기(HIGH)를 채워 보세요!
   digitalWrite(     ,     );
   delay(500);
 
   digitalWrite(LED, LOW);
-  // ③ 빈칸에 파란 LED 핀 이름과 끄기(LOW)를 채워 보세요!
+  // ③ 빈칸에 노란 LED 핀 이름과 끄기(LOW)를 채워 보세요!
   digitalWrite(     ,     );
   delay(500);
 }`,
   },
 
   // =========================================================================
-  // 모듈 03-3: 미션 2 — 노란 LED 직접 추가 (D11)
+  // 모듈 03-3: 미션 2 — 파란 LED 직접 추가 (D9)
   // =========================================================================
   {
     id: 'mod03-3-yellow-led',
     courseName: '스마트팜 3차시 · 1차시',
-    title: '모듈 03-3. 미션 2: 노란 LED 직접 추가 (D10)',
-    subtitle: '노란 LED(D10) + 220Ω 저항 추가 · 코드 4곳(핀 정의·pinMode·켜기·끄기) 직접 작성',
+    title: '모듈 03-3. 미션 2: 파란 LED 직접 추가 (D9)',
+    subtitle: '파란 LED(D9) + 220Ω 저항 추가 · 코드 4곳(핀 정의·pinMode·켜기·끄기) 직접 작성',
     description:
-      '빨강(D11)·파랑(D9) LED에 이어 좌측 부품함에서 노란 LED와 220Ω 저항을 꺼내 D10과 GND에 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬 연결!) 미션 1 코드를 참고해 코드 4곳(핀 정의, pinMode, 켜기, 끄기)을 직접 작성해 3색 LED를 모두 켜 보세요!',
+      '빨강(D11)·노랑(D10) LED에 이어 좌측 부품함에서 파란 LED와 220Ω 저항을 꺼내 D9와 GND에 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬 연결!) 미션 1 코드를 참고해 코드 4곳(핀 정의, pinMode, 켜기, 끄기)을 직접 작성해 3색 LED를 모두 켜 보세요!',
     theory: [
       {
         id: 't03m2-1',
-        title: '미션 2: 노란 LED 직접 추가 (D10)',
-        body: '• 노란 LED 긴 다리(+) → D10\n• 노란 LED 짧은 다리(−) → 220Ω 저항 → GND (저항 위치는 +/− 어느 쪽이든 직렬)\n코드 4곳을 직접 작성해 보세요:\n1) 핀 정의 (const int YELLOW = 10;)\n2) pinMode(YELLOW, OUTPUT);\n3) 켜기 (digitalWrite(YELLOW, HIGH);)\n4) 끄기 (digitalWrite(YELLOW, LOW);)',
+        title: '미션 2: 파란 LED 직접 추가 (D9)',
+        body: '• 파란 LED 긴 다리(+) → D9\n• 파란 LED 짧은 다리(−) → 220Ω 저항 → GND (저항 위치는 +/− 어느 쪽이든 직렬)\n코드 4곳을 직접 작성해 보세요:\n1) 핀 정의 (const int BLUE = 9;)\n2) pinMode(BLUE, OUTPUT);\n3) 켜기 (digitalWrite(BLUE, HIGH);)\n4) 끄기 (digitalWrite(BLUE, LOW);)',
       },
     ],
     rubricCriteria: [
@@ -546,7 +547,7 @@ void loop() {
         id: 'r03m2-1',
         domain: '코드 응용',
         high: '핀 정의·pinMode·HIGH/LOW 4단계를 스스로 작성하고 3색 LED 회로를 모두 완성함',
-        mid: '미션 1 코드를 참고해 노란 LED 회로와 코드를 완성함',
+        mid: '미션 1 코드를 참고해 파란 LED 회로와 코드를 완성함',
         low: '디지털 출력 코드 4단계 구조 이해를 보충함',
       },
     ],
@@ -554,12 +555,12 @@ void loop() {
       {
         id: 'q03m2-1',
         rubricDomain: '코드 응용',
-        question: '새 LED(D10)를 코드에 추가할 때 반드시 작성해야 하는 4가지 요소가 아닌 것은?',
+        question: '새 LED(D9)를 코드에 추가할 때 반드시 작성해야 하는 4가지 요소가 아닌 것은?',
         options: [
-          '핀 번호 정의 (const int YELLOW = 10;)',
-          '출력 모드 설정 (pinMode(YELLOW, OUTPUT);)',
+          '핀 번호 정의 (const int BLUE = 9;)',
+          '출력 모드 설정 (pinMode(BLUE, OUTPUT);)',
           '켜기·끄기 명령 (digitalWrite HIGH / LOW)',
-          '아날로그 읽기 명령 (analogRead(YELLOW);)',
+          '아날로그 읽기 명령 (analogRead(BLUE);)',
         ],
         answerIndex: 3,
         explanation: 'LED는 디지털 출력 부품이므로 analogRead가 아닌 pinMode(OUTPUT)과 digitalWrite를 사용합니다.',
@@ -570,8 +571,8 @@ void loop() {
       'breadboard-half',
       'resistor-220',
       'led-red',
-      'led-blue',
       'led-yellow',
+      'led-blue',
     ],
     initialParts: [
       { id: 'uno-1', type: 'arduino-uno', label: 'Arduino Uno', x: 30, y: 55 },
@@ -579,14 +580,18 @@ void loop() {
       { id: 'res-1', type: 'resistor-220', label: '막대저항 220Ω', x: 520, y: 195 },
       { id: 'led-1', type: 'led-red', label: '5mm LED (빨강)', x: 605, y: 135 },
     ],
-    answerVersion: 3,
-    answerParts: [STD_UNO, STD_BB, ANS_RESISTOR, ANS_RED_LED],
-    answerWires: [
-      { id: 'w-5v', fromPartId: 'uno-1', fromPinId: '5V', toPartId: 'bb-1', toPinId: 'T_POS_0', color: '#EF4444' },
-      { id: 'w-gnd', fromPartId: 'uno-1', fromPinId: 'GND1', toPartId: 'bb-1', toPinId: 'T_NEG_0', color: '#1E293B' },
-      { id: 'w-gnd-rail', fromPartId: 'bb-1', fromPinId: 'T_NEG_1', toPartId: 'bb-1', toPinId: 'B_NEG_1', color: '#1E293B' },
-      { id: 'w-d11', fromPartId: 'uno-1', fromPinId: 'D11', toPartId: 'bb-1', toPinId: 'L_28_j', color: '#EF4444' },
+    answerVersion: 4,
+    answerParts: [
+      STD_UNO,
+      STD_BB,
+      ANS_RES_BLUE,
+      ANS_BLUE_LED,
+      ANS_RES_YELLOW,
+      ANS_YELLOW_LED,
+      ANS_RESISTOR,
+      ANS_RED_LED,
     ],
+    answerWires: [...ALL_LED_ANSWER_WIRES],
     rules: [
       {
         id: 'led-red-anode',
@@ -608,28 +613,9 @@ void loop() {
         ],
       },
       {
-        id: 'led-blue-anode',
-        description: '[미션 1] 아두이노 D9 → 파란 LED (+) (220Ω 저항 직렬)',
-        hint: '파란 LED(+)가 D9에 연결되어 있는지 확인하세요. (저항은 + 또는 - 어느 쪽이든 직렬)',
-        endpoints: [
-          { partType: 'arduino-uno', pinIds: ['D9'] },
-          { partType: 'led-blue', pinIds: ['ANODE'] },
-        ],
-        minSeriesResistanceOhms: 100,
-      },
-      {
-        id: 'led-blue-cathode',
-        description: '[미션 1] 파란 LED (-) → (220Ω 저항) → GND',
-        hint: '파란 LED(-)를 GND에 연결하세요.',
-        endpoints: [
-          { partType: 'led-blue', pinIds: ['CATHODE'] },
-          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
-        ],
-      },
-      {
         id: 'led-yellow-anode',
-        description: '[미션 2] 아두이노 D10 → 노란 LED (+) (220Ω 저항 직렬)',
-        hint: '좌측 부품함에서 노란 LED와 220Ω 저항을 꺼내 D10 핀과 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬)',
+        description: '[미션 1] 아두이노 D10 → 노란 LED (+) (220Ω 저항 직렬)',
+        hint: '노란 LED(+)가 D10에 연결되어 있는지 확인하세요. (저항은 + 또는 - 어느 쪽이든 직렬)',
         endpoints: [
           { partType: 'arduino-uno', pinIds: ['D10'] },
           { partType: 'led-yellow', pinIds: ['ANODE'] },
@@ -638,35 +624,54 @@ void loop() {
       },
       {
         id: 'led-yellow-cathode',
-        description: '[미션 2] 노란 LED (-) → (220Ω 저항) → GND',
-        hint: '노란 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
+        description: '[미션 1] 노란 LED (-) → (220Ω 저항) → GND',
+        hint: '노란 LED(-)를 GND에 연결하세요.',
         endpoints: [
           { partType: 'led-yellow', pinIds: ['CATHODE'] },
           { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
         ],
       },
+      {
+        id: 'led-blue-anode',
+        description: '[미션 2] 아두이노 D9 → 파란 LED (+) (220Ω 저항 직렬)',
+        hint: '좌측 부품함에서 파란 LED와 220Ω 저항을 꺼내 D9 핀과 연결하세요. (저항은 + 또는 - 어느 쪽이든 직렬)',
+        endpoints: [
+          { partType: 'arduino-uno', pinIds: ['D9'] },
+          { partType: 'led-blue', pinIds: ['ANODE'] },
+        ],
+        minSeriesResistanceOhms: 100,
+      },
+      {
+        id: 'led-blue-cathode',
+        description: '[미션 2] 파란 LED (-) → (220Ω 저항) → GND',
+        hint: '파란 LED의 짧은 다리(-)를 브레드보드 - 줄(GND)에 연결하세요.',
+        endpoints: [
+          { partType: 'led-blue', pinIds: ['CATHODE'] },
+          { partType: 'arduino-uno', pinIds: ['GND1', 'GND2', 'GND3'] },
+        ],
+      },
     ],
-    exampleCode: `// [미션 2] 노란 LED(D10) 코드 4곳 직접 작성하기
+    exampleCode: `// [미션 2] 파란 LED(D9) 코드 4곳 직접 작성하기
 const int LED = 11;    // 빨간 LED
-const int BLUE = 9;    // 파란 LED
-// 1) 여기에 노란 LED 핀 번호(10)를 직접 정의하세요!
+const int YELLOW = 10; // 노란 LED
+// 1) 여기에 파란 LED 핀 번호(9)를 직접 정의하세요!
 
 void setup() {
   Serial.begin(9600);
   pinMode(LED, OUTPUT);
-  pinMode(BLUE, OUTPUT);
-  // 2) 여기에 노란 LED pinMode를 직접 작성하세요!
+  pinMode(YELLOW, OUTPUT);
+  // 2) 여기에 파란 LED pinMode를 직접 작성하세요!
 }
 
 void loop() {
   digitalWrite(LED, HIGH);
-  digitalWrite(BLUE, HIGH);
-  // 3) 여기에 노란 LED 켜기 코드를 직접 작성하세요!
+  digitalWrite(YELLOW, HIGH);
+  // 3) 여기에 파란 LED 켜기 코드를 직접 작성하세요!
   delay(500);
 
   digitalWrite(LED, LOW);
-  digitalWrite(BLUE, LOW);
-  // 4) 여기에 노란 LED 끄기 코드를 직접 작성하세요!
+  digitalWrite(YELLOW, LOW);
+  // 4) 여기에 파란 LED 끄기 코드를 직접 작성하세요!
   delay(500);
 }`,
   },

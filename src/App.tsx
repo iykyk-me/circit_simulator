@@ -356,7 +356,7 @@ const DEFAULT_SCHEDULES: ClassSchedule[] = [
     classGroup: '1차시 · 모듈 02~03',
     date: new Date().toISOString().slice(0, 10),
     roomCode: '7392',
-    memo: '아두이노 시작하기 + 빨간 LED + 미션 1(파랑) + 미션 2(노랑)',
+    memo: '아두이노 시작하기 + 빨간 LED + 미션 1(노랑) + 미션 2(파랑)',
     lessonIds: [
       'mod02-arduino-start',
       'mod03-1-red-led',
@@ -385,8 +385,15 @@ function migrateDefaultLessons(loaded: Lesson[]): Lesson[] {
     if ((def.answerVersion ?? 0) > (l.answerVersion ?? 0)) {
       return {
         ...l,
+        title: def.title,
         subtitle: def.subtitle,
         description: def.description,
+        rubricCriteria: def.rubricCriteria
+          ? def.rubricCriteria.map((r) => ({ ...r }))
+          : l.rubricCriteria,
+        quiz: def.quiz
+          ? def.quiz.map((q) => ({ ...q, options: [...q.options] }))
+          : l.quiz,
         availablePartTypes: [...def.availablePartTypes],
         initialParts: def.initialParts.map((p) => ({ ...p })),
         initialWires: undefined,
@@ -2437,7 +2444,10 @@ export default function App() {
         return {
           ...l,
           availablePartTypes: placedTypes,
-          answerVersion: Math.max(l.answerVersion ?? 0, 3),
+          answerVersion: Math.max(
+            l.answerVersion ?? 0,
+            DEFAULT_LESSONS.find((d) => d.id === l.id)?.answerVersion ?? 4
+          ),
           answerParts: parts.map((p) => ({ ...p })),
           answerWires: wires.map((w) => ({ ...w })),
           rules: extractedRules,
@@ -2515,7 +2525,10 @@ export default function App() {
           ? {
               ...l,
               availablePartTypes: placedTypes,
-              answerVersion: Math.max(l.answerVersion ?? 0, 3),
+              answerVersion: Math.max(
+                l.answerVersion ?? 0,
+                DEFAULT_LESSONS.find((d) => d.id === l.id)?.answerVersion ?? 4
+              ),
               answerParts: parts.map((p) => ({ ...p })),
               answerWires: wires.map((w) => ({ ...w })),
               rules: extractedRules,

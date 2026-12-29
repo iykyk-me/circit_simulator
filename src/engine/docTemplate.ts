@@ -239,15 +239,15 @@ export async function downloadMissionDocxTemplate(lesson?: Lesson) {
     '※ 각 항목의 내용만 바꿔 저장한 뒤 [회로·미션] 탭에서 업로드하세요.',
     '',
     '[미션]',
-    `제목: ${lesson?.title || '[미션] 초록 LED 추가 연결하기 (D12)'}`,
-    `부제목: ${lesson?.subtitle || '배운 빨간 LED 회로를 바탕으로 초록 LED를 직접 추가해 보기'}`,
+    `제목: ${lesson?.title || '[미션] 노란 LED 추가 연결하기 (D10)'}`,
+    `부제목: ${lesson?.subtitle || '배운 빨간 LED 회로를 바탕으로 노란 LED를 직접 추가해 보기'}`,
     '목표:',
     lesson?.description ||
-      '기존 빨간 LED 회로에 초록 LED(+) → 220Ω 저항 → D12, 짧은 다리(-) → GND를 추가로 연결하고 1초마다 번갈아 깜빡이게 만들어 보세요.',
+      '기존 빨간 LED 회로에 노란 LED(+) → 220Ω 저항 → D10, 짧은 다리(-) → GND를 추가로 연결하고 1초마다 번갈아 깜빡이게 만들어 보세요.',
     '힌트:',
-    '- 1단계: 왼쪽 부품함에서 초록 LED와 220Ω 저항을 캔버스에 배치하세요.',
-    '- 2단계: LED 긴 다리(+) 쪽에 220Ω 저항을 거쳐 D12 핀에 연결하세요.',
-    '- 3단계: 코드에서 pinMode(12, OUTPUT)과 digitalWrite(12, HIGH/LOW)를 추가하세요.',
+    '- 1단계: 왼쪽 부품함에서 노란 LED와 220Ω 저항을 캔버스에 배치하세요.',
+    '- 2단계: LED 긴 다리(+) 쪽에 220Ω 저항을 거쳐 D10 핀에 연결하세요.',
+    '- 3단계: 코드에서 pinMode(10, OUTPUT)과 digitalWrite(10, HIGH/LOW)를 추가하세요.',
     '',
   ];
 
