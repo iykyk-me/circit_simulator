@@ -140,7 +140,8 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
     text: string;
     bytes: number;
   } | null>(null);
-  const [sketchSuccessMsg, setSketchSuccessMsg] = useState<string | null>(null);
+  const [moduleHexSuccessMsg, setModuleHexSuccessMsg] = useState<string | null>(null);
+  const [manualHexSuccessMsg, setManualHexSuccessMsg] = useState<string | null>(null);
 
   // Check if a pre-compiled public/firmware/pico_bridge_uno.hex exists on the server
   useEffect(() => {
@@ -243,7 +244,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
 
   const handleSelectSketchHexFile = async (file: File) => {
     setError(null);
-    setSketchSuccessMsg(null);
+    setManualHexSuccessMsg(null);
     try {
       const text = await file.text();
       const parsed = parseIntelHex(text);
@@ -261,7 +262,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   const handleFlashSketchHex = async () => {
     if (!selectedSketchHex) return;
     setError(null);
-    setSketchSuccessMsg(null);
+    setManualHexSuccessMsg(null);
     setBusy(true);
     setFlashPct(0);
     setFlashStage(`${selectedSketchHex.name} 업로드 준비 중...`);
@@ -278,7 +279,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
           setFlashLogs((prev) => [...prev.slice(-30), msg]);
         }
       );
-      setSketchSuccessMsg(
+      setManualHexSuccessMsg(
         `${selectedSketchHex.name} (${selectedSketchHex.bytes.toLocaleString()} bytes) 아두이노 업로드 완료! 보드에서 바로 실행 중입니다.`
       );
     } catch (err) {
@@ -291,7 +292,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   const handleFlashModuleHexOneClick = async () => {
     if (!moduleHex) return;
     setError(null);
-    setSketchSuccessMsg(null);
+    setModuleHexSuccessMsg(null);
     setBusy(true);
     setFlashPct(0);
     setFlashStage(`${moduleHex.filename} 업로드 준비 중...`);
@@ -312,7 +313,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
           setFlashLogs((prev) => [...prev.slice(-30), msg]);
         }
       );
-      setSketchSuccessMsg(
+      setModuleHexSuccessMsg(
         `✅ 업로드 완료! ${moduleHex.filename} (${parsed.byteLength.toLocaleString()} bytes)가 아두이노 보드에서 바로 동작 중입니다.`
       );
     } catch (err) {
@@ -474,9 +475,9 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
                     : '보드에 바로 업로드'}
                 </button>
               </div>
-              {sketchSuccessMsg && (
+              {moduleHexSuccessMsg && (
                 <div className="p-2.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px]">
-                  {sketchSuccessMsg}
+                  {moduleHexSuccessMsg}
                 </div>
               )}
               {busy && flashStage && (
@@ -633,10 +634,10 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
               )}
             </div>
 
-            {sketchSuccessMsg && (
+            {manualHexSuccessMsg && (
               <div className="p-2.5 rounded-lg bg-emerald-50 border border-[#2DD48F]/60 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{sketchSuccessMsg}</span>
+                <span>{manualHexSuccessMsg}</span>
               </div>
             )}
 

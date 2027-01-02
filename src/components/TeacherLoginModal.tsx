@@ -82,37 +82,25 @@ export const TeacherLoginModal: React.FC<TeacherLoginModalProps> = ({
           </button>
         </div>
 
-        {/* Auth Mode Tabs */}
-        <div className="flex border-b border-slate-100 text-xs font-semibold bg-slate-50/60">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('supabase');
-              setError(null);
-            }}
-            className={`flex-1 py-2.5 border-b-2 transition-colors ${
-              mode === 'supabase'
-                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            이메일 계정
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('pin');
-              setError(null);
-            }}
-            className={`flex-1 py-2.5 border-b-2 transition-colors ${
-              mode === 'pin'
-                ? 'border-[#02A2EC] text-[#0284C7] bg-white'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            강사 PIN
-          </button>
-        </div>
+        {/* Auth Mode Tabs (PIN tab only when Supabase is unconfigured for local/offline mode) */}
+        {!sbConfigured && (
+          <div className="flex border-b border-slate-100 text-xs font-semibold bg-slate-50/60">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('pin');
+                setError(null);
+              }}
+              className={`flex-1 py-2.5 border-b-2 transition-colors ${
+                mode === 'pin'
+                  ? 'border-[#02A2EC] text-[#0284C7] bg-white'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              강사 PIN (로컬 모드)
+            </button>
+          </div>
+        )}
 
         <div className="p-5 text-xs space-y-4">
           {mode === 'supabase' ? (

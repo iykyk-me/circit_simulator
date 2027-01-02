@@ -10,7 +10,24 @@ import {
 import { buildDefaultCatalog } from '../data/defaultCourses';
 import { getPartDefinition } from '../parts/catalog';
 import { extractConnectionRulesFromCircuit } from './netlist';
-import { getSupabaseConfig, TeacherAuthSession } from './supabaseClassroom';
+import {
+  ensureFreshTeacherAuth,
+  getSupabaseConfig,
+  TeacherAuthSession,
+} from './supabaseClassroom';
+import { isValidStoreId, sanitizePdfUrl, sanitizeSvgMarkup } from './security';
+
+const PUBLIC_COURSE_SELECT = 'id,title,description,module_ids,is_published,updated_at';
+const PUBLIC_MODULE_SELECT =
+  'id,course_id,is_template,title,subtitle,parts_json,wires_json,pin_guides_json,test_code,guide_pdf_url,hex_filename,hex_content,custom_parts_json,updated_at';
+
+export interface StoreMutationResult {
+  ok: boolean;
+  mode: 'supabase' | 'local';
+  error?: string;
+  authExpired?: boolean;
+  refreshedSession?: TeacherAuthSession;
+}
 
 const COURSES_KEY = 'pico_v2_courses_v1';
 const MODULES_KEY = 'pico_v2_modules_v1';
@@ -64,6 +81,16 @@ function rowToCourse(row: Record<string, unknown>): CircuitCourse {
   };
 }
 
+function sanitizeCustomParts(raw: unknown): PartDefinition[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is PartDefinition => Boolean(item && typeof item === 'object' && typeof (item as PartDefinition).type === 'string'))
+    .map((part) => ({
+      ...part,
+      customSvg: part.customSvg ? sanitizeSvgMarkup(part.customSvg) : undefined,
+    }));
+}
+
 function rowToModule(row: Record<string, unknown>): CircuitModule {
   return {
     id: String(row.id ?? ''),
@@ -75,10 +102,10 @@ function rowToModule(row: Record<string, unknown>): CircuitModule {
     wires: Array.isArray(row.wires_json) ? (row.wires_json as Wire[]) : [],
     pinGuides: Array.isArray(row.pin_guides_json) ? (row.pin_guides_json as PinGuideItem[]) : [],
     testCode: String(row.test_code ?? ''),
-    guidePdfUrl: row.guide_pdf_url ? String(row.guide_pdf_url) : undefined,
+    guidePdfUrl: sanitizePdfUrl(row.guide_pdf_url ? String(row.guide_pdf_url) : undefined),
     hexFilename: row.hex_filename ? String(row.hex_filename) : undefined,
     hexContent: row.hex_content ? String(row.hex_content) : undefined,
-    customParts: Array.isArray(row.custom_parts_json) ? (row.custom_parts_json as PartDefinition[]) : [],
+    customParts: sanitizeCustomParts(row.custom_parts_json),
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : undefined,
   };
 }
@@ -136,7 +163,7 @@ export async function fetchPublishedCatalog(): Promise<{
 
   try {
     const coursesRes = await fetch(
-      `${url}/rest/v1/circuit_courses?is_published=eq.true&order=updated_at.asc`,
+      `${url}/rest/v1/circuit_courses?select=${PUBLIC_COURSE_SELECT}&is_published=eq.true&order=updated_at.asc`,
       { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
     );
     if (!coursesRes.ok) throw new Error(`courses ${coursesRes.status}`);
@@ -150,9 +177,13 @@ export async function fetchPublishedCatalog(): Promise<{
       };
     }
     const courses = courseRows.map(rowToCourse);
-    const idList = courses.map((c) => encodeURIComponent(c.id)).join(',');
+    const safeIds = courses.map((c) => c.id).filter(isValidStoreId);
+    if (safeIds.length === 0) {
+      return { courses, modules: [], source: 'supabase' };
+    }
+    const idList = safeIds.map((id) => encodeURIComponent(id)).join(',');
     const modsRes = await fetch(
-      `${url}/rest/v1/circuit_modules?course_id=in.(${idList})`,
+      `${url}/rest/v1/circuit_modules?select=${PUBLIC_MODULE_SELECT}&course_id=in.(${idList})`,
       { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }
     );
     if (!modsRes.ok) throw new Error(`modules ${modsRes.status}`);
@@ -174,33 +205,50 @@ export async function fetchPublishedCatalog(): Promise<{
 
 export async function fetchTeacherCatalog(
   auth: TeacherAuthSession | null
-): Promise<{ courses: CircuitCourse[]; modules: CircuitModule[]; source: 'supabase' | 'local' }> {
+): Promise<{
+  courses: CircuitCourse[];
+  modules: CircuitModule[];
+  source: 'supabase' | 'local';
+  authExpired?: boolean;
+  refreshedSession?: TeacherAuthSession;
+}> {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured || !auth || auth.mode !== 'supabase' || !auth.accessToken) {
     const local = loadLocalStore();
     return { ...local, source: 'local' };
   }
 
+  const { session: freshAuth, expired } = await ensureFreshTeacherAuth(auth);
+  if (expired || !freshAuth?.accessToken) {
+    const local = loadLocalStore();
+    return { ...local, source: 'local', authExpired: true };
+  }
+
   try {
     const headers = {
       apikey: anonKey,
-      Authorization: `Bearer ${auth.accessToken}`,
+      Authorization: `Bearer ${freshAuth.accessToken}`,
     };
+    const ownerFilter = `owner_email=eq.${encodeURIComponent(freshAuth.email)}`;
     const [cRes, mRes] = await Promise.all([
-      fetch(`${url}/rest/v1/circuit_courses?order=updated_at.desc`, { headers }),
-      fetch(`${url}/rest/v1/circuit_modules?order=updated_at.asc`, { headers }),
+      fetch(`${url}/rest/v1/circuit_courses?${ownerFilter}&order=updated_at.desc`, { headers }),
+      fetch(`${url}/rest/v1/circuit_modules?${ownerFilter}&order=updated_at.asc`, { headers }),
     ]);
+    if (cRes.status === 401 || mRes.status === 401) {
+      const local = loadLocalStore();
+      return { ...local, source: 'local', authExpired: true };
+    }
     if (!cRes.ok || !mRes.ok) throw new Error('fetch failed');
     const cRows = (await cRes.json()) as Record<string, unknown>[];
     const mRows = (await mRes.json()) as Record<string, unknown>[];
     if (cRows.length === 0 && mRows.length === 0) {
       const local = loadLocalStore();
-      return { ...local, source: 'local' };
+      return { ...local, source: 'local', refreshedSession: freshAuth };
     }
     const courses = cRows.map(rowToCourse);
     const modules = mRows.map(rowToModule);
     saveLocalStore(courses, modules);
-    return { courses, modules, source: 'supabase' };
+    return { courses, modules, source: 'supabase', refreshedSession: freshAuth };
   } catch {
     const local = loadLocalStore();
     return { ...local, source: 'local' };
@@ -210,24 +258,41 @@ export async function fetchTeacherCatalog(
 export async function saveCourseToStore(
   auth: TeacherAuthSession | null,
   course: CircuitCourse
-): Promise<{ ok: boolean; mode: 'supabase' | 'local'; error?: string }> {
+): Promise<StoreMutationResult> {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured || !auth || auth.mode !== 'supabase' || !auth.accessToken) {
     return { ok: true, mode: 'local' };
+  }
+  const { session: freshAuth, expired } = await ensureFreshTeacherAuth(auth);
+  if (expired || !freshAuth?.accessToken) {
+    return {
+      ok: false,
+      mode: 'supabase',
+      authExpired: true,
+      error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+    };
   }
   try {
     const res = await fetch(`${url}/rest/v1/circuit_courses?on_conflict=id`, {
       method: 'POST',
       headers: {
         apikey: anonKey,
-        Authorization: `Bearer ${auth.accessToken}`,
+        Authorization: `Bearer ${freshAuth.accessToken}`,
         'Content-Type': 'application/json',
         Prefer: 'resolution=merge-duplicates',
       },
-      body: JSON.stringify(courseToRow(course, auth.email)),
+      body: JSON.stringify(courseToRow(course, freshAuth.email)),
     });
+    if (res.status === 401) {
+      return {
+        ok: false,
+        mode: 'supabase',
+        authExpired: true,
+        error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+      };
+    }
     if (!res.ok) return { ok: false, mode: 'supabase', error: `수업 저장 실패 (${res.status})` };
-    return { ok: true, mode: 'supabase' };
+    return { ok: true, mode: 'supabase', refreshedSession: freshAuth };
   } catch (err) {
     return { ok: false, mode: 'supabase', error: err instanceof Error ? err.message : '네트워크 오류' };
   }
@@ -236,23 +301,52 @@ export async function saveCourseToStore(
 export async function deleteCourseFromStore(
   auth: TeacherAuthSession | null,
   courseId: string
-): Promise<{ ok: boolean; mode: 'supabase' | 'local'; error?: string }> {
+): Promise<StoreMutationResult> {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured || !auth || auth.mode !== 'supabase' || !auth.accessToken) {
     return { ok: true, mode: 'local' };
   }
+  const { session: freshAuth, expired } = await ensureFreshTeacherAuth(auth);
+  if (expired || !freshAuth?.accessToken) {
+    return {
+      ok: false,
+      mode: 'supabase',
+      authExpired: true,
+      error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+    };
+  }
   try {
-    const headers = { apikey: anonKey, Authorization: `Bearer ${auth.accessToken}` };
-    await fetch(`${url}/rest/v1/circuit_modules?course_id=eq.${encodeURIComponent(courseId)}`, {
-      method: 'DELETE',
-      headers,
-    });
+    const headers = { apikey: anonKey, Authorization: `Bearer ${freshAuth.accessToken}` };
+    const mRes = await fetch(
+      `${url}/rest/v1/circuit_modules?course_id=eq.${encodeURIComponent(courseId)}`,
+      {
+        method: 'DELETE',
+        headers,
+      }
+    );
+    if (mRes.status === 401) {
+      return {
+        ok: false,
+        mode: 'supabase',
+        authExpired: true,
+        error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+      };
+    }
+    if (!mRes.ok) return { ok: false, mode: 'supabase', error: `수업 모듈 삭제 실패 (${mRes.status})` };
     const res = await fetch(`${url}/rest/v1/circuit_courses?id=eq.${encodeURIComponent(courseId)}`, {
       method: 'DELETE',
       headers,
     });
+    if (res.status === 401) {
+      return {
+        ok: false,
+        mode: 'supabase',
+        authExpired: true,
+        error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+      };
+    }
     if (!res.ok) return { ok: false, mode: 'supabase', error: `수업 삭제 실패 (${res.status})` };
-    return { ok: true, mode: 'supabase' };
+    return { ok: true, mode: 'supabase', refreshedSession: freshAuth };
   } catch (err) {
     return { ok: false, mode: 'supabase', error: err instanceof Error ? err.message : '네트워크 오류' };
   }
@@ -261,24 +355,46 @@ export async function deleteCourseFromStore(
 export async function saveModuleToStore(
   auth: TeacherAuthSession | null,
   mod: CircuitModule
-): Promise<{ ok: boolean; mode: 'supabase' | 'local'; error?: string }> {
+): Promise<StoreMutationResult> {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured || !auth || auth.mode !== 'supabase' || !auth.accessToken) {
     return { ok: true, mode: 'local' };
   }
+  const { session: freshAuth, expired } = await ensureFreshTeacherAuth(auth);
+  if (expired || !freshAuth?.accessToken) {
+    return {
+      ok: false,
+      mode: 'supabase',
+      authExpired: true,
+      error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+    };
+  }
+  const sanitizedMod: CircuitModule = {
+    ...mod,
+    guidePdfUrl: sanitizePdfUrl(mod.guidePdfUrl),
+    customParts: sanitizeCustomParts(mod.customParts),
+  };
   try {
     const res = await fetch(`${url}/rest/v1/circuit_modules?on_conflict=id`, {
       method: 'POST',
       headers: {
         apikey: anonKey,
-        Authorization: `Bearer ${auth.accessToken}`,
+        Authorization: `Bearer ${freshAuth.accessToken}`,
         'Content-Type': 'application/json',
         Prefer: 'resolution=merge-duplicates',
       },
-      body: JSON.stringify(moduleToRow(mod, auth.email)),
+      body: JSON.stringify(moduleToRow(sanitizedMod, freshAuth.email)),
     });
+    if (res.status === 401) {
+      return {
+        ok: false,
+        mode: 'supabase',
+        authExpired: true,
+        error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+      };
+    }
     if (!res.ok) return { ok: false, mode: 'supabase', error: `모듈 저장 실패 (${res.status})` };
-    return { ok: true, mode: 'supabase' };
+    return { ok: true, mode: 'supabase', refreshedSession: freshAuth };
   } catch (err) {
     return { ok: false, mode: 'supabase', error: err instanceof Error ? err.message : '네트워크 오류' };
   }
@@ -287,18 +403,35 @@ export async function saveModuleToStore(
 export async function deleteModuleFromStore(
   auth: TeacherAuthSession | null,
   moduleId: string
-): Promise<{ ok: boolean; mode: 'supabase' | 'local'; error?: string }> {
+): Promise<StoreMutationResult> {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured || !auth || auth.mode !== 'supabase' || !auth.accessToken) {
     return { ok: true, mode: 'local' };
   }
+  const { session: freshAuth, expired } = await ensureFreshTeacherAuth(auth);
+  if (expired || !freshAuth?.accessToken) {
+    return {
+      ok: false,
+      mode: 'supabase',
+      authExpired: true,
+      error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+    };
+  }
   try {
     const res = await fetch(`${url}/rest/v1/circuit_modules?id=eq.${encodeURIComponent(moduleId)}`, {
       method: 'DELETE',
-      headers: { apikey: anonKey, Authorization: `Bearer ${auth.accessToken}` },
+      headers: { apikey: anonKey, Authorization: `Bearer ${freshAuth.accessToken}` },
     });
+    if (res.status === 401) {
+      return {
+        ok: false,
+        mode: 'supabase',
+        authExpired: true,
+        error: '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.',
+      };
+    }
     if (!res.ok) return { ok: false, mode: 'supabase', error: `모듈 삭제 실패 (${res.status})` };
-    return { ok: true, mode: 'supabase' };
+    return { ok: true, mode: 'supabase', refreshedSession: freshAuth };
   } catch (err) {
     return { ok: false, mode: 'supabase', error: err instanceof Error ? err.message : '네트워크 오류' };
   }
@@ -309,18 +442,19 @@ export async function saveCourseBundleToStore(
   auth: TeacherAuthSession | null,
   course: CircuitCourse,
   courseModules: CircuitModule[]
-): Promise<{ ok: boolean; mode: 'supabase' | 'local'; error?: string }> {
+): Promise<StoreMutationResult> {
   const { isConfigured } = getSupabaseConfig();
   if (!isConfigured || !auth || auth.mode !== 'supabase' || !auth.accessToken) {
     return { ok: true, mode: 'local' };
   }
   const cRes = await saveCourseToStore(auth, course);
   if (!cRes.ok) return cRes;
+  const currentAuth = cRes.refreshedSession || auth;
   for (const mod of courseModules) {
-    const mRes = await saveModuleToStore(auth, mod);
+    const mRes = await saveModuleToStore(currentAuth, mod);
     if (!mRes.ok) return mRes;
   }
-  return { ok: true, mode: 'supabase' };
+  return { ok: true, mode: 'supabase', refreshedSession: currentAuth };
 }
 
 /** Copy-on-Add: clones a template (or any module) as an independent copy owned by `targetCourseId` */
@@ -492,13 +626,63 @@ export function exportCatalogJson(courses: CircuitCourse[], modules: CircuitModu
 export function parseCatalogJson(text: string): { courses: CircuitCourse[]; modules: CircuitModule[] } | null {
   try {
     const parsed = JSON.parse(text);
-    if (Array.isArray(parsed?.courses) && Array.isArray(parsed?.modules)) {
-      return {
-        courses: parsed.courses as CircuitCourse[],
-        modules: parsed.modules as CircuitModule[],
-      };
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (!Array.isArray(parsed.courses) || !Array.isArray(parsed.modules)) return null;
+
+    const courses: CircuitCourse[] = [];
+    for (const raw of parsed.courses) {
+      if (!raw || typeof raw !== 'object') return null;
+      const c = raw as Record<string, unknown>;
+      if (
+        typeof c.id !== 'string' ||
+        !c.id.trim() ||
+        typeof c.title !== 'string' ||
+        !Array.isArray(c.moduleIds)
+      ) {
+        return null;
+      }
+      courses.push({
+        id: c.id.trim(),
+        title: c.title,
+        description: typeof c.description === 'string' ? c.description : '',
+        moduleIds: c.moduleIds.map(String),
+        isPublished: c.isPublished !== false,
+        updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt : undefined,
+      });
     }
-    return null;
+
+    const modules: CircuitModule[] = [];
+    for (const raw of parsed.modules) {
+      if (!raw || typeof raw !== 'object') return null;
+      const m = raw as Record<string, unknown>;
+      if (
+        typeof m.id !== 'string' ||
+        !m.id.trim() ||
+        typeof m.title !== 'string' ||
+        !Array.isArray(m.parts) ||
+        !Array.isArray(m.wires)
+      ) {
+        return null;
+      }
+      modules.push({
+        id: m.id.trim(),
+        courseId: typeof m.courseId === 'string' && m.courseId ? m.courseId : null,
+        isTemplate: Boolean(m.isTemplate),
+        title: m.title,
+        subtitle: typeof m.subtitle === 'string' ? m.subtitle : '',
+        parts: m.parts as PlacedPart[],
+        wires: m.wires as Wire[],
+        pinGuides: Array.isArray(m.pinGuides) ? (m.pinGuides as PinGuideItem[]) : [],
+        testCode: typeof m.testCode === 'string' ? m.testCode : '',
+        guidePdfUrl: sanitizePdfUrl(typeof m.guidePdfUrl === 'string' ? m.guidePdfUrl : undefined),
+        hexFilename: typeof m.hexFilename === 'string' && m.hexFilename ? m.hexFilename : undefined,
+        hexContent: typeof m.hexContent === 'string' && m.hexContent ? m.hexContent : undefined,
+        customParts: sanitizeCustomParts(m.customParts),
+        updatedAt: typeof m.updatedAt === 'string' ? m.updatedAt : undefined,
+      });
+    }
+
+    return { courses, modules };
   } catch {
     return null;
   }

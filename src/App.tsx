@@ -60,7 +60,9 @@ import {
   saveCourseToStore,
   saveLocalStore,
   saveModuleToStore,
+  StoreMutationResult,
 } from './engine/circuitStore';
+import { isSafePdfUrl, sanitizePdfUrl } from './engine/security';
 import { BridgeStatus, PicoSerialBridge } from './engine/webSerialBridge';
 import {
   getSavedTeacherAuth,
@@ -267,6 +269,40 @@ export function App() {
     saveLocalStore(courses, modules);
   }, [courses, modules]);
 
+  // Ensure catalog never stays empty (re-seed outside render phase)
+  useEffect(() => {
+    if (courses.length === 0) {
+      const seeded = buildDefaultCatalog();
+      setCourses(seeded.courses);
+      setModules(seeded.modules);
+      loadedModuleIdRef.current = '';
+    }
+  }, [courses.length]);
+
+  const handleStoreResult = useCallback(
+    (res: StoreMutationResult, successMsg?: string, kind: 'success' | 'info' = 'success'): boolean => {
+      if (res.refreshedSession) {
+        setTeacherAuth(res.refreshedSession);
+      }
+      if (res.authExpired) {
+        saveTeacherAuth(null);
+        setTeacherAuth(null);
+        setTeacherLoginOpen(true);
+        showToast(res.error || '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.', 'error', 4500);
+        return false;
+      }
+      if (!res.ok) {
+        showToast(res.error || 'DB 작업에 실패했습니다.', 'error', 4000);
+        return false;
+      }
+      if (successMsg) {
+        showToast(successMsg, kind);
+      }
+      return true;
+    },
+    [showToast]
+  );
+
   // Initial HTTP catalog load (stateless GET — no WebSocket!)
   useEffect(() => {
     let cancelled = false;
@@ -274,6 +310,17 @@ export function App() {
       if (isTeacherRoute() && teacherAuth) {
         const res = await fetchTeacherCatalog(teacherAuth);
         if (cancelled) return;
+        if (res.refreshedSession) setTeacherAuth(res.refreshedSession);
+        if (res.authExpired) {
+          saveTeacherAuth(null);
+          setTeacherAuth(null);
+          setTeacherLoginOpen(true);
+          showToast('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.', 'error', 4500);
+          return;
+        }
+        if (res.source === 'supabase') {
+          loadedModuleIdRef.current = '';
+        }
         setCourses(res.courses);
         setModules(res.modules);
         setDataSource(res.source);
@@ -281,6 +328,9 @@ export function App() {
         const res = await fetchPublishedCatalog();
         if (cancelled) return;
         if (res.courses.length > 0) {
+          if (res.source === 'supabase') {
+            loadedModuleIdRef.current = '';
+          }
           setCourses(res.courses);
           setModules((prev) => {
             if (res.source === 'supabase') return res.modules;
@@ -797,6 +847,17 @@ export function App() {
   const handleTeacherLoggedIn = async (session: TeacherAuthSession) => {
     setTeacherAuth(session);
     const res = await fetchTeacherCatalog(session);
+    if (res.refreshedSession) setTeacherAuth(res.refreshedSession);
+    if (res.authExpired) {
+      saveTeacherAuth(null);
+      setTeacherAuth(null);
+      setTeacherLoginOpen(true);
+      showToast('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.', 'error', 4500);
+      return;
+    }
+    if (res.source === 'supabase') {
+      loadedModuleIdRef.current = '';
+    }
     setCourses(res.courses);
     setModules(res.modules);
     setDataSource(res.source);
@@ -833,11 +894,11 @@ export function App() {
     setIsStudentPreviewInEditor(false);
     setViewMode('teacher-editor');
     const res = await saveCourseBundleToStore(teacherAuth, newCourse, [firstMod]);
-    showToast(
+    handleStoreResult(
+      res,
       res.mode === 'supabase'
         ? `'${title}' 수업이 DB에 생성되었습니다.`
-        : `'${title}' 수업이 생성되었습니다 (로컬 저장).`,
-      'success'
+        : `'${title}' 수업이 생성되었습니다 (로컬 저장).`
     );
   };
 
@@ -858,32 +919,42 @@ export function App() {
     const { course, modules: cloned } = cloneCourseWithModules(src, modules);
     setCourses((prev) => [course, ...prev]);
     setModules((prev) => [...prev, ...cloned]);
-    await saveCourseBundleToStore(teacherAuth, course, cloned);
-    showToast(`'${course.title}' 수업을 복제했습니다.`, 'success');
+    const res = await saveCourseBundleToStore(teacherAuth, course, cloned);
+    handleStoreResult(res, `'${course.title}' 수업을 복제했습니다.`);
   };
 
   const handleDeleteCourse = async (courseId: string) => {
+    const prevCourses = courses;
+    const prevModules = modules;
     setCourses((prev) => prev.filter((c) => c.id !== courseId));
     setModules((prev) => prev.filter((m) => m.courseId !== courseId));
-    await deleteCourseFromStore(teacherAuth, courseId);
-    showToast('수업을 삭제했습니다.', 'info');
+    const res = await deleteCourseFromStore(teacherAuth, courseId);
+    if (!handleStoreResult(res, '수업을 삭제했습니다.', 'info')) {
+      setCourses(prevCourses);
+      setModules(prevModules);
+    }
   };
 
   const handleTogglePublishCourse = async (courseId: string) => {
-    let target: CircuitCourse | null = null;
-    setCourses((prev) =>
-      prev.map((c) => {
-        if (c.id !== courseId) return c;
-        target = { ...c, isPublished: !c.isPublished, updatedAt: new Date().toISOString() };
-        return target;
-      })
-    );
-    if (target) {
-      await saveCourseToStore(teacherAuth, target);
-      showToast(
-        (target as CircuitCourse).isPublished ? '수업이 공개되었습니다.' : '수업이 작성 중(비공개)으로 바뀌었습니다.',
+    const current = courses.find((c) => c.id === courseId);
+    if (!current) return;
+    const updated: CircuitCourse = {
+      ...current,
+      isPublished: !current.isPublished,
+      updatedAt: new Date().toISOString(),
+    };
+    setCourses((prev) => prev.map((c) => (c.id === courseId ? updated : c)));
+    const res = await saveCourseToStore(teacherAuth, updated);
+    if (
+      !handleStoreResult(
+        res,
+        updated.isPublished
+          ? '수업이 공개되었습니다.'
+          : '수업이 작성 중(비공개)으로 바뀌었습니다.',
         'info'
-      );
+      )
+    ) {
+      setCourses((prev) => prev.map((c) => (c.id === courseId ? current : c)));
     }
   };
 
@@ -905,7 +976,8 @@ export function App() {
     setEditingTemplateId(tpl.id);
     setIsStudentPreviewInEditor(false);
     setViewMode('teacher-editor');
-    await saveModuleToStore(teacherAuth, tpl);
+    const res = await saveModuleToStore(teacherAuth, tpl);
+    handleStoreResult(res);
   };
 
   const handleEditTemplate = (templateId: string) => {
@@ -916,9 +988,12 @@ export function App() {
   };
 
   const handleDeleteTemplate = async (templateId: string) => {
+    const prevModules = modules;
     setModules((prev) => prev.filter((m) => m.id !== templateId));
-    await deleteModuleFromStore(teacherAuth, templateId);
-    showToast('보관함 모듈을 삭제했습니다.', 'info');
+    const res = await deleteModuleFromStore(teacherAuth, templateId);
+    if (!handleStoreResult(res, '보관함 모듈을 삭제했습니다.', 'info')) {
+      setModules(prevModules);
+    }
   };
 
   // Save active course or template to DB
@@ -940,29 +1015,31 @@ export function App() {
 
       if (editingTemplateId) {
         const res = await saveModuleToStore(teacherAuth, updatedMod);
-        if (!res.ok) {
-          showToast(res.error || 'DB 저장 실패', 'error', 4000);
+        if (
+          !handleStoreResult(
+            res,
+            res.mode === 'supabase'
+              ? '보관함 모듈이 Supabase DB에 저장되었습니다.'
+              : '보관함 모듈이 저장되었습니다 (로컬).'
+          )
+        ) {
           return;
         }
-        showToast(
-          res.mode === 'supabase' ? '보관함 모듈이 Supabase DB에 저장되었습니다.' : '보관함 모듈이 저장되었습니다 (로컬).',
-          'success'
-        );
       } else if (activeCourse) {
         const ownedMods = activeCourse.moduleIds
           .map((id) => nextModules.find((m) => m.id === id))
           .filter((m): m is CircuitModule => Boolean(m));
         const res = await saveCourseBundleToStore(teacherAuth, activeCourse, ownedMods);
-        if (!res.ok) {
-          showToast(res.error || 'DB 저장 실패', 'error', 4000);
+        if (
+          !handleStoreResult(
+            res,
+            res.mode === 'supabase'
+              ? `'${activeCourse.title}' 수업과 모듈 ${ownedMods.length}개가 DB에 저장되었습니다.`
+              : `'${activeCourse.title}' 변경 사항이 저장되었습니다 (로컬).`
+          )
+        ) {
           return;
         }
-        showToast(
-          res.mode === 'supabase'
-            ? `'${activeCourse.title}' 수업과 모듈 ${ownedMods.length}개가 DB에 저장되었습니다.`
-            : `'${activeCourse.title}' 변경 사항이 저장되었습니다 (로컬).`,
-          'success'
-        );
       }
       saveLocalStore(courses, nextModules);
     } finally {
@@ -1010,23 +1087,36 @@ export function App() {
     );
   };
 
-  const handleDeleteCurrentStep = (stepId: string) => {
+  const handleDeleteCurrentStep = async (stepId: string) => {
     if (!activeCourse || activeCourse.moduleIds.length <= 1) {
       showToast('수업에는 최소 1개의 단계가 필요합니다.', 'warning');
       return;
     }
     const target = modules.find((m) => m.id === stepId);
     if (!window.confirm(`'${target?.title || '단계'}'를 이 수업에서 삭제할까요?`)) return;
+    const prevCourses = courses;
+    const prevModules = modules;
     const nextIds = activeCourse.moduleIds.filter((id) => id !== stepId);
-    setCourses((prev) =>
-      prev.map((c) => (c.id === activeCourse.id ? { ...c, moduleIds: nextIds } : c))
-    );
+    const updatedCourse: CircuitCourse = {
+      ...activeCourse,
+      moduleIds: nextIds,
+      updatedAt: new Date().toISOString(),
+    };
+    setCourses((prev) => prev.map((c) => (c.id === activeCourse.id ? updatedCourse : c)));
     setModules((prev) => prev.filter((m) => m.id !== stepId));
-    void deleteModuleFromStore(teacherAuth, stepId);
     if (activeModule?.id === stepId) {
       loadedModuleIdRef.current = '';
       setActiveModuleId(nextIds[0] || '');
     }
+    const delRes = await deleteModuleFromStore(teacherAuth, stepId);
+    if (!handleStoreResult(delRes)) {
+      setCourses(prevCourses);
+      setModules(prevModules);
+      return;
+    }
+    const activeAuth = delRes.refreshedSession || teacherAuth;
+    const saveRes = await saveCourseToStore(activeAuth, updatedCourse);
+    handleStoreResult(saveRes, `'${target?.title || '단계'}'를 삭제했습니다.`, 'info');
   };
 
   const handleReorderStep = (stepId: string, dir: -1 | 1) => {
@@ -1079,8 +1169,8 @@ export function App() {
     };
     const tpl = cloneModuleAsTemplate(snapshot, name.trim());
     setModules((prev) => [...prev, tpl]);
-    await saveModuleToStore(teacherAuth, tpl);
-    showToast(`'${tpl.title}' 모듈을 공용 보관함에 저장했습니다.`, 'success');
+    const res = await saveModuleToStore(teacherAuth, tpl);
+    handleStoreResult(res, `'${tpl.title}' 모듈을 공용 보관함에 저장했습니다.`);
   };
 
   const handleAttachHex = (payload: { filename: string; content: string } | null) => {
@@ -1117,6 +1207,14 @@ export function App() {
   const handleSavePdfUrl = () => {
     if (!activeModule) return;
     const nextUrl = pdfInputDraft.trim();
+    if (nextUrl && !isSafePdfUrl(nextUrl)) {
+      showToast(
+        '조립 가이드 PDF는 내부 경로(/guides/...) 또는 https:// 주소만 입력할 수 있습니다.',
+        'error',
+        4000
+      );
+      return;
+    }
     setModules((prev) =>
       prev.map((m) =>
         m.id === activeModule.id ? { ...m, guidePdfUrl: nextUrl || undefined } : m
@@ -1138,13 +1236,6 @@ export function App() {
     saveLocalStore(parsed.courses, parsed.modules);
     showToast(`수업 ${parsed.courses.length}개, 모듈 ${parsed.modules.length}개를 불러왔습니다.`, 'success');
   };
-
-  // Fallback if catalog ever becomes empty
-  if (courses.length === 0) {
-    const seeded = buildDefaultCatalog();
-    setCourses(seeded.courses);
-    setModules(seeded.modules);
-  }
 
   // Render Teacher Home Page
   if (viewMode === 'teacher-home' && teacherAuth) {
@@ -1175,7 +1266,8 @@ export function App() {
   }
 
   const templateList = modules.filter((m) => m.isTemplate);
-  const currentGuidePdf = activeModule?.guidePdfUrl || '';
+  const currentGuidePdf = sanitizePdfUrl(activeModule?.guidePdfUrl) || '';
+  const safePdfModalUrl = sanitizePdfUrl(pdfModalUrl);
   const moduleHex =
     activeModule?.hexFilename && activeModule?.hexContent
       ? {
@@ -1678,7 +1770,7 @@ export function App() {
       />
 
       {/* Assembly Guide PDF Viewer Modal */}
-      {pdfModalUrl && (
+      {safePdfModalUrl && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPdfModalUrl(null)}
@@ -1694,7 +1786,7 @@ export function App() {
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={pdfModalUrl}
+                  href={safePdfModalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#E0F5FE] hover:bg-[#BAE6FD] text-[#0284C7] text-xs font-bold"
@@ -1712,8 +1804,9 @@ export function App() {
               </div>
             </div>
             <iframe
-              src={pdfModalUrl}
+              src={safePdfModalUrl}
               title="조립 가이드 PDF"
+              referrerPolicy="no-referrer"
               className="flex-1 w-full bg-slate-100 border-0"
             />
           </div>

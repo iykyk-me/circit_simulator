@@ -2,6 +2,7 @@ import { PartDefinition, PlacedPart, Wire } from '../types/circuit';
 import { getPartDefinition, LED_PART_TYPES } from '../parts/catalog';
 import { getResistor4BandColors } from '../parts/FritzingPartSvg';
 import { getTransformedPinPos } from './geometry';
+import { sanitizeSvgMarkup } from './security';
 
 const PART_SVG_URLS: Record<string, string> = {
   'arduino-uno': '/fritzing/arduino-uno.svg',
@@ -151,7 +152,8 @@ export async function exportCircuitToPng(
     let img: HTMLImageElement | null = null;
     try {
       if (def.customSvg) {
-        const blobUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(def.customSvg)}`;
+        const cleanSvg = sanitizeSvgMarkup(def.customSvg);
+        const blobUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleanSvg)}`;
         img = await loadImage(blobUrl);
       } else if (PART_SVG_URLS[def.type]) {
         img = await loadImage(PART_SVG_URLS[def.type]);

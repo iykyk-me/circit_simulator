@@ -31,11 +31,9 @@ create index if not exists idx_submissions_room_code
 -- 로그인 없는 학생 제출 허용 (anon 키로 insert만 허용, 조회는 인증된 강사만 허용)
 alter table public.student_submissions enable row level security;
 
-create policy "Allow public insert for classroom submissions"
-  on public.student_submissions
-  for insert
-  to anon
-  with check (true);
+-- v2에서는 학생 익명 제출을 사용하지 않으므로 anon 무제한 insert 정책을 비활성화합니다.
+-- (v1 기록 수집이 다시 필요한 경우에만 아래 정책을 복구하세요.)
+drop policy if exists "Allow public insert for classroom submissions" on public.student_submissions;
 
 drop policy if exists "Allow public read by room_code" on public.student_submissions;
 
@@ -130,7 +128,7 @@ create policy "Teachers can read courses"
   on public.circuit_courses
   for select
   to authenticated
-  using (true);
+  using ((auth.jwt() ->> 'email') = owner_email);
 
 drop policy if exists "Teachers can insert own courses" on public.circuit_courses;
 create policy "Teachers can insert own courses"
@@ -169,7 +167,7 @@ create policy "Teachers can read modules"
   on public.circuit_modules
   for select
   to authenticated
-  using (true);
+  using ((auth.jwt() ->> 'email') = owner_email);
 
 drop policy if exists "Teachers can insert own modules" on public.circuit_modules;
 create policy "Teachers can insert own modules"
@@ -192,3 +190,15 @@ create policy "Teachers can delete own modules"
   for delete
   to authenticated
   using ((auth.jwt() ->> 'email') = owner_email);
+
+-- anon 역할에서 owner_email 컬럼 노출 차단 (컬럼 단위 권한)
+revoke select on public.circuit_courses from anon;
+grant select (id, title, description, module_ids, is_published, updated_at)
+  on public.circuit_courses to anon;
+
+revoke select on public.circuit_modules from anon;
+grant select (
+  id, course_id, is_template, title, subtitle,
+  parts_json, wires_json, pin_guides_json, test_code,
+  guide_pdf_url, hex_filename, hex_content, custom_parts_json, updated_at
+) on public.circuit_modules to anon;

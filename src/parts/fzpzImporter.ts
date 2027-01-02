@@ -1,5 +1,10 @@
 import JSZip from 'jszip';
 import { PartDefinition, PartPin } from '../types/circuit';
+import {
+  MAX_FZPZ_ENTRY_BYTES,
+  MAX_FZPZ_FILE_BYTES,
+  sanitizeSvgMarkup,
+} from '../engine/security';
 
 interface SvgBounds {
   minX: number;
@@ -25,6 +30,10 @@ interface ViewBoxRect {
  * into a simulator PartDefinition with tip-aligned connector coordinates.
  */
 export async function parseFzpzFile(file: File): Promise<PartDefinition> {
+  if (file.size > MAX_FZPZ_FILE_BYTES) {
+    throw new Error('.fzpz 파일 크기는 5MB 이하여야 합니다.');
+  }
+
   const zip = await JSZip.loadAsync(file);
 
   let fzpXmlText: string | null = null;
@@ -37,6 +46,9 @@ export async function parseFzpzFile(file: File): Promise<PartDefinition> {
     throw new Error('유효한 Fritzing .fzpz 파일이 아닙니다 (.fzp 메타데이터 없음).');
   }
   fzpXmlText = await zip.files[fzpEntry].async('text');
+  if (fzpXmlText.length > MAX_FZPZ_ENTRY_BYTES) {
+    throw new Error('.fzp 메타데이터 파일이 허용 크기(2MB)를 초과했습니다.');
+  }
 
   const parser = new DOMParser();
   const fzpDoc = parser.parseFromString(fzpXmlText, 'application/xml');
@@ -74,7 +86,12 @@ export async function parseFzpzFile(file: File): Promise<PartDefinition> {
     throw new Error('Fritzing 파일 안에 브레드보드 SVG 그래픽이 없습니다.');
   }
 
-  breadboardSvgText = await zip.files[svgEntry].async('text');
+  const rawBreadboardSvgText = await zip.files[svgEntry].async('text');
+  if (rawBreadboardSvgText.length > MAX_FZPZ_ENTRY_BYTES) {
+    throw new Error('브레드보드 SVG 파일이 허용 크기(2MB)를 초과했습니다.');
+  }
+  // Sanitize SVG BEFORE parsing and mounting into offscreen DOM to prevent XSS
+  breadboardSvgText = sanitizeSvgMarkup(rawBreadboardSvgText);
   const svgDoc = parser.parseFromString(breadboardSvgText, 'image/svg+xml');
   const svgRoot = svgDoc.querySelector('svg');
 
@@ -206,7 +223,7 @@ export async function parseFzpzFile(file: File): Promise<PartDefinition> {
     if (!svgRoot.getAttribute('viewBox')) {
       svgRoot.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     }
-    breadboardSvgText = new XMLSerializer().serializeToString(svgRoot);
+    breadboardSvgText = sanitizeSvgMarkup(new XMLSerializer().serializeToString(svgRoot));
   }
 
   const uniqueType = `fzpz-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;

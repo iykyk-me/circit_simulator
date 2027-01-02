@@ -573,10 +573,316 @@ export function diagnoseRuntimeError(code: string, err: unknown): CodeDiagnostic
   };
 }
 
+const FORBIDDEN_JS_IDENTIFIERS = [
+  'window',
+  'document',
+  'globalThis',
+  'self',
+  'top',
+  'parent',
+  'frames',
+  'opener',
+  'location',
+  'navigator',
+  'history',
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'caches',
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+  'Worker',
+  'SharedWorker',
+  'ServiceWorker',
+  'Function',
+  'eval',
+  'importScripts',
+  'Proxy',
+  'Reflect',
+  'constructor',
+  '__proto__',
+  'prototype',
+  'Object',
+  'WebAssembly',
+  'alert',
+  'confirm',
+  'prompt',
+  'postMessage',
+  'setTimeout',
+  'setInterval',
+  'import',
+  'require',
+  'process',
+  'this',
+];
+
+const FORBIDDEN_ID_REGEX = new RegExp(`\\b(${FORBIDDEN_JS_IDENTIFIERS.join('|')})\\b`);
+
+/**
+ * Blocks browser/JS globals, prototype escapes, and JS-only syntax bypasses
+ * before transpiling sketch code with `new Function`.
+ */
+function checkArduinoSecurity(code: string): CodeDiagnosticError[] {
+  const diagnostics: CodeDiagnosticError[] = [];
+  const lines = code.split('\n');
+  let inBlockComment = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const lineNum = i + 1;
+    let rawLine = lines[i];
+
+    if (inBlockComment) {
+      const endIdx = rawLine.indexOf('*/');
+      if (endIdx === -1) continue;
+      rawLine = rawLine.slice(endIdx + 2);
+      inBlockComment = false;
+    }
+
+    // Strip block & line comments while keeping string quote delimiters intact
+    let noComments = '';
+    let inDouble = false;
+    let inSingle = false;
+    let codeNoStrings = '';
+
+    for (let j = 0; j < rawLine.length; j++) {
+      const ch = rawLine[j];
+      const next = rawLine[j + 1];
+
+      if (!inDouble && !inSingle && ch === '/' && next === '*') {
+        const endIdx = rawLine.indexOf('*/', j + 2);
+        if (endIdx === -1) {
+          inBlockComment = true;
+          break;
+        }
+        j = endIdx + 1;
+        noComments += ' ';
+        codeNoStrings += ' ';
+        continue;
+      }
+      if (!inDouble && !inSingle && ch === '/' && next === '/') {
+        break;
+      }
+
+      noComments += ch;
+
+      if (!inSingle && ch === '"' && rawLine[j - 1] !== '\\') {
+        inDouble = !inDouble;
+        codeNoStrings += ' ';
+        continue;
+      }
+      if (!inDouble && ch === "'" && rawLine[j - 1] !== '\\') {
+        inSingle = !inSingle;
+        codeNoStrings += ' ';
+        continue;
+      }
+      codeNoStrings += inDouble || inSingle ? ' ' : ch;
+    }
+
+    if (!noComments.trim()) continue;
+
+    // Skip preprocessor directives (e.g. #include) for identifier checks
+    if (codeNoStrings.trim().startsWith('#')) continue;
+
+    const idMatch = codeNoStrings.match(FORBIDDEN_ID_REGEX);
+    if (idMatch) {
+      diagnostics.push({
+        line: lineNum,
+        message: `보안상 아두이노 코드에서 사용할 수 없는 표현('${idMatch[1]}')이 포함되어 있습니다.`,
+      });
+      continue;
+    }
+
+    if (codeNoStrings.includes('`')) {
+      diagnostics.push({
+        line: lineNum,
+        message: "보안상 아두이노 코드에서 사용할 수 없는 표현('`')이 포함되어 있습니다.",
+      });
+      continue;
+    }
+
+    if (codeNoStrings.includes('=>')) {
+      diagnostics.push({
+        line: lineNum,
+        message: "보안상 아두이노 코드에서 사용할 수 없는 표현('=>')이 포함되어 있습니다.",
+      });
+      continue;
+    }
+
+    if (/\[\s*['"]/.test(noComments)) {
+      diagnostics.push({
+        line: lineNum,
+        message: '보안상 아두이노 코드에서 문자열 키 대괄호 접근을 사용할 수 없습니다.',
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Inserts `__guard();` at the start of every `while`, `for`, and `do` block
+ * (skipping comments and string literals) so tight infinite loops cannot freeze the tab.
+ */
+function injectLoopGuards(src: string): string {
+  const isWordChar = (ch: string | undefined) => Boolean(ch && /[A-Za-z0-9_$]/.test(ch));
+
+  const skipWsAndComments = (idx: number): number => {
+    let i = idx;
+    while (i < src.length) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (/\s/.test(ch)) {
+        i++;
+      } else if (ch === '/' && next === '/') {
+        i += 2;
+        while (i < src.length && src[i] !== '\n') i++;
+      } else if (ch === '/' && next === '*') {
+        i += 2;
+        while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++;
+        i += 2;
+      } else {
+        break;
+      }
+    }
+    return i;
+  };
+
+  const skipBalancedParens = (openIdx: number): number => {
+    let depth = 0;
+    let i = openIdx;
+    while (i < src.length) {
+      const ch = src[i];
+      const next = src[i + 1];
+      if (ch === '/' && next === '/') {
+        i += 2;
+        while (i < src.length && src[i] !== '\n') i++;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        i += 2;
+        while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++;
+        i += 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        const quote = ch;
+        i++;
+        while (i < src.length) {
+          if (src[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (src[i] === quote) {
+            i++;
+            break;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (ch === '(') depth++;
+      else if (ch === ')') {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+      i++;
+    }
+    return -1;
+  };
+
+  const insertPositions: number[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < src.length && src[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i++;
+      while (i < src.length) {
+        if (src[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (src[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (
+      (src.startsWith('while', i) && !isWordChar(src[i - 1]) && !isWordChar(src[i + 5])) ||
+      (src.startsWith('for', i) && !isWordChar(src[i - 1]) && !isWordChar(src[i + 3]))
+    ) {
+      const kwLen = src.startsWith('while', i) ? 5 : 3;
+      const parenIdx = skipWsAndComments(i + kwLen);
+      if (src[parenIdx] === '(') {
+        const afterParen = skipBalancedParens(parenIdx);
+        if (afterParen !== -1) {
+          const braceIdx = skipWsAndComments(afterParen);
+          if (src[braceIdx] === '{') {
+            insertPositions.push(braceIdx + 1);
+          }
+          i = afterParen;
+          continue;
+        }
+      }
+      i += kwLen;
+      continue;
+    }
+
+    if (src.startsWith('do', i) && !isWordChar(src[i - 1]) && !isWordChar(src[i + 2])) {
+      const braceIdx = skipWsAndComments(i + 2);
+      if (src[braceIdx] === '{') {
+        insertPositions.push(braceIdx + 1);
+      }
+      i += 2;
+      continue;
+    }
+
+    i++;
+  }
+
+  if (insertPositions.length === 0) return src;
+  let out = src;
+  for (let k = insertPositions.length - 1; k >= 0; k--) {
+    const pos = insertPositions[k];
+    out = out.slice(0, pos) + ' __guard();' + out.slice(pos);
+  }
+  return out;
+}
+
 /**
  * Transpiles an Arduino C++ sketch into async executable JS functions (`setup` & `loop`).
  */
 export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): CompiledSketch {
+  // Block unsafe JS globals/escape patterns before linting or executing
+  const securityErrors = checkArduinoSecurity(code);
+  if (securityErrors.length > 0) {
+    const first = securityErrors[0];
+    throw new ArduinoSketchError(
+      `${first.line}번 줄: ${first.message}` +
+        (securityErrors.length > 1 ? ` (외 ${securityErrors.length - 1}건)` : ''),
+      securityErrors
+    );
+  }
+
   // Run static line-by-line Arduino check first so syntax mistakes get exact line numbers
   const lintErrors = lintArduinoSketch(code);
   if (lintErrors.length > 0) {
@@ -638,6 +944,25 @@ export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): Comp
     src = src.replace(callPattern, `await ${fnName}(`);
   }
 
+  // Guard every while/for/do loop against infinite loops without delay()
+  src = injectLoopGuards(src);
+
+  let loopOps = 0;
+  const resetLoopOps = () => {
+    loopOps = 0;
+  };
+  const guardLoopOp = () => {
+    if (++loopOps > 100000) {
+      throw new Error(
+        '무한 반복이 감지되어 실행을 중단했습니다. 반복문 안에 delay()를 넣어 주세요.'
+      );
+    }
+  };
+  const safeDelay = async (ms: number) => {
+    loopOps = 0;
+    await api.delay(ms);
+  };
+
   const HIGH = 1;
   const LOW = 0;
   const INPUT = 'INPUT';
@@ -674,7 +999,28 @@ export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): Comp
   const wrapperCode = `"use strict";\n${src}\nif (typeof setup !== 'function') {\n  throw new Error("'void setup()' 함수가 정의되지 않았습니다.");\n}\nif (typeof loop !== 'function') {\n  throw new Error("'void loop()' 함수가 정의되지 않았습니다.");\n}\nreturn {\n  setup,\n  loop\n};`;
 
   try {
+    // Shadow browser globals as `undefined` (do not include `eval` or `arguments` in strict mode)
     const factory = new Function(
+      'window',
+      'document',
+      'globalThis',
+      'self',
+      'top',
+      'parent',
+      'location',
+      'navigator',
+      'fetch',
+      'XMLHttpRequest',
+      'WebSocket',
+      'localStorage',
+      'sessionStorage',
+      'Function',
+      'setTimeout',
+      'setInterval',
+      'alert',
+      'confirm',
+      'prompt',
+      '__guard',
       'HIGH',
       'LOW',
       'INPUT',
@@ -700,6 +1046,26 @@ export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): Comp
     );
 
     const sketch = factory(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      guardLoopOp,
       HIGH,
       LOW,
       INPUT,
@@ -716,7 +1082,7 @@ export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): Comp
       api.analogWrite,
       api.digitalRead,
       api.analogRead,
-      api.delay,
+      safeDelay,
       map,
       constrain,
       Serial,
@@ -724,8 +1090,14 @@ export function compileArduinoSketch(code: string, api: ArduinoRuntimeAPI): Comp
     );
 
     return {
-      runSetup: () => Promise.resolve(sketch.setup()),
-      runLoop: () => Promise.resolve(sketch.loop()),
+      runSetup: () => {
+        resetLoopOps();
+        return Promise.resolve(sketch.setup());
+      },
+      runLoop: () => {
+        resetLoopOps();
+        return Promise.resolve(sketch.loop());
+      },
     };
   } catch (err) {
     const diag = diagnoseRuntimeError(code, err);

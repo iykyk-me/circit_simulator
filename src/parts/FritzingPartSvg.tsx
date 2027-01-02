@@ -1,5 +1,22 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { PartDefinition, SimulationState } from '../types/circuit';
+import { sanitizeSvgMarkup } from '../engine/security';
+
+const SafeCustomSvg: React.FC<{ svg: string; alt: string }> = ({ svg, alt }) => {
+  const dataUrl = useMemo(() => {
+    const clean = sanitizeSvgMarkup(svg);
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
+  }, [svg]);
+
+  return (
+    <img
+      src={dataUrl}
+      alt={alt}
+      draggable={false}
+      className="w-full h-full object-contain pointer-events-none select-none"
+    />
+  );
+};
 
 interface FritzingPartSvgProps {
   partId: string;
@@ -63,12 +80,7 @@ export const FritzingPartSvg: React.FC<FritzingPartSvgProps> = ({
   resistanceOhms,
 }) => {
   if (def.customSvg) {
-    return (
-      <div
-        className="w-full h-full pointer-events-none select-none"
-        dangerouslySetInnerHTML={{ __html: def.customSvg }}
-      />
-    );
+    return <SafeCustomSvg svg={def.customSvg} alt={def.name} />;
   }
 
   switch (def.type) {
