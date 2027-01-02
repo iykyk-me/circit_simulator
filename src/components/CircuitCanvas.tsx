@@ -14,8 +14,12 @@ import {
   ImageDown,
   Maximize2,
   PanelLeftOpen,
+  CheckCircle2,
+  Wrench,
+  Eye,
+  X,
 } from 'lucide-react';
-import { PartDefinition, PlacedPart, SimulationState, Wire } from '../types/circuit';
+import { PartDefinition, PinGuideItem, PlacedPart, SimulationState, Wire } from '../types/circuit';
 import { getPartDefinition, LED_PART_TYPES } from '../parts/catalog';
 import { FritzingPartSvg } from '../parts/FritzingPartSvg';
 import {
@@ -61,6 +65,16 @@ interface CircuitCanvasProps {
   initialPartsCount?: number;
   onRequestExpandParts?: () => void;
   isPartsCollapsed?: boolean;
+  /** 'view': student read-only + focus, 'practice': wire-only practice, 'edit': full instructor editing */
+  interactionMode?: 'view' | 'practice' | 'edit';
+  pinGuides?: PinGuideItem[];
+  focusedGuideId?: string | null;
+  onFocusGuide?: (guideId: string | null) => void;
+  showKeyPinLabels?: boolean;
+  onTogglePracticeMode?: () => void;
+  onResetToAnswer?: () => void;
+  teacherQuickBar?: React.ReactNode;
+  autoFitKey?: string;
 }
 
 interface PendingWire {
@@ -167,7 +181,21 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   initialPartsCount,
   onRequestExpandParts,
   isPartsCollapsed = false,
+  interactionMode = 'edit',
+  pinGuides = [],
+  focusedGuideId = null,
+  onFocusGuide,
+  showKeyPinLabels = false,
+  onTogglePracticeMode,
+  onResetToAnswer,
+  teacherQuickBar,
+  autoFitKey,
 }) => {
+  const isViewMode = interactionMode === 'view';
+  const isPracticeMode = interactionMode === 'practice';
+  const isEditMode = interactionMode === 'edit';
+  const canEditParts = isEditMode;
+  const canEditWires = isEditMode || isPracticeMode;
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [zoom, setZoom] = useState<number>(1);
@@ -260,7 +288,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     [isTeacherMode, onDeletePart]
   );
 
-  // Keyboard shortcuts: 'R' to rotate, 'F' to flip, 'Delete'/'Backspace' to delete wire or part, 'Escape' to cancel
+  // Keyboard shortcuts: disabled for parts/wires in view mode; wire-only in practice mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -268,25 +296,77 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
       if (e.key === 'Escape') {
         setPendingWire(null);
         setShowAutoWireConfirm(false);
-      } else if ((e.key === 'r' || e.key === 'R') && selectedPart) {
+        if (focusedGuideId && onFocusGuide) onFocusGuide(null);
+      } else if (canEditParts && (e.key === 'r' || e.key === 'R') && selectedPart) {
         e.preventDefault();
         const nextRot = ((selectedPart.rotation ?? 0) + 90) % 360;
         onUpdatePart(selectedPart.id, { rotation: nextRot });
-      } else if ((e.key === 'f' || e.key === 'F') && selectedPart) {
+      } else if (canEditParts && (e.key === 'f' || e.key === 'F') && selectedPart) {
         e.preventDefault();
         onUpdatePart(selectedPart.id, { flipX: !selectedPart.flipX });
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedWire) {
+      } else if (canEditWires && (e.key === 'Delete' || e.key === 'Backspace') && selectedWire) {
         e.preventDefault();
         onDeleteWire(selectedWire.id);
         setSelectedWireId(null);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedPart) {
+      } else if (canEditParts && (e.key === 'Delete' || e.key === 'Backspace') && selectedPart) {
         e.preventDefault();
         handleRequestDeletePart(selectedPart);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedPart, selectedWire, onUpdatePart, onDeleteWire, onDeletePart, handleRequestDeletePart]);
+  }, [
+    canEditParts,
+    canEditWires,
+    focusedGuideId,
+    onFocusGuide,
+    selectedPart,
+    selectedWire,
+    onUpdatePart,
+    onDeleteWire,
+    onDeletePart,
+    handleRequestDeletePart,
+  ]);
+
+  // Clear pending wire/selection when switching into view mode
+  useEffect(() => {
+    if (isViewMode) {
+      setPendingWire(null);
+      setSelectedPartId(null);
+      setSelectedWireId(null);
+    } else if (isPracticeMode) {
+      setSelectedPartId(null);
+    }
+  }, [isViewMode, isPracticeMode]);
+
+  const focusedGuide = useMemo(
+    () => (focusedGuideId ? pinGuides.find((g) => g.id === focusedGuideId) || null : null),
+    [focusedGuideId, pinGuides]
+  );
+
+  const focusedWireIdSet = useMemo(() => {
+    const s = new Set<string>();
+    if (!focusedGuide) return s;
+    for (const id of focusedGuide.wireIds || []) s.add(id);
+    if (s.size === 0 && focusedGuide.highlightPins && focusedGuide.highlightPins.length > 0) {
+      const pinKeys = new Set(focusedGuide.highlightPins.map((p) => `${p.partId}::${p.pinId}`));
+      for (const w of wires) {
+        if (pinKeys.has(`${w.fromPartId}::${w.fromPinId}`) || pinKeys.has(`${w.toPartId}::${w.toPinId}`)) {
+          s.add(w.id);
+        }
+      }
+    }
+    return s;
+  }, [focusedGuide, wires]);
+
+  const focusedPinKeySet = useMemo(() => {
+    const s = new Set<string>();
+    if (!focusedGuide) return s;
+    for (const p of focusedGuide.highlightPins || []) {
+      s.add(`${p.partId}::${p.pinId}`);
+    }
+    return s;
+  }, [focusedGuide]);
 
   // Parts that have at least one connected wire (hide their floating caption label so wires stay clean)
   const wiredPartIds = useMemo(() => {
@@ -401,7 +481,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     }
   };
 
-  const handleFitToScreen = () => {
+  const handleFitToScreen = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
     if (parts.length === 0) {
@@ -447,7 +527,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
 
     if (!Number.isFinite(minX) || !Number.isFinite(minY)) return;
 
-    const padding = 48;
+    const padding = 52;
     const boxW = Math.max(160, maxX - minX + padding * 2);
     const boxH = Math.max(160, maxY - minY + padding * 2);
     const viewW = el.clientWidth;
@@ -455,7 +535,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     if (viewW <= 0 || viewH <= 0) return;
 
     const rawZoom = Math.min(viewW / boxW, viewH / boxH);
-    const nextZoom = Math.min(1.5, Math.max(0.5, Math.round(rawZoom * 100) / 100));
+    const nextZoom = Math.min(1.35, Math.max(0.55, Math.round(rawZoom * 100) / 100));
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 
@@ -465,7 +545,15 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
       containerRef.current.scrollLeft = Math.max(0, centerX * nextZoom - viewW / 2);
       containerRef.current.scrollTop = Math.max(0, centerY * nextZoom - viewH / 2);
     });
-  };
+  }, [parts, wires, customParts]);
+
+  // Gently auto-fit circuit when switching steps
+  useEffect(() => {
+    if (!autoFitKey) return;
+    const id = requestAnimationFrame(() => handleFitToScreen());
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoFitKey]);
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -555,6 +643,18 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     absY: number
   ) => {
     e.stopPropagation();
+    if (!canEditWires) {
+      // In student View Mode, clicking a pin focuses the pin guide referencing it!
+      if (onFocusGuide) {
+        const match = pinGuides.find((g) =>
+          (g.highlightPins || []).some((p) => p.partId === partId && p.pinId === pinId)
+        );
+        if (match) {
+          onFocusGuide(focusedGuideId === match.id ? null : match.id);
+        }
+      }
+      return;
+    }
     setSelectedWireId(null);
     setSelectedPartId(null);
 
@@ -609,11 +709,186 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     onAutoWireAnswer();
   };
 
+  // Compute floating big key-pin badges from pinGuides
+  const keyPinBadges = useMemo(() => {
+    if (!showKeyPinLabels && !focusedGuide) return [];
+    const seen = new Set<string>();
+    const badges: Array<{
+      key: string;
+      partId: string;
+      pinId: string;
+      x: number;
+      y: number;
+      tag: string;
+      color: string;
+      isFocused: boolean;
+      guideId: string;
+    }> = [];
+
+    // Prefer focused guide first so its color/tag always wins
+    const orderedGuides = focusedGuide
+      ? [focusedGuide, ...pinGuides.filter((g) => g.id !== focusedGuide.id)]
+      : pinGuides;
+
+    for (const g of orderedGuides) {
+      const isFocusedGuide = focusedGuide?.id === g.id;
+      if (!showKeyPinLabels && !isFocusedGuide) continue;
+      if (focusedGuide && !isFocusedGuide) continue;
+
+      for (const hp of g.highlightPins || []) {
+        const key = `${hp.partId}::${hp.pinId}`;
+        if (seen.has(key)) continue;
+        const part = parts.find((p) => p.id === hp.partId);
+        if (!part) continue;
+        // Skip breadboard rail pins unless this guide is actively focused (keeps board uncluttered)
+        if (part.type === 'breadboard-half' && !isFocusedGuide) continue;
+        const pos = pinPositionMap.get(key);
+        if (!pos) continue;
+        seen.add(key);
+
+        let ox = 0;
+        let oy = -20;
+        if (part.type === 'arduino-uno') {
+          const isBottom = hp.pinId === '5V' || hp.pinId === '3V3' || hp.pinId === 'VIN' || hp.pinId.startsWith('GND1') || hp.pinId.startsWith('GND2') || hp.pinId.startsWith('A');
+          oy = isBottom ? 22 : -22;
+        } else if (part.type === 'breadboard-half') {
+          oy = hp.pinId.startsWith('T_') ? -18 : 18;
+        } else if (LED_PART_TYPES.includes(part.type)) {
+          oy = 22;
+          ox = hp.pinId === 'ANODE' ? 12 : -12;
+        } else if (part.type === 'soil-moisture') {
+          oy = 22;
+        } else if (part.type === 'l9110s-driver') {
+          oy = hp.pinId.startsWith('MA_') || hp.pinId.startsWith('MB_') ? -22 : 22;
+        } else if (part.type === 'buzzer') {
+          oy = 24;
+        } else if (part.type === 'water-pump') {
+          oy = hp.pinId === 'POS' ? -18 : 18;
+          ox = 18;
+        }
+
+        badges.push({
+          key,
+          partId: hp.partId,
+          pinId: hp.pinId,
+          x: pos.x + ox,
+          y: pos.y + oy,
+          tag: hp.tag,
+          color: hp.color || g.color || '#0284C7',
+          isFocused: isFocusedGuide,
+          guideId: g.id,
+        });
+      }
+    }
+
+    // Simple collision-avoidance so adjacent pins (e.g. 5V & GND, D9/D10/D11/D12, D5/D6) never cover each other!
+    const estW = (tag: string, focused: boolean) => Math.max(36, tag.length * 7.2 + (focused ? 24 : 18));
+    const estH = 22;
+    const placed: Array<{ x: number; y: number; w: number; h: number }> = [];
+    for (const b of badges) {
+      const w = estW(b.tag, b.isFocused);
+      const h = estH;
+      const baseX = b.x;
+      const baseY = b.y;
+      const prefersBelow = b.y > 160;
+      const offsets: Array<[number, number]> = [
+        [0, 0],
+        [0, prefersBelow ? 22 : -22],
+        [-30, 0],
+        [30, 0],
+        [-30, prefersBelow ? 22 : -22],
+        [30, prefersBelow ? 22 : -22],
+        [0, prefersBelow ? 44 : -44],
+        [-58, 0],
+        [58, 0],
+      ];
+      for (const [dx, dy] of offsets) {
+        const cx = baseX + dx;
+        const cy = baseY + dy;
+        const hit = placed.some(
+          (p) => Math.abs(cx - p.x) < (w + p.w) / 2 + 4 && Math.abs(cy - p.y) < (h + p.h) / 2 + 3
+        );
+        if (!hit) {
+          b.x = cx;
+          b.y = cy;
+          break;
+        }
+      }
+      placed.push({ x: b.x, y: b.y, w, h });
+    }
+
+    return badges;
+  }, [showKeyPinLabels, focusedGuide, pinGuides, parts, pinPositionMap]);
+
   return (
     <div className="flex flex-col flex-1 h-full overflow-hidden bg-slate-100">
-      {/* Canvas Toolbar — fixed 1-row h-10 with zero layout shift */}
+      {/* Canvas Toolbar — adapted cleanly by interactionMode */}
       <div className="h-10 flex items-center justify-between px-2.5 2xl:px-3 bg-white border-b border-slate-200 text-slate-700 text-xs shrink-0 gap-1.5 2xl:gap-2 flex-nowrap overflow-x-auto">
+        {isViewMode ? (
+          <>
+            <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                정답 회로 표시 중
+              </span>
+              {onTogglePracticeMode && (
+                <button
+                  type="button"
+                  onClick={onTogglePracticeMode}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-[#02A2EC]/30 font-bold whitespace-nowrap transition-colors"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  배선 연습
+                </button>
+              )}
+              {focusedGuide && onFocusGuide && (
+                <button
+                  type="button"
+                  onClick={() => onFocusGuide(null)}
+                  className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold whitespace-nowrap"
+                >
+                  전체 선 보기
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
+              <span className="hidden md:inline text-slate-400 text-[11px] whitespace-nowrap">
+                드래그 = 화면 이동 · 휠 = 확대/축소 · 전선 클릭 = 핀 강조
+              </span>
+              <button
+                type="button"
+                onClick={handleFitToScreen}
+                title="전체 부품이 한눈에 보이도록 화면 맞춤"
+                aria-label="화면 맞춤"
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-50 hover:bg-slate-200 border border-slate-200 text-slate-700 font-semibold whitespace-nowrap"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                화면 맞춤
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCircuitToPng(parts, wires, customParts)}
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#E0F5FE] text-[#0284C7] border border-[#02A2EC]/30 hover:bg-[#BAE6FD] font-semibold whitespace-nowrap"
+                title="현재 회로도를 고화질 PNG 이미지로 저장합니다"
+              >
+                <ImageDown className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">PNG</span>
+              </button>
+            </div>
+          </>
+        ) : (
+        <>
         <div className="flex items-center gap-1.5 2xl:gap-2.5 shrink-0 flex-nowrap">
+          {isPracticeMode && onTogglePracticeMode && (
+            <button
+              type="button"
+              onClick={onTogglePracticeMode}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              정답 보기 복귀
+            </button>
+          )}
           {isPartsCollapsed && onRequestExpandParts && (
             <button
               type="button"
@@ -651,9 +926,15 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               );
             })}
           </div>
-          <span className="hidden 2xl:inline text-slate-400 ml-1 whitespace-nowrap shrink-0">
-            💡 전선 우클릭 = 즉시 삭제 · 드래그 = 경로 이동
-          </span>
+          {isPracticeMode ? (
+            <span className="hidden xl:inline text-sky-700 font-semibold whitespace-nowrap shrink-0">
+              부품 위치 고정 · 전선만 직접 연습
+            </span>
+          ) : (
+            <span className="hidden 2xl:inline text-slate-400 ml-1 whitespace-nowrap shrink-0">
+              💡 전선 우클릭 = 즉시 삭제 · 드래그 = 경로 이동
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0 flex-nowrap">
@@ -681,53 +962,16 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             </button>
           </div>
 
-          {/* Canvas Zoom Controls + Fit to Screen */}
-          <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
+          {isPracticeMode && onResetToAnswer && (
             <button
               type="button"
-              onClick={() => applyZoom(zoom - 0.15)}
-              title="화면 축소 (마우스 휠 아래로)"
-              className="p-1.5 hover:bg-slate-200 text-slate-700"
+              onClick={onResetToAnswer}
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 font-semibold whitespace-nowrap shrink-0"
             >
-              <ZoomOut className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5" />
+              정답 채우기
             </button>
-            <button
-              type="button"
-              onClick={() => applyZoom(1)}
-              title="100% 원래 크기로"
-              className="px-1.5 py-1 text-[11px] font-mono font-semibold text-slate-700 hover:bg-slate-200 min-w-[40px] 2xl:px-2 2xl:min-w-[46px] text-center border-x border-slate-200"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={() => applyZoom(zoom + 0.15)}
-              title="화면 확대 (마우스 휠 위로)"
-              className="p-1.5 hover:bg-slate-200 text-slate-700"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            {zoom !== 1 && (
-              <button
-                type="button"
-                onClick={() => applyZoom(1)}
-                title="화면 배율 초기화"
-                className="p-1.5 hover:bg-slate-200 text-slate-500 border-l border-slate-200"
-              >
-                <RotateCcw className="w-3 h-3" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleFitToScreen}
-              title="전체 부품이 한눈에 보이도록 화면 맞춤"
-              aria-label="화면 맞춤"
-              className="flex items-center gap-1 px-2 py-1 hover:bg-slate-200 text-slate-700 font-medium border-l border-slate-200 whitespace-nowrap"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span className="hidden 2xl:inline">화면 맞춤</span>
-            </button>
-          </div>
+          )}
 
           {showAutoWire && onAutoWireAnswer && (
             <button
@@ -765,7 +1009,49 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             배선 초기화
           </button>
         </div>
+        </>
+        )}
       </div>
+
+      {/* Instructor Quick Bar Slot (only in edit mode) */}
+      {isEditMode && teacherQuickBar}
+
+      {/* Prominent Focus Callout Banner when a pin connection is selected */}
+      {focusedGuide && (
+        <div className="px-3.5 py-2 bg-[#E0F5FE] border-b border-[#02A2EC]/35 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span
+              className="w-3 h-3 rounded-full shrink-0 ring-4 ring-white/80 shadow-sm"
+              style={{ backgroundColor: focusedGuide.color }}
+            />
+            <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white font-mono text-xs sm:text-sm font-extrabold whitespace-nowrap">
+              {focusedGuide.fromLabel}
+            </span>
+            <span className="text-sm font-black text-[#0284C7] shrink-0">━━▶</span>
+            <span
+              className="px-2.5 py-0.5 rounded-lg text-white text-xs sm:text-sm font-extrabold whitespace-nowrap shadow-sm"
+              style={{ backgroundColor: focusedGuide.color }}
+            >
+              {focusedGuide.toLabel}
+            </span>
+            {focusedGuide.note && (
+              <span className="text-xs font-semibold text-slate-600 truncate max-w-[360px]">
+                ({focusedGuide.note})
+              </span>
+            )}
+          </div>
+          {onFocusGuide && (
+            <button
+              type="button"
+              onClick={() => onFocusGuide(null)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              선택 해제
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Canvas Viewport Wrapper (anchors floating HUDs & modals independent of scroll) */}
       <div
@@ -1087,6 +1373,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                     transformOrigin: 'center center',
                   }}
                   onMouseDown={(e) => {
+                    if (!canEditParts) return; // Let canvas panning work everywhere when parts are locked!
                     if (pendingWire) return;
                     if (e.button === 2) return;
                     e.stopPropagation();
@@ -1117,8 +1404,13 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       attachedParts,
                     });
                   }}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`absolute cursor-grab active:cursor-grabbing rounded-lg transition-shadow ${
+                  onClick={(e) => {
+                    if (!canEditParts) return;
+                    e.stopPropagation();
+                  }}
+                  className={`absolute rounded-lg transition-shadow ${
+                    canEditParts ? 'cursor-grab active:cursor-grabbing' : 'cursor-grab'
+                  } ${
                     isSelected ? 'ring-2 ring-[#02A2EC] ring-offset-2 ring-offset-slate-100' : ''
                   }`}
                 >
@@ -1163,11 +1455,14 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                 const isSelected = selectedWireId === wire.id;
                 const isHovered = hoveredWireId === wire.id;
                 const isDraggingThis = draggingWire?.id === wire.id;
-                const showHandle = isSelected || isHovered || isDraggingThis;
+                const showHandle = canEditWires && (isSelected || isHovered || isDraggingThis);
+                const isFocusedWire = Boolean(focusedGuide) && focusedWireIdSet.has(wire.id);
+                const isDimmedWire = Boolean(focusedGuide) && !isFocusedWire;
 
                 return (
                   <g
                     key={wire.id}
+                    style={{ opacity: isDimmedWire ? 0.16 : 1, transition: 'opacity 180ms ease' }}
                     onMouseEnter={() => setHoveredWireId(wire.id)}
                     onMouseLeave={() => setHoveredWireId((prev) => (prev === wire.id ? null : prev))}
                   >
@@ -1179,6 +1474,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       strokeWidth="18"
                       className="pointer-events-auto cursor-pointer"
                       onContextMenu={(e) => {
+                        if (!canEditWires) return;
                         e.preventDefault();
                         e.stopPropagation();
                         if (pendingWire) {
@@ -1189,6 +1485,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                         if (selectedWireId === wire.id) setSelectedWireId(null);
                       }}
                       onMouseDown={(e) => {
+                        if (!canEditWires) return;
                         if (e.button === 2) return;
                         if (pendingWire) return;
                         e.stopPropagation();
@@ -1200,10 +1497,39 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (!canEditWires) {
+                          // Find matching guide and toggle focus!
+                          if (onFocusGuide) {
+                            const match = pinGuides.find(
+                              (g) =>
+                                (g.wireIds || []).includes(wire.id) ||
+                                (g.highlightPins || []).some(
+                                  (hp) =>
+                                    (hp.partId === wire.fromPartId && hp.pinId === wire.fromPinId) ||
+                                    (hp.partId === wire.toPartId && hp.pinId === wire.toPinId)
+                                )
+                            );
+                            if (match) {
+                              onFocusGuide(focusedGuideId === match.id ? null : match.id);
+                            }
+                          }
+                          return;
+                        }
                         setSelectedWireId(wire.id);
                         setSelectedPartId(null);
                       }}
                     />
+                    {/* Focus glow halo */}
+                    {isFocusedWire && (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={wire.color}
+                        strokeWidth="13"
+                        strokeLinecap="round"
+                        opacity="0.3"
+                      />
+                    )}
                     {/* Selection halo */}
                     {isSelected && (
                       <path
@@ -1216,7 +1542,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       />
                     )}
                     {/* Hover highlight */}
-                    {!isSelected && isHovered && (
+                    {!isSelected && !isFocusedWire && isHovered && (
                       <path
                         d={d}
                         fill="none"
@@ -1231,7 +1557,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       d={d}
                       fill="none"
                       stroke="rgba(15,23,42,0.28)"
-                      strokeWidth="5.5"
+                      strokeWidth={isFocusedWire ? 7 : 5.5}
                       strokeLinecap="round"
                       transform="translate(0, 2)"
                     />
@@ -1240,8 +1566,9 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                       d={d}
                       fill="none"
                       stroke={wire.color}
-                      strokeWidth="3.8"
+                      strokeWidth={isFocusedWire ? 5.5 : 3.8}
                       strokeLinecap="round"
+                      className={isFocusedWire ? 'wire-focus-dash' : undefined}
                     />
                     {/* End plugs (pointer-events-none so pins underneath stay clickable!) */}
                     <circle
@@ -1301,7 +1628,70 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   strokeLinecap="round"
                 />
               )}
+
+              {/* Pulse rings around focused pins */}
+              {focusedGuide &&
+                (focusedGuide.highlightPins || []).map((hp) => {
+                  const pos = pinPositionMap.get(`${hp.partId}::${hp.pinId}`);
+                  if (!pos) return null;
+                  const c = hp.color || focusedGuide.color || '#0284C7';
+                  return (
+                    <g key={`pulse-${hp.partId}-${hp.pinId}`}>
+                      <circle
+                        cx={pos.x}
+                        cy={pos.y}
+                        r="13"
+                        fill={c}
+                        fillOpacity="0.16"
+                        stroke={c}
+                        strokeWidth="3"
+                        className="pin-pulse-ring"
+                      />
+                      <circle
+                        cx={pos.x}
+                        cy={pos.y}
+                        r="5.5"
+                        fill={c}
+                        stroke="#FFFFFF"
+                        strokeWidth="2"
+                      />
+                    </g>
+                  );
+                })}
             </svg>
+
+            {/* LAYER 32: Key Pin Big Floating Badges */}
+            {keyPinBadges.length > 0 && (
+              <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 32 }}>
+                {keyPinBadges.map((b) => (
+                  <button
+                    key={b.key}
+                    type="button"
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (onFocusGuide) {
+                        onFocusGuide(focusedGuideId === b.guideId ? null : b.guideId);
+                      }
+                    }}
+                    style={{
+                      left: b.x,
+                      top: b.y,
+                      transform: 'translate(-50%, -50%)',
+                      backgroundColor: b.color,
+                      zIndex: b.isFocused ? 38 : 32,
+                    }}
+                    className={`absolute pointer-events-auto rounded-md text-white font-extrabold border-2 border-white shadow-md whitespace-nowrap transition-transform cursor-pointer ${
+                      b.isFocused
+                        ? 'px-2.5 py-0.5 text-xs scale-110 ring-2 ring-slate-900/20'
+                        : 'px-2 py-0.5 text-[11px] hover:scale-110'
+                    }`}
+                  >
+                    {b.tag}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* LAYER 30: Dedicated Interactive Pin Hit-Targets (always clickable above breadboard & wires!) */}
             <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 30 }}>
@@ -1345,6 +1735,8 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                     className={`absolute pointer-events-auto rounded-full flex items-center justify-center transition-all ${
                       isPendingSource
                         ? 'bg-emerald-400 ring-4 ring-emerald-400/50 scale-125'
+                        : focusedPinKeySet.has(`${part.id}::${pin.id}`)
+                        ? 'bg-white ring-4 ring-[#02A2EC] scale-125'
                         : isSameBreadboardBus
                         ? 'bg-emerald-400/80 ring-2 ring-emerald-500 scale-105'
                         : isPluggedIntoBreadboard
@@ -1358,8 +1750,8 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
               })}
             </div>
 
-            {/* LAYER 35: Selected Wire Floating X Delete Button (above pins so breadboard holes never activate!) */}
-            {selectedWire && draggingWire?.id !== selectedWire.id && (() => {
+        {/* LAYER 35: Selected Wire Floating X Delete Button (above pins so breadboard holes never activate!) */}
+            {canEditWires && selectedWire && draggingWire?.id !== selectedWire.id && (() => {
               const p1 = pinPositionMap.get(`${selectedWire.fromPartId}::${selectedWire.fromPinId}`);
               const p2 = pinPositionMap.get(`${selectedWire.toPartId}::${selectedWire.toPinId}`);
               if (!p1 || !p2) return null;
@@ -1413,6 +1805,48 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
             )}
           </div>
         </div>
+        </div>
+
+        {/* Always-visible Floating Bottom-Right Zoom Controls */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          className="absolute bottom-3 right-3 z-[36] flex items-center rounded-xl bg-white/95 backdrop-blur border border-slate-200 shadow-lg overflow-hidden text-xs"
+        >
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom - 0.15)}
+            title="회로 축소"
+            aria-label="회로 축소"
+            className="p-2 hover:bg-slate-100 text-slate-700"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => applyZoom(1)}
+            title="100% 원래 크기"
+            className="px-2.5 py-2 font-mono font-bold text-slate-800 hover:bg-slate-100 border-x border-slate-200 min-w-[54px] text-center"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => applyZoom(zoom + 0.15)}
+            title="회로 확대"
+            aria-label="회로 확대"
+            className="p-2 hover:bg-slate-100 text-slate-700"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleFitToScreen}
+            title="전체 회로 화면 맞춤"
+            className="flex items-center gap-1 px-2.5 py-2 hover:bg-sky-50 text-[#0284C7] font-bold border-l border-slate-200 whitespace-nowrap"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            화면 맞춤
+          </button>
         </div>
       </div>
     </div>

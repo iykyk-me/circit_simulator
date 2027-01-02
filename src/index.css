@@ -40,3 +40,31 @@
     0 6px 16px -4px rgba(15, 23, 42, 0.08),
     0 1px 3px rgba(15, 23, 42, 0.05);
 }
+
+@keyframes picoPinPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.42);
+    opacity: 0.35;
+  }
+}
+
+.pin-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: picoPinPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes picoWireDash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.wire-focus-dash {
+  stroke-dasharray: 8 4;
+  animation: picoWireDash 0.85s linear infinite;
+}

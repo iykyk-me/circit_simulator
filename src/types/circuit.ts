@@ -274,3 +274,59 @@ export interface SimulationState {
   runtimeError: string | null;
   codeErrors?: CodeDiagnosticError[];
 }
+
+// =========================================================================
+// 피코 클래스 v2 데이터 모델 (모듈별 독립 DB 저장 + 핵심 핀 연결 가이드)
+// =========================================================================
+
+export interface PinHighlightRef {
+  partId: string;
+  pinId: string;
+  /** Short badge label shown right on the canvas (e.g. "D11", "빨강(+)", "5V") */
+  tag: string;
+  /** Optional hex badge color override */
+  color?: string;
+}
+
+export interface PinGuideItem {
+  id: string;
+  fromLabel: string;
+  toLabel: string;
+  note?: string;
+  color: string;
+  /** Highlights connections newly added in this step */
+  isNew?: boolean;
+  /** Wire IDs belonging to this logical connection (for focus highlight/dimming) */
+  wireIds?: string[];
+  /** Physical pins to emphasize with big colored badges & pulse rings */
+  highlightPins?: PinHighlightRef[];
+  /** Optional electrical validation rule used in live checks & Practice Mode */
+  rule?: ConnectionRule;
+}
+
+export interface CircuitModule {
+  id: string;
+  /** null when stored in the shared template library; set to course id when owned by a course */
+  courseId: string | null;
+  isTemplate: boolean;
+  title: string;
+  subtitle: string;
+  parts: PlacedPart[];
+  wires: Wire[];
+  pinGuides: PinGuideItem[];
+  testCode: string;
+  guidePdfUrl?: string;
+  hexFilename?: string;
+  hexContent?: string;
+  customParts?: PartDefinition[];
+  updatedAt?: string;
+}
+
+export interface CircuitCourse {
+  id: string;
+  title: string;
+  description: string;
+  moduleIds: string[];
+  isPublished: boolean;
+  updatedAt?: string;
+}

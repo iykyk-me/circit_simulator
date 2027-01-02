@@ -76,3 +76,119 @@ create policy "Teachers can update own workspace"
   to authenticated
   using ((auth.jwt() ->> 'email') = owner_email)
   with check ((auth.jwt() ->> 'email') = owner_email);
+
+-- =========================================================================
+-- 피코 클래스 v2: 모듈별 독립 DB 저장 (공용 보관함 템플릿 + 수업별 독립 사본)
+-- 학생(anon)은 공개된 수업과 그 모듈 읽기(SELECT)만 허용 (WebSocket 불필요)
+-- =========================================================================
+create table if not exists public.circuit_courses (
+  id text primary key,
+  title text not null,
+  description text not null default '',
+  module_ids jsonb not null default '[]'::jsonb,
+  is_published boolean not null default true,
+  owner_email text not null default '',
+  updated_at timestamptz default now() not null
+);
+
+create table if not exists public.circuit_modules (
+  id text primary key,
+  course_id text,
+  is_template boolean not null default false,
+  title text not null,
+  subtitle text not null default '',
+  parts_json jsonb not null default '[]'::jsonb,
+  wires_json jsonb not null default '[]'::jsonb,
+  pin_guides_json jsonb not null default '[]'::jsonb,
+  test_code text not null default '',
+  guide_pdf_url text not null default '',
+  hex_filename text not null default '',
+  hex_content text not null default '',
+  custom_parts_json jsonb not null default '[]'::jsonb,
+  owner_email text not null default '',
+  updated_at timestamptz default now() not null
+);
+
+create index if not exists idx_circuit_modules_course
+  on public.circuit_modules (course_id);
+
+create index if not exists idx_circuit_modules_template
+  on public.circuit_modules (is_template);
+
+alter table public.circuit_courses enable row level security;
+alter table public.circuit_modules enable row level security;
+
+drop policy if exists "Public can read published courses" on public.circuit_courses;
+create policy "Public can read published courses"
+  on public.circuit_courses
+  for select
+  to anon
+  using (is_published = true);
+
+drop policy if exists "Teachers can read courses" on public.circuit_courses;
+create policy "Teachers can read courses"
+  on public.circuit_courses
+  for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Teachers can insert own courses" on public.circuit_courses;
+create policy "Teachers can insert own courses"
+  on public.circuit_courses
+  for insert
+  to authenticated
+  with check ((auth.jwt() ->> 'email') = owner_email);
+
+drop policy if exists "Teachers can update own courses" on public.circuit_courses;
+create policy "Teachers can update own courses"
+  on public.circuit_courses
+  for update
+  to authenticated
+  using ((auth.jwt() ->> 'email') = owner_email)
+  with check ((auth.jwt() ->> 'email') = owner_email);
+
+drop policy if exists "Teachers can delete own courses" on public.circuit_courses;
+create policy "Teachers can delete own courses"
+  on public.circuit_courses
+  for delete
+  to authenticated
+  using ((auth.jwt() ->> 'email') = owner_email);
+
+drop policy if exists "Public can read modules of published courses" on public.circuit_modules;
+create policy "Public can read modules of published courses"
+  on public.circuit_modules
+  for select
+  to anon
+  using (
+    course_id is not null
+    and course_id in (select id from public.circuit_courses where is_published = true)
+  );
+
+drop policy if exists "Teachers can read modules" on public.circuit_modules;
+create policy "Teachers can read modules"
+  on public.circuit_modules
+  for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Teachers can insert own modules" on public.circuit_modules;
+create policy "Teachers can insert own modules"
+  on public.circuit_modules
+  for insert
+  to authenticated
+  with check ((auth.jwt() ->> 'email') = owner_email);
+
+drop policy if exists "Teachers can update own modules" on public.circuit_modules;
+create policy "Teachers can update own modules"
+  on public.circuit_modules
+  for update
+  to authenticated
+  using ((auth.jwt() ->> 'email') = owner_email)
+  with check ((auth.jwt() ->> 'email') = owner_email);
+
+drop policy if exists "Teachers can delete own modules" on public.circuit_modules;
+create policy "Teachers can delete own modules"
+  on public.circuit_modules
+  for delete
+  to authenticated
+  using ((auth.jwt() ->> 'email') = owner_email);

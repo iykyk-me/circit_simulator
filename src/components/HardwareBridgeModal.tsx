@@ -22,6 +22,8 @@ interface HardwareBridgeModalProps {
   statusMessage: string;
   syncWithWebCode: boolean;
   onToggleSyncWithWebCode: (enabled: boolean) => void;
+  /** Optional pre-built .hex attached to the active module in DB for 1-click flashing */
+  moduleHex?: { filename: string; content: string; moduleTitle: string } | null;
 }
 
 const PICO_BRIDGE_INO_SOURCE = `/*
@@ -122,6 +124,7 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
   statusMessage,
   syncWithWebCode,
   onToggleSyncWithWebCode,
+  moduleHex = null,
 }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -285,6 +288,40 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
     }
   };
 
+  const handleFlashModuleHexOneClick = async () => {
+    if (!moduleHex) return;
+    setError(null);
+    setSketchSuccessMsg(null);
+    setBusy(true);
+    setFlashPct(0);
+    setFlashStage(`${moduleHex.filename} 업로드 준비 중...`);
+    setFlashLogs([]);
+    try {
+      if (status === 'disconnected') {
+        await bridge.connect();
+      }
+      const parsed = parseIntelHex(moduleHex.content);
+      await bridge.flashSketchHex(
+        moduleHex.content,
+        moduleHex.filename,
+        (pct, stage) => {
+          setFlashPct(pct);
+          setFlashStage(stage);
+        },
+        (msg) => {
+          setFlashLogs((prev) => [...prev.slice(-30), msg]);
+        }
+      );
+      setSketchSuccessMsg(
+        `✅ 업로드 완료! ${moduleHex.filename} (${parsed.byteLength.toLocaleString()} bytes)가 아두이노 보드에서 바로 동작 중입니다.`
+      );
+    } catch (err) {
+      setError(formatHardwareError(err, '모듈 확인 코드(.hex) 업로드에 실패했습니다.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const togglePin = async (pin: number) => {
     const next = !pinStates[pin];
     setPinStates((prev) => ({ ...prev, [pin]: next }));
@@ -406,6 +443,56 @@ export const HardwareBridgeModal: React.FC<HardwareBridgeModalProps> = ({
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {/* Module DB-Attached .hex One-Click Upload Card (Hero Action) */}
+          {moduleHex && (
+            <div className="p-4 rounded-xl bg-gradient-to-br from-[#E0F5FE] to-emerald-50 border-2 border-[#02A2EC]/40 space-y-2.5">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="space-y-0.5">
+                  <div className="text-sm font-extrabold text-[#0F172A] flex items-center gap-1.5">
+                    <Zap className="w-4 h-4 text-[#0284C7]" />
+                    이 단계 확인 코드 보드에 바로 업로드
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    <strong>{moduleHex.moduleTitle}</strong> · 첨부 파일:{' '}
+                    <span className="font-mono font-bold text-[#0369A1]">{moduleHex.filename}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleFlashModuleHexOneClick}
+                  disabled={!supported || busy}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#02A2EC] hover:bg-[#0284C7] disabled:opacity-50 text-white font-extrabold text-xs shadow-sm transition-colors whitespace-nowrap"
+                >
+                  <Upload className="w-4 h-4" />
+                  {busy
+                    ? '업로드 중...'
+                    : status === 'disconnected'
+                    ? 'USB 연결 후 바로 업로드'
+                    : '보드에 바로 업로드'}
+                </button>
+              </div>
+              {sketchSuccessMsg && (
+                <div className="p-2.5 rounded-lg bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-[11px]">
+                  {sketchSuccessMsg}
+                </div>
+              )}
+              {busy && flashStage && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] font-semibold text-[#0369A1]">
+                    <span>{flashStage}</span>
+                    <span>{Math.round(flashPct)}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white overflow-hidden">
+                    <div
+                      className="h-full bg-[#02A2EC] transition-all"
+                      style={{ width: `${Math.min(100, Math.max(4, flashPct))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
