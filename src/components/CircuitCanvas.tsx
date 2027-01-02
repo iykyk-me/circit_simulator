@@ -29,6 +29,11 @@ import {
 } from '../engine/geometry';
 import { exportCircuitToPng } from '../engine/exportPng';
 
+const LOGICAL_BOARD_W = 1180;
+const LOGICAL_BOARD_H = 760;
+const CANVAS_PAD_X = 1100;
+const CANVAS_PAD_Y = 600;
+
 export const WIRE_COLORS = [
   { name: '빨강 (5V/+)', hex: '#EF4444' },
   { name: '검정 (GND/-)', hex: '#1E293B' },
@@ -197,6 +202,9 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   const canEditParts = isEditMode;
   const canEditWires = isEditMode || isPracticeMode;
   const containerRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const lastAutoFitKeyRef = useRef<string>('');
+  const suppressNextWireClickRef = useRef<boolean>(false);
 
   const [zoom, setZoom] = useState<number>(1);
   const [panning, setPanning] = useState<{
@@ -368,6 +376,11 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     return s;
   }, [focusedGuide]);
 
+  const hasBentWires = useMemo(
+    () => wires.some((w) => w.midX !== undefined || w.midY !== undefined),
+    [wires]
+  );
+
   // Parts that have at least one connected wire (hide their floating caption label so wires stay clean)
   const wiredPartIds = useMemo(() => {
     const set = new Set<string>();
@@ -453,28 +466,35 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
   }, [parts, customParts, selectedPartId]);
 
   const getRelativePoint = (clientX: number, clientY: number) => {
+    const boardRect = boardRef.current?.getBoundingClientRect();
+    if (boardRect) {
+      return {
+        x: (clientX - boardRect.left) / zoom,
+        y: (clientY - boardRect.top) / zoom,
+      };
+    }
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
     return {
-      x: (clientX - rect.left + (containerRef.current?.scrollLeft || 0)) / zoom,
-      y: (clientY - rect.top + (containerRef.current?.scrollTop || 0)) / zoom,
+      x: (clientX - rect.left + (containerRef.current?.scrollLeft || 0) - CANVAS_PAD_X) / zoom,
+      y: (clientY - rect.top + (containerRef.current?.scrollTop || 0) - CANVAS_PAD_Y) / zoom,
     };
   };
 
   const applyZoom = (nextZoomRaw: number, anchorClient?: { x: number; y: number }) => {
     const clamped = Math.min(2.5, Math.max(0.5, Math.round(nextZoomRaw * 100) / 100));
     const el = containerRef.current;
-    if (el && anchorClient) {
+    if (el) {
       const rect = el.getBoundingClientRect();
-      const offsetX = anchorClient.x - rect.left;
-      const offsetY = anchorClient.y - rect.top;
-      const worldX = (el.scrollLeft + offsetX) / zoom;
-      const worldY = (el.scrollTop + offsetY) / zoom;
+      const offsetX = anchorClient ? anchorClient.x - rect.left : el.clientWidth / 2;
+      const offsetY = anchorClient ? anchorClient.y - rect.top : el.clientHeight / 2;
+      const worldX = (el.scrollLeft + offsetX - CANVAS_PAD_X) / zoom;
+      const worldY = (el.scrollTop + offsetY - CANVAS_PAD_Y) / zoom;
       setZoom(clamped);
       requestAnimationFrame(() => {
         if (!containerRef.current) return;
-        containerRef.current.scrollLeft = worldX * clamped - offsetX;
-        containerRef.current.scrollTop = worldY * clamped - offsetY;
+        containerRef.current.scrollLeft = Math.max(0, worldX * clamped + CANVAS_PAD_X - offsetX);
+        containerRef.current.scrollTop = Math.max(0, worldY * clamped + CANVAS_PAD_Y - offsetY);
       });
     } else {
       setZoom(clamped);
@@ -486,8 +506,8 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     if (!el) return;
     if (parts.length === 0) {
       setZoom(1);
-      el.scrollLeft = 0;
-      el.scrollTop = 0;
+      el.scrollLeft = Math.max(0, Math.round(CANVAS_PAD_X + LOGICAL_BOARD_W / 2 - el.clientWidth / 2));
+      el.scrollTop = Math.max(0, Math.round(CANVAS_PAD_Y + LOGICAL_BOARD_H / 2 - el.clientHeight / 2));
       return;
     }
 
@@ -514,6 +534,12 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
       minY = Math.min(minY, cy - extY);
       maxX = Math.max(maxX, cx + extX);
       maxY = Math.max(maxY, cy + extY);
+
+      // Include FC-28 fork probe (extends right) & 2-wire lead (extends top)
+      if (part.type === 'soil-moisture') {
+        maxX = Math.max(maxX, cx + extX + 62 * scale);
+        minY = Math.min(minY, cy - extY - 24 * scale);
+      }
     }
 
     for (const wire of wires) {
@@ -542,18 +568,27 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
     setZoom(nextZoom);
     requestAnimationFrame(() => {
       if (!containerRef.current) return;
-      containerRef.current.scrollLeft = Math.max(0, centerX * nextZoom - viewW / 2);
-      containerRef.current.scrollTop = Math.max(0, centerY * nextZoom - viewH / 2);
+      const vw = containerRef.current.clientWidth;
+      const vh = containerRef.current.clientHeight;
+      containerRef.current.scrollLeft = Math.max(
+        0,
+        Math.round(CANVAS_PAD_X + centerX * nextZoom - vw / 2)
+      );
+      containerRef.current.scrollTop = Math.max(
+        0,
+        Math.round(CANVAS_PAD_Y + centerY * nextZoom - vh / 2)
+      );
     });
   }, [parts, wires, customParts]);
 
-  // Gently auto-fit circuit when switching steps
+  // Auto-center circuit once on initial load and whenever switching steps
   useEffect(() => {
-    if (!autoFitKey) return;
+    if (!autoFitKey || parts.length === 0) return;
+    if (lastAutoFitKeyRef.current === autoFitKey) return;
+    lastAutoFitKeyRef.current = autoFitKey;
     const id = requestAnimationFrame(() => handleFitToScreen());
     return () => cancelAnimationFrame(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoFitKey]);
+  }, [autoFitKey, parts.length, handleFitToScreen]);
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -578,7 +613,8 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
         draggingWire.moved || Math.hypot(pt.x - draggingWire.startX, pt.y - draggingWire.startY) > 4;
       if (movedEnough) {
         if (!draggingWire.moved) {
-          onCommitHistory();
+          if (canEditWires) onCommitHistory();
+          suppressNextWireClickRef.current = true;
           setDraggingWire({ ...draggingWire, moved: true });
         }
         onUpdateWire(draggingWire.id, {
@@ -850,10 +886,26 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                   전체 선 보기
                 </button>
               )}
+              {hasBentWires && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    wires.forEach((w) => {
+                      if (w.midX !== undefined || w.midY !== undefined) {
+                        onUpdateWire(w.id, { midX: undefined, midY: undefined }, false);
+                      }
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  전선 원래대로
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-1.5 shrink-0 flex-nowrap">
               <span className="hidden md:inline text-slate-400 text-[11px] whitespace-nowrap">
-                드래그 = 화면 이동 · 휠 = 확대/축소 · 전선 클릭 = 핀 강조
+                드래그 = 화면 이동 · 휠 = 확대/축소 · 전선 클릭 = 핀 강조 · 전선 끌기 = 선 휘기
               </span>
               <button
                 type="button"
@@ -1332,23 +1384,26 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
         >
-        {/* Outer scroll-size wrapper scaled to zoom */}
+        {/* Outer scroll-size wrapper with generous surrounding padding so any circuit can be centered */}
         <div
           style={{
-            width: 1180 * zoom,
-            height: 760 * zoom,
+            width: LOGICAL_BOARD_W * zoom + CANVAS_PAD_X * 2,
+            height: LOGICAL_BOARD_H * zoom + CANVAS_PAD_Y * 2,
             position: 'relative',
           }}
         >
           {/* Inner logical Fritzing coordinate board */}
           <div
+            ref={boardRef}
             style={{
-              width: 1180,
-              height: 760,
+              position: 'absolute',
+              left: CANVAS_PAD_X,
+              top: CANVAS_PAD_Y,
+              width: LOGICAL_BOARD_W,
+              height: LOGICAL_BOARD_H,
               transform: `scale(${zoom})`,
               transformOrigin: '0 0',
             }}
-            className="relative"
           >
             {/* LAYER 1~17: Placed Fritzing Parts (Breadboard always z=1, components z=5..17) */}
             {parts.map((part) => {
@@ -1455,7 +1510,7 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                 const isSelected = selectedWireId === wire.id;
                 const isHovered = hoveredWireId === wire.id;
                 const isDraggingThis = draggingWire?.id === wire.id;
-                const showHandle = canEditWires && (isSelected || isHovered || isDraggingThis);
+                const showHandle = isSelected || isHovered || isDraggingThis;
                 const isFocusedWire = Boolean(focusedGuide) && focusedWireIdSet.has(wire.id);
                 const isDimmedWire = Boolean(focusedGuide) && !isFocusedWire;
 
@@ -1485,18 +1540,24 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                         if (selectedWireId === wire.id) setSelectedWireId(null);
                       }}
                       onMouseDown={(e) => {
-                        if (!canEditWires) return;
                         if (e.button === 2) return;
                         if (pendingWire) return;
                         e.stopPropagation();
                         blurActiveTextInput();
-                        setSelectedWireId(wire.id);
-                        setSelectedPartId(null);
+                        suppressNextWireClickRef.current = false;
+                        if (canEditWires) {
+                          setSelectedWireId(wire.id);
+                          setSelectedPartId(null);
+                        }
                         const pt = getRelativePoint(e.clientX, e.clientY);
                         setDraggingWire({ id: wire.id, startX: pt.x, startY: pt.y, moved: false });
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (suppressNextWireClickRef.current) {
+                          suppressNextWireClickRef.current = false;
+                          return;
+                        }
                         if (!canEditWires) {
                           // Find matching guide and toggle focus!
                           if (onFocusGuide) {
@@ -1517,6 +1578,10 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                         }
                         setSelectedWireId(wire.id);
                         setSelectedPartId(null);
+                      }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        onUpdateWire(wire.id, { midX: undefined, midY: undefined }, canEditWires);
                       }}
                     />
                     {/* Focus glow halo */}
@@ -1601,15 +1666,18 @@ export const CircuitCanvas: React.FC<CircuitCanvasProps> = ({
                           if (e.button === 2) return;
                           e.stopPropagation();
                           blurActiveTextInput();
-                          setSelectedWireId(wire.id);
-                          setSelectedPartId(null);
-                          onCommitHistory();
+                          suppressNextWireClickRef.current = true;
+                          if (canEditWires) {
+                            setSelectedWireId(wire.id);
+                            setSelectedPartId(null);
+                            onCommitHistory();
+                          }
                           const pt = getRelativePoint(e.clientX, e.clientY);
                           setDraggingWire({ id: wire.id, startX: pt.x, startY: pt.y, moved: true });
                         }}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
-                          onUpdateWire(wire.id, { midX: undefined, midY: undefined }, true);
+                          onUpdateWire(wire.id, { midX: undefined, midY: undefined }, canEditWires);
                         }}
                       />
                     )}

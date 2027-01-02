@@ -388,6 +388,7 @@ export function App() {
 
   // Load module contents into working state whenever switching active module
   const loadedModuleIdRef = useRef<string>('');
+  const [loadedModuleKey, setLoadedModuleKey] = useState<string>('');
   useEffect(() => {
     if (!activeModule) return;
     if (loadedModuleIdRef.current === activeModule.id) return;
@@ -404,6 +405,7 @@ export function App() {
     setPast([]);
     setFuture([]);
     setEditingModuleTitle(false);
+    setLoadedModuleKey(`${activeModule.id}:${activeModule.updatedAt || ''}`);
     setSim((prev) => ({ ...createInitialSim(), soilMoisturePercent: prev.soilMoisturePercent, soilAnalogRaw: prev.soilAnalogRaw }));
   }, [activeModule]);
 
@@ -1712,7 +1714,7 @@ export function App() {
             onTogglePracticeMode={!isEditorActive ? handleTogglePracticeMode : undefined}
             onResetToAnswer={!isEditorActive && isPracticeMode ? handleResetToAnswer : undefined}
             teacherQuickBar={isEditorActive ? teacherQuickBar : undefined}
-            autoFitKey={activeModule?.id}
+            autoFitKey={loadedModuleKey}
           />
         </main>
 
